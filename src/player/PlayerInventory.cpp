@@ -615,9 +615,30 @@ void Player::sendInventory() {
             pk->slots.push_back(item::ItemStack::EMPTY());
         }
         // Send hotbar links using the padded slot indices.
+        //
+        // A blank position must still link a REAL slot on the wire. RE of
+        // libminecraftpe.so 0.15.10 (LegacyClientNetworkHandler::
+        // handle(ContainerSetContentPacket) @ 0x009204cc): the client copies
+        // every link value verbatim into FillingContainer::linked[] (its
+        // persistent hotbar->slot map, no transformation) and resolves the
+        // hand item through it — FillingContainer::getItem(idx) @ 0x00c28ca8
+        // returns null (empty hand) for a stored -1. A blank link also
+        // cannot exist in vanilla state: the era reference server copies
+        // getLinkedSlot(i) straight into the packet, and those always
+        // resolve to real slots. Sending -1 (a position the client itself
+        // unlinked on an empty slot, which MobEquipment taught this server)
+        // poisoned the client's linked[] map on the next full inventory
+        // sync — the state that made the bow stop shooting arrows after a
+        // ground pickup until the holder re-selected a hotbar slot.
+        // Position i itself is the correct fallback: it renders empty
+        // exactly like a blank link (slot i is empty whenever the link is
+        // blank) while keeping the client's link map free of -1.
         for (int h = 0; h < inventory::PLAYER_INV_HOTBAR_SIZE; ++h) {
             int idx = inv_->getHotbarSlotIndex(h);
-            pk->hotbar.push_back(idx <= -1 ? -1 : idx + inventory::PLAYER_INV_HOTBAR_SIZE);
+            // Blank link falls back to the position's own slot (padded like
+            // every other link): slot h -> wire h + 9.
+            pk->hotbar.push_back(idx <= -1 ? h + inventory::PLAYER_INV_HOTBAR_SIZE
+                                           : idx + inventory::PLAYER_INV_HOTBAR_SIZE);
         }
         sendPacket(pk);
     }

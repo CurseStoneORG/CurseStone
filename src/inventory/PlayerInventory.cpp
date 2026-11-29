@@ -163,10 +163,16 @@ void PlayerInventory::sendContents(Player* player) {
     for (int i = 0; i < 9; ++i) {
         pk->slots.push_back(item::ItemStack::EMPTY());
     }
-    // Hotbar link indices.
+    // Hotbar link indices. Same rule as Player::sendInventory(): a blank
+    // position links its own slot (i) instead of -1 — the 0.15.10 client
+    // copies link values verbatim into FillingContainer::linked[] and
+    // getItem(-1) yields an empty hand there, which desynced the held item
+    // (the bow stopped firing after a pickup until re-selecting a slot).
     for (int i = 0; i < PLAYER_INV_HOTBAR_SIZE; ++i) {
         int idx = getHotbarSlotIndex(i);
-        pk->hotbar.push_back(idx <= -1 ? -1 : idx + 9);
+        // Blank link falls back to the position's own slot (padded like
+        // every other link): slot i -> wire i + 9.
+        pk->hotbar.push_back(idx <= -1 ? i + 9 : idx + 9);
     }
     player->sendPacket(pk);
 }
