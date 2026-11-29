@@ -75,6 +75,16 @@ def main(argv):
         argv[1:8]
     probe_so = argv[8] if len(argv) >= 9 else None
     legacy_shell = argv[9] if len(argv) == 10 else None
+    # The probe argument may be the LIBRARY FILE or its BUILD DIRECTORY
+    # (multi-config generators nest it under <config>/): locate it either
+    # way so the suite is generator-proof.
+    if probe_so and os.path.isdir(probe_so):
+        import glob as _glob
+        suffixes = (".so", ".dll", ".dylib")
+        hits = sorted(f for f in _glob.glob(os.path.join(probe_so, "**",
+                                                         "EntityProbe*"))
+                      if os.path.isfile(f) and f.lower().endswith(suffixes))
+        probe_so = hits[0] if hits else None
 
     build_root = os.path.dirname(os.path.abspath(server_bin))
     hello_cpp = os.path.join(build_root, "cursestone-example-cpp.so")
@@ -129,10 +139,10 @@ def main(argv):
         if os.path.isdir(src):
             shutil.copytree(src, os.path.join(runtime, "plugins", entry))
     # The F10 external probe: built against the installed SDK, no src/.
+    if probe_so and not os.path.isfile(probe_so):
+        print(f"FAIL: external probe plugin not found: {probe_so}")
+        return 2
     if probe_so:
-        if not os.path.isfile(probe_so):
-            print(f"FAIL: external probe plugin not found: {probe_so}")
-            return 2
         shutil.copy(probe_so, os.path.join(runtime, "plugins", os.path.basename(probe_so)))
 
     failures = []
