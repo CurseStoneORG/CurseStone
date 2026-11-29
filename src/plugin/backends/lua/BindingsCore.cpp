@@ -116,16 +116,11 @@
 
 namespace cursestone::plugin {
 
-namespace {
-
-// Helper for register a tabla of functions as global.
-void setTable(lua_State* L, const char* name, const luaL_Reg* funcs) {
-    lua_newtable(L);
-    luaL_setfuncs(L, funcs, 0);
-    lua_setglobal(L, name);
-}
-
 // ---------- log ----------
+// The log.* bridges moved to the csbridge namespace below: the descriptor
+// (XB rows) owns their registration since F13; the bodies are unchanged.
+namespace csbridge {
+
 int logWith(lua_State* L, int level) {
     LuaPlugin* pl = LuaPlugin::from(L);
     // pluginLogText() prefixes "[Name] " once — a plugin message that already
@@ -140,14 +135,25 @@ int logWith(lua_State* L, int level) {
         lg.error(msg);
     return 0;
 }
-int l_log_info(lua_State* L) {
+int log_info(lua_State* L) {
     return logWith(L, 0);
 }
-int l_log_warn(lua_State* L) {
+int log_warn(lua_State* L) {
     return logWith(L, 1);
 }
-int l_log_error(lua_State* L) {
+int log_error(lua_State* L) {
     return logWith(L, 2);
+}
+
+} // namespace csbridge
+
+namespace {
+
+// Helper for register a tabla of functions as global.
+void setTable(lua_State* L, const char* name, const luaL_Reg* funcs) {
+    lua_newtable(L);
+    luaL_setfuncs(L, funcs, 0);
+    lua_setglobal(L, name);
 }
 
 // ---------- server ----------
@@ -794,8 +800,10 @@ void bindPluginTable(lua_State* L) {
 } // namespace
 
 void bindCore(lua_State* L) {
-    static const luaL_Reg logF[] = {
-        {"info", l_log_info}, {"warn", l_log_warn}, {"error", l_log_error}, {nullptr, nullptr}};
+    // log.* migrated to the descriptor (F13 G1): the generated binder
+    // registers the `log` global with capability gating. The remaining
+    // tables here keep their manual registration until their group's
+    // migration commit.
     static const luaL_Reg srvF[] = {{"broadcast", l_server_broadcast},
                                     {"players", l_server_players},
                                     {"getPlayer", l_server_getplayer},
@@ -828,7 +836,6 @@ void bindCore(lua_State* L) {
                                     {"every", l_scheduler_every},
                                     {"cancel", l_scheduler_cancel},
                                     {nullptr, nullptr}};
-    setTable(L, "log", logF);
     setTable(L, "server", srvF);
     setTable(L, "player", plrF);
     setTable(L, "scheduler", schF);

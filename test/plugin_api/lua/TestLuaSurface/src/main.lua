@@ -5,14 +5,17 @@ local log = log -- the core registers the global log table
 local w = csApi.defaultWorld()
 
 -- 1. Parity: every descriptor entry must exist as a Lua method on this
---    VM's capability set (trusted here = everything present).
+--    VM's capability set (trusted here = everything present). The walk
+--    is GENERIC since F13-G1: it covers every class the descriptor
+--    declares (globals and handle classes alike), keyed through
+--    csApiMethodKeys (globals -> the global name, handles -> cs.<class>).
 local parity, missing = 0, 0
-for _, className in ipairs({ "World", "Player", "Entity" }) do
-    for _, m in ipairs(csApiDescriptor[className]) do
+for className, methods in pairs(csApiDescriptor) do
+    local key = csApiMethodKeys and csApiMethodKeys[className]
+    local seen = key and csApiMethods and csApiMethods[key]
+    for _, m in ipairs(methods) do
         if m.name then
-            local present = csApiMethods and csApiMethods["cs." .. className:lower()]
-                and csApiMethods["cs." .. className:lower()][m.name]
-            if present then
+            if seen and seen[m.name] then
                 parity = parity + 1
             else
                 missing = missing + 1
@@ -21,7 +24,7 @@ for _, className in ipairs({ "World", "Player", "Entity" }) do
         end
     end
 end
-log.info(string.format("[TestLuaSurface] parity ok world+player+entity present=%d missing=%d",
+log.info(string.format("[TestLuaSurface] parity ok present=%d missing=%d",
                        parity, missing))
 
 -- 2. Benchmark: the generated path (pointer-backed handle) vs the

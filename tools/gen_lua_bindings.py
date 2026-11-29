@@ -20,12 +20,24 @@ import re
 import sys
 
 ENTRY_RE = re.compile(
-    r"X\(\s*(World|Player|Entity)\s*,\s*\"([^\"]+)\"\s*,\s*(Sandbox|Trusted)\s*,\s*"
+    r"X\(\s*(\w+)\s*,\s*\"([^\"]+)\"\s*,\s*(Sandbox|Trusted)\s*,\s*"
     r"([^,]+?),\s*\(([^)]*)\)\s*,\s*(\w+)\s*\)",
     re.S,
 )
+# XB(Class, "lua", Cap, BridgeFn) — bridge rows reference a committed
+# lua_CFunction directly (plugin/api/Bridges.h); everything else about
+# the row (registration, capability, parity, stubs, docs) is generated.
+BRIDGE_RE = re.compile(
+    r"\bXB\(\s*(\w+)\s*,\s*\"([^\"]+)\"\s*,\s*(Sandbox|Trusted)\s*,\s*(\w+)\s*\)"
+)
 HIDE_RE = re.compile(r"CSX_HIDE\(\s*(\w+)\s*,\s*\"([^\"]+)\"\s*\)")
-BLOCK_RE = re.compile(r"#define\s+CS_DESC_(\w+)\(X\)(.*?)(?=\n[ \t]*\n|\Z)", re.S)
+# Class properties: singleton tables (self = plugin context) and the
+# legacy metatable whose __index chains to the generated table.
+GLOBAL_RE = re.compile(r'CS_DESC_GLOBAL\(\s*(\w+)\s*,\s*"([^"]+)"\s*\)')
+ALIAS_RE = re.compile(r'CS_DESC_ALIAS\(\s*(\w+)\s*,\s*"([^"]+)"\s*\)')
+BLOCK_RE = re.compile(
+    r"#define\s+CS_DESC_(\w+)\(X,\s*XB\)(.*?)(?=\n[ \t]*\n|\Z)", re.S
+)
 
 # Parameter type -> (lua check, C++ fetch). The descriptor vocabulary.
 PUSH = {
@@ -61,8 +73,17 @@ FETCH = {
 
 
 def parse_descriptor(path):
-    text = open(path).read()
-    classes = {}   # Class -> {"methods": [...], "hidden": [...]}
+    # Comment-only lines carry the grammar documentation itself (XB/
+    # GLOBAL/ALIAS examples) — strip them before scanning so prose can
+    # never leak into the parsed surface.
+    text = re.sub(r"(?m)^\s*//.*$", "", open(path).read())
+    classes = {}   # Class -> {"methods": [...], "hidden": [...], ...}
+    globals_ = {}  # Class -> global table name (singleton classes)
+    aliases = {}   # Class -> legacy metatable name (handle classes)
+    for m in GLOBAL_RE.finditer(text):
+        globals_[m.group(1)] = m.group(2)
+    for m in ALIAS_RE.finditer(text):
+        aliases[m.group(1)] = m.group(2)
     for m in BLOCK_RE.finditer(text):
         body = m.group(2)
         # The entry's own class token keys the dict (the block name is
@@ -82,8 +103,20 @@ def parse_descriptor(path):
                 "params": [p.strip() for p in params.split(",") if p.strip()],
                 "member": e.group(6),
             })
+        for b in BRIDGE_RE.finditer(body):
+            cls = classes.setdefault(b.group(1), {"methods": [], "hidden": []})
+            cls["methods"].append({
+                "lua": b.group(2),
+                "cap": b.group(3),
+                "bridge": b.group(4),
+            })
         for h in HIDE_RE.finditer(body):
             cls["hidden"].append(h.group(2))
+    for name in globals_:
+        classes.setdefault(name, {"methods": [], "hidden": []})
+    for cls, data in classes.items():
+        data["global"] = globals_.get(cls)
+        data["alias"] = aliases.get(cls)
     return classes
 
 
@@ -93,7 +126,7 @@ def cpp_name(t):
 
 def emit_trampoline(cls, m):
     fn = f"cs_{cls.lower()}_{m['lua']}"
-    params = m["params"]
+    params = m.get("params", [])
     # self = first handle argument (the object the method runs on).
     lines = [f"static int {fn}(lua_State* L) {{"]
     check_fn = {"Player": "check_player_handle", "World": "check_world",
@@ -171,6 +204,7 @@ def main():
         "// Lives in the build directory; do not edit, do not commit.",
         "#include \"plugin/api/BindRuntime.h\"",
         "#include \"plugin/api/TypeTraits.h\"",
+        "#include \"plugin/api/Bridges.h\"",
         "#include \"world/World.h\"",
         "#include \"Player.h\"",
         "#include \"entity/Entity.h\"",
@@ -183,16 +217,23 @@ def main():
         "using namespace csbind;",
         "",
     ]
-    tables_tr, tables_sb = [], []
+    tables_tr, tables_sb, keys, aliases = [], [], [], []
     for cls, data in classes.items():
         cl = cls.lower()
         parts.append(f"// ---- {cls} ----")
         tr_names, sb_names = [], []
         for m in data["methods"]:
-            code, fn = emit_trampoline(cls, m)
-            parts.append(code)
-            parts.append("")
-            row = f'    {{"{m["lua"]}", {fn}}},'
+            if "bridge" in m:
+                # Bridge row: the committed function goes straight into
+                # the generated tables (declared in Bridges.h) — the
+                # generator still owns registration, capability,
+                # parity, stubs and docs for the row.
+                row = f'    {{"{m["lua"]}", csbridge::{m["bridge"]}}},'
+            else:
+                code, fn = emit_trampoline(cls, m)
+                parts.append(code)
+                parts.append("")
+                row = f'    {{"{m["lua"]}", {fn}}},'
             if m["cap"] == "Trusted":
                 tr_names.append(row)
             else:
@@ -207,12 +248,26 @@ def main():
         parts.append("    {nullptr, nullptr},")
         parts.append("};")
         parts.append("")
-        meta = {"World": "csbind::kWorldGenMeta", "Player": "csbind::kPlayerGenMeta",
-                "Entity": "csbind::kEntityGenMeta"}[cls]
-        tables_tr.append("    registerGeneratedTable(L, %s, generated::k%sTrusted, generated::k%sSandbox);"
-                         % (meta, cls, cls))
-        tables_sb.append("    registerGeneratedTable(L, %s, nullptr, generated::k%sSandbox);"
-                         % (meta, cls))
+        if data.get("global"):
+            # Singleton table: registered as the Lua global itself; a
+            # sandboxed VM gets only the Sandbox rows (hidden, not
+            # stubbed). Surface key for the parity walk = global name.
+            tables_tr.append("    registerGlobalApiTable(L, \"%s\", generated::k%sTrusted, generated::k%sSandbox);"
+                             % (data["global"], cls, cls))
+            tables_sb.append("    registerGlobalApiTable(L, \"%s\", nullptr, generated::k%sSandbox);"
+                             % (data["global"], cls))
+            keys.append("    registerMethodKey(L, \"%s\", \"%s\");" % (cls, data["global"]))
+        else:
+            meta = {"World": "csbind::kWorldGenMeta", "Player": "csbind::kPlayerGenMeta",
+                    "Entity": "csbind::kEntityGenMeta"}[cls]
+            tables_tr.append("    registerGeneratedTable(L, %s, generated::k%sTrusted, generated::k%sSandbox);"
+                             % (meta, cls, cls))
+            tables_sb.append("    registerGeneratedTable(L, %s, nullptr, generated::k%sSandbox);"
+                             % (meta, cls))
+            keys.append("    registerMethodKey(L, \"%s\", \"cs.%s\");" % (cls, cls.lower()))
+        if data.get("alias"):
+            aliases.append("    linkLegacyAlias(L, \"%s\", csbind::k%sGenMeta);"
+                           % (data["alias"], cls))
         parts.append("")
 
     for cls, data in classes.items():
@@ -303,26 +358,37 @@ void bindGenerated(lua_State* L, bool trusted) {
 %s
     }
 %s
+%s
 }
 
 } // namespace cursestone::plugin""" % (
         "\n".join(tables_tr),
         "\n".join(tables_sb),
+        "\n".join(keys),
         "\n".join('    registerDescriptorSurface(L, "%s", generated::kSurface%s);'
-                  % (c, c) for c in classes),
+                  % (c, c) for c in classes)
+        + ("\n" + "\n".join(aliases) if aliases else ""),
     ))
     open(os.path.join(out_dir, "CsGeneratedBindings.cpp"), "w").write("\n".join(parts) + "\n")
 
     # ---- 2. LuaLS stub ----
     stub = ["---@meta", "-- GENERATED by tools/gen_lua_bindings.py — LuaLS autocompletion stub.", ""]
     for cls, data in classes.items():
-        stub.append(f"-- {cls}")
+        owner = data.get("global") or cls.lower()
+        sep = "." if data.get("global") else ":"
+        stub.append(f"-- {cls}" + (" (global table)" if data.get("global") else ""))
         for m in data["methods"]:
+            if "bridge" in m:
+                stub.append(f"--- {cls}.{m['lua']}(...)"
+                            + (" [trusted only]" if m["cap"] == "Trusted" else "")
+                            + " — bridge surface")
+                stub.append(f"function {owner}{sep}{m['lua']}(...) end")
+                continue
             params = ", ".join(p.split()[1] for p in m["params"])
             stub.append(f"--- {cls}.{m['lua']}({params})"
                         + (" [trusted only]" if m["cap"] == "Trusted" else ""))
             ret = m["ret"] if m["ret"] != "void" else "nil"
-            stub.append(f"function {cls.lower()}:{m['lua']}({params}) end -- returns {ret}")
+            stub.append(f"function {owner}{sep}{m['lua']}({params}) end -- returns {ret}")
         for h in data["hidden"]:
             stub.append(f"--- {cls}.{h} is deliberately NOT exposed to Lua")
         stub.append("")
@@ -332,11 +398,15 @@ void bindGenerated(lua_State* L, bool trusted) {
     docs = ["<!-- GENERATED by tools/gen_lua_bindings.py -->",
             "# Generated API surface (descriptor)", ""]
     for cls, data in classes.items():
-        docs.append(f"## {cls}")
+        docs.append(f"## {cls}" + (f" — global `{data['global']}`"
+                                     if data.get("global") else ""))
         docs.append("")
         docs.append("| Lua name | Capability | Signature |")
         docs.append("| -------- | ---------- | --------- |")
         for m in data["methods"]:
+            if "bridge" in m:
+                docs.append(f"| `{m['lua']}` | {m['cap']} | bridge `{m['bridge']}` |")
+                continue
             params = ", ".join(p.split()[0] for p in m["params"])
             docs.append(f"| `{m['lua']}` | {m['cap']} | `{params} -> {m['ret']}` |")
         for h in data["hidden"]:

@@ -150,4 +150,96 @@ void registerDescriptorSurface(lua_State* L, const char* className,
     lua_pop(L, 1);
 }
 
+// ------------------------------------------------------------ globals
+void registerGlobalApiTable(lua_State* L, const char* globalName,
+                            const luaL_Reg* trusted, const luaL_Reg* sandbox) {
+    // Create (or reuse) the global table, then merge the rows this VM's
+    // capability set allows: a sandboxed plugin binds only the sandbox
+    // table, so a Trusted row is HIDDEN — absent, not stubbed.
+    lua_getglobal(L, globalName);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setglobal(L, globalName);
+    }
+    if (trusted)
+        luaL_setfuncs(L, trusted, 0);
+    if (sandbox)
+        luaL_setfuncs(L, sandbox, 0);
+
+    // Record what THIS VM got, for the runtime parity walk
+    // (csApiMethods["log"]["info"] = true, ...).
+    lua_getglobal(L, "csApiMethods");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_setglobal(L, "csApiMethods");
+        lua_getglobal(L, "csApiMethods");
+    }
+    lua_getfield(L, -1, globalName);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_setfield(L, -2, globalName);
+        lua_getfield(L, -1, globalName);
+    }
+    for (const luaL_Reg* t : {trusted, sandbox}) {
+        for (const luaL_Reg* r = t; r && r->name; ++r) {
+            lua_pushboolean(L, 1);
+            lua_setfield(L, -2, r->name);
+        }
+    }
+    lua_pop(L, 3); // methods table + csApiMethods + the global itself
+}
+
+void registerMethodKey(lua_State* L, const char* className, const char* key) {
+    lua_getglobal(L, "csApiMethodKeys");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_setglobal(L, "csApiMethodKeys");
+        lua_getglobal(L, "csApiMethodKeys");
+    }
+    lua_pushstring(L, key);
+    lua_setfield(L, -2, className);
+    lua_pop(L, 1);
+}
+
+void linkLegacyAlias(lua_State* L, const char* legacyMeta, const char* genMeta) {
+    // Chains the legacy metatable's __index to the generated one:
+    // setmetatable(legacyIndex, {__index = genIndex}). Manual entries
+    // are found first (the chain only fills the gaps); the generated
+    // rows keep their own capability gating per VM.
+    if (luaL_newmetatable(L, legacyMeta) != 0) {
+        lua_pop(L, 1); // fresh metatable: the manual binder owns this surface
+        return;
+    }
+    // [legacyMeta]
+    lua_getfield(L, -1, "__index");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 2); // no __index yet: nothing to chain
+        return;
+    }
+    // [legacyMeta, legacyIndex]
+    if (luaL_newmetatable(L, genMeta) != 0) {
+        lua_pop(L, 3); // fresh gen metatable (no rows yet): bail
+        return;
+    }
+    // [legacyMeta, legacyIndex, genMeta]
+    lua_getfield(L, -1, "__index");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 3);
+        return;
+    }
+    // [legacyMeta, legacyIndex, genMeta, genIndex]
+    lua_newtable(L);                // [.., genIndex, chain]
+    lua_pushvalue(L, -2);           // [.., chain, genIndexCopy]
+    lua_setfield(L, -2, "__index"); // chain.__index = genIndexCopy
+    // [.., genIndex, chain]
+    lua_setmetatable(L, -4);        // legacyIndex.metatable = chain (pops chain)
+    // [legacyMeta, legacyIndex, genMeta, genIndex]
+    lua_pop(L, 3);
+}
+
 } // namespace cursestone::plugin

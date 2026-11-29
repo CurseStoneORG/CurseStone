@@ -183,6 +183,27 @@ struct MethodInfo {
 CS_API void registerDescriptorSurface(lua_State* L, const char* className,
                                       const MethodInfo* methods);
 
+/** @brief Registers one descriptor class that is a SINGLETON Lua
+ *  global (log/server/scheduler/...): creates the global table when
+ *  missing, merges the given rows and records them under
+ *  csApiMethods[globalName] for the parity walk. A capability the VM
+ *  lacks HIDES the row (the sandbox binder passes nullptr for the
+ *  trusted table). */
+CS_API void registerGlobalApiTable(lua_State* L, const char* globalName,
+                                   const luaL_Reg* trusted, const luaL_Reg* sandbox);
+
+/** @brief Records which Lua table holds class @p className's methods
+ *  (the global table name for singleton classes, "cs.<class>" for
+ *  handle classes) so the parity test can walk the descriptor
+ *  generically: csApiMethodKeys[className] = key. */
+CS_API void registerMethodKey(lua_State* L, const char* className, const char* key);
+
+/** @brief HANDLE-class alias: chains the legacy manual metatable's
+ *  __index to the generated one (manual entries win, generated fills
+ *  the rest), so old name-keyed handles keep every descriptor method.
+ *  No-op when either metatable does not exist yet. */
+CS_API void linkLegacyAlias(lua_State* L, const char* legacyMeta, const char* genMeta);
+
 /** @brief The generated binder (defined in the generated
  *  CsGeneratedBindings.cpp): merges the descriptor method tables into
  *  the manual metatables per capability and registers the csApi handle

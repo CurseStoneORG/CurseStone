@@ -300,13 +300,24 @@ def main(argv):
         # --- 2k. F11 descriptor surface: parity, benchmark, stale
         # handles, capabilities and the callback bridge ---
         if not wait_for(log_path, [
-                "[TestLuaSurface] parity ok world+player+entity present=",
+                "[TestLuaSurface] parity ok present=",
                 "[TestLuaSurface] benchmark: generated=",
                 "[TestLuaSurface] stale entity handle refused=1",
                 "[TestLuaSurface] callback fired",
                 "[TestLuaCaps] sandbox blockId=1 damageEntity=0 entityObject=0"], 30):
             failures.append("F11 descriptor surface markers missing (parity/benchmark/"
                             "stale/caps)")
+
+        # The generic parity walk must end with zero missing rows — any
+        # descriptor entry the generated binder forgot to register is a
+        # hard failure (F13-G1).
+        import re as _re2
+        _m2 = _re2.search(r"parity ok present=(\d+) missing=(\d+)", text)
+        if _m2:
+            if int(_m2.group(2)) != 0:
+                failures.append(f"F13 parity walk: {_m2.group(2)} descriptor rows missing in Lua")
+        else:
+            failures.append("F13 parity numbers missing")
 
         # The generated-vs-manual benchmark: both paths must complete the
         # 1000-call loop in under a loose second (they are C++ calls).
