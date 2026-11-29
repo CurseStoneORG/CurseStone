@@ -198,3 +198,72 @@ Risks / notes:
 What is next: F4 — event registration with priority + ignoreCancelled,
 plugin-defined custom events, and the missing event families (entity,
 chunk, weather, blocks, inventory, plugin lifecycle).
+
+---
+
+## F4 — events: priority, ignoreCancelled, custom events, missing families — DONE
+
+What was done:
+
+- New event families under src/event/ (23 event classes):
+  - entity: EntitySpawnEvent, EntityDespawnEvent, EntityTeleportEvent,
+    EntityExplosionEvent, EntityEffectEvent, EntityRegainHealthEvent,
+    ProjectileLaunchEvent, ProjectileHitEvent.
+  - world: ChunkLoadEvent, ChunkUnloadEvent, ChunkPopulateEvent,
+    WeatherChangeEvent.
+  - block: BlockSpreadEvent, BlockGrowEvent, BlockBurnEvent,
+    BlockFormEvent, LeavesDecayEvent.
+  - inventory: InventoryPickupItemEvent, InventoryTransactionEvent,
+    FurnaceBurnEvent, FurnaceSmeltEvent.
+  - plugin: PluginEnableEvent, PluginDisableEvent.
+- Live fire points wired in the engine (cancellable events checked
+  BEFORE the mechanic applies): World::spawnMob ("plugin" source),
+  World::moveMob, World::removeMob (+ death sweep "death" cause,
+  evictMobsForChunk "chunk" cause), the arrow hit damage point,
+  World::setWeather, World::onChunkAdded (ChunkLoadEvent),
+  the chunk-eviction sweep (ChunkUnloadEvent), ChunkManager populate
+  completion (ChunkPopulateEvent, worker thread), Explosion::explode,
+  Living::heal (cause "regen"/"potion"/"custom") and
+  Living::addEffect, Player::releaseBow (ProjectileLaunchEvent),
+  LiquidFlow::trySpreadTo (BlockSpreadEvent), TileFurnace ignite/smelt,
+  the player pickup loop and the CONTAINER_SET_SLOT transaction path,
+  PluginManager enable/disable.
+- No live mechanic exists yet for crop growth, fire spread (deliberately
+  disabled in this build), leaves decay and block formation: those four
+  event classes ship documented as plugin-fireable custom events until
+  the core grows the mechanics (honest wiring, no fake points).
+- cs:: plugins use the real EventManager through the F3 facade:
+  getServer()->getEventManager()->listen<T>(owner, fn, priority,
+  ignoreCancelled) — priority LOWEST..MONITOR and ignoreCancelled are
+  the existing core semantics, now reachable from plugins. SdkPlugin
+  removes every listener owned by its plugin object on disable.
+- Custom events: a plugin subclasses the exported event::Event (and
+  Cancellable when needed) and calls/listens through the same bus —
+  proven by the test plugin.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%): new TestEvents plugin drives a
+  priority ladder (LOWEST -> HIGH -> MONITOR sees 1 -> 1 -> 11),
+  an ignoreCancelled probe (cancelling LOWEST keeps the HIGH listener
+  silent), a plugin-defined custom event pair, and observes TestDep's
+  PluginEnableEvent (TestEvents declares loadBefore TestDep).
+- Regression: 4 pre-existing plugins load, 0 errors.
+
+Decisions:
+
+- EntitySpawnEvent/EntityDespawnEvent carry the world NAME (worlds are
+  string-keyed in this engine; ids do not survive restarts).
+- EntityTeleportEvent fires on moveMob: standing mobs have no
+  self-driven movement, so every reposition IS the teleport moment.
+- Inventory events now take the shared_ptr<Inventory> the base always
+  required (style parity with the existing InventoryEvent family).
+
+Risks / notes:
+
+- ChunkPopulateEvent fires from generation workers; the event bus is
+  documented thread-safe (dispatch snapshots under the lock).
+
+What is next: F5 — registries with register() from plugins (commands,
+entity types, items, blocks, recipes, generators, effects) consulted by
+the core instead of fixed lists.

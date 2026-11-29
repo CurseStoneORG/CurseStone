@@ -807,7 +807,7 @@ class CS_API World {
     bool moveMob(int64_t id, double x, double y, double z, float yaw = 0.0f,
                  float pitch = 0.0f, float head_yaw = kHeadYawFollowBody);
     // Despawns a mob and forgets it. Unknown ids fail.
-    bool removeMob(int64_t id);
+    bool removeMob(int64_t id, const char* despawnCause = "removed");
 
     // ----- Mob combat -----
     // The vanilla-shaped damage pipeline for world mobs (records, not

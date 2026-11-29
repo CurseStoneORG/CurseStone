@@ -41,6 +41,8 @@
 #include "network/protocol/MobEquipmentPacket.h"
 #include "network/protocol/AnimatePacket.h"
 #include "network/protocol/ContainerSetSlotPacket.h"
+#include "event/EventManager.h"
+#include "event/inventory/InventoryTransactionEvent.h"
 #include "network/protocol/ContainerClosePacket.h"
 #include "network/protocol/CraftingEventPacket.h"
 #include "network/protocol/InteractPacket.h"
@@ -534,6 +536,19 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
             // Handle player inventory, armor, hotbar, creative, chest, and furnace slot updates.
             if (auto* cs = dynamic_cast<network::protocol::ContainerSetSlotPacket*>(&p)) {
                 if (inv_) {
+                    // Cancellable transaction (F4): the client's slot write
+                    // is rejected wholesale and the sender's inventory is
+                    // resynced, so a refused transaction leaves no trace.
+                    {
+                        event::inventory::InventoryTransactionEvent ev(
+                            this, inv_, "player", (int32_t)cs->slot,
+                            (int32_t)cs->hotbarSlot);
+                        event::EventManager::get().call(ev);
+                        if (ev.isCancelled()) {
+                            inv_->sendContents(this);
+                            break;
+                        }
+                    }
                     cursestone::item::ItemStack it;
                     it.id = static_cast<uint16_t>(cs->itemId);
                     it.count = cs->itemCount;

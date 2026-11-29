@@ -646,7 +646,7 @@ class CS_API Player : public IPlayer,
     void setHealth(int h);
     // Heals and syncs the hearts attribute right away (potion effects
     // heal outside the hunger tick loop, which otherwise never pushes).
-    void heal(float amount) override;
+    void heal(float amount, const char* regainCause = "custom") override;
     // Synchronizes hunger, saturation, and exhaustion attributes.
     void sendFoodLevel();
     // Adds exhaustion; hunger drains after the exhaustion threshold.

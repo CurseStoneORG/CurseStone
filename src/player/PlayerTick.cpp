@@ -36,6 +36,8 @@
 #include "network/protocol/SetEntityDataPacket.h"
 #include "network/protocol/SetEntityMotionPacket.h"
 #include "network/protocol/TakeItemEntityPacket.h"
+#include "event/EventManager.h"
+#include "event/inventory/InventoryPickupItemEvent.h"
 #include "network/protocol/RemoveEntityPacket.h"
 #include "command/CommandMap.h"
 #include "block/BlockIds.h"
@@ -927,6 +929,17 @@ void Player::onUpdate(uint64_t current_tick) {
                 pickup.count = di->count;
                 pickup.meta = (uint8_t)(di->damage & 0xFF);
                 pickup.nbt = di->nbt; // Preserve custom item names.
+
+                // Cancellable pickup (F4): cancelling leaves the drop on
+                // the ground; the next pass re-checks the same volume.
+                {
+                    event::inventory::InventoryPickupItemEvent ev(
+                        this, inv_, di->eid, (int32_t)di->itemId,
+                        (int32_t)(di->damage & 0xFF), (int32_t)di->count);
+                    event::EventManager::get().call(ev);
+                    if (ev.isCancelled())
+                        continue;
+                }
 
                 bool can_pickup;
                 if ((cfg_.gamemode & 1) != 0) {

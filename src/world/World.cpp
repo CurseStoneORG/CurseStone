@@ -75,6 +75,13 @@
 #include "event/entity/EntityDamageEvent.h"
 #include "event/entity/EntityDamageByEntityEvent.h"
 #include "event/entity/EntityDeathEvent.h"
+#include "event/entity/ProjectileHitEvent.h"
+#include "event/world/WeatherChangeEvent.h"
+#include "event/entity/EntitySpawnEvent.h"
+#include "event/entity/EntityDespawnEvent.h"
+#include "event/entity/EntityTeleportEvent.h"
+#include "event/world/ChunkLoadEvent.h"
+#include "event/world/ChunkUnloadEvent.h"
 #include "network/protocol/EntityEventPacket.h"
 #include "item/ItemIds.h"
 #include "network/protocol/SetTimePacket.h"
@@ -128,6 +135,7 @@ static void ensureDir(const std::string& path) {
 }
 
 World::World(WorldConfig cfg) : cfg_(std::move(cfg)), light_(*this) {
+    chunks_.setOwningWorld(this);
     if (cfg_.dimension == 0 && cfg_.generator == "nether") {
         cfg_.dimension = 1;
     }
@@ -410,6 +418,10 @@ void World::setBlock(int32_t x, int32_t y, int32_t z, uint8_t id, uint8_t data,
 
 void World::onChunkAdded(int32_t cx, int32_t cz, bool full) {
     light_.onChunkAdded(cx, cz, full);
+    // Residency notice (F4): every install — disk load or generation —
+    // reports itself once the chunk is live in this world.
+    event::world::ChunkLoadEvent ev(this, cx, cz, full);
+    event::EventManager::get().call(ev);
 }
 
 // How many freshly installed chunks get their dynamic-liquid scan per
@@ -1872,6 +1884,14 @@ int64_t World::spawnMob(int32_t type, double x, double y, double z, float yaw,
         if (mobs_.size() >= cfg_.max_mobs)
             return -1;
     }
+    // Cancellable spawn (F4): the record and its packets never exist when
+    // a listener refuses the spawn.
+    {
+        event::entity::EntitySpawnEvent ev(cfg_.name, type, x, y, z, "plugin");
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return -1;
+    }
     const int32_t cx = (int32_t)std::floor(x) >> 4;
     const int32_t cz = (int32_t)std::floor(z) >> 4;
     // The mob's cell must exist on the server: forcing the chunk resident
@@ -1926,6 +1946,14 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
             return false;
         MobEntity* m = it->second.get();
         mob_type = m->type;
+        // Cancellable reposition (F4): standing mobs move only through
+        // this path, so every moveMob is the entity-teleport moment.
+        {
+            event::entity::EntityTeleportEvent ev(id, mob_type, m->x, m->y, m->z, x, y, z);
+            event::EventManager::get().call(ev);
+            if (ev.isCancelled())
+                return false;
+        }
         old_cx = m->cx;
         old_cz = m->cz;
         new_cx = (int32_t)std::floor(x) >> 4;
@@ -2007,13 +2035,18 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
     return true;
 }
 
-bool World::removeMob(int64_t id) {
+bool World::removeMob(int64_t id, const char* despawnCause) {
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(id);
         if (it == mobs_.end())
             return false;
         if (it->second) {
+            // Observers-only despawn notice (F4): the record is already
+            // on its way out whatever this returns.
+            event::entity::EntityDespawnEvent ev(id, it->second->type,
+                                                 despawnCause ? despawnCause : "removed");
+            event::EventManager::get().call(ev);
             if (it->second->death_tick != 0 && dying_mobs_ > 0)
                 --dying_mobs_; // A dying record despawned before its window closed.
             auto bucket = mobs_by_chunk_.find(packChunkPos(it->second->cx, it->second->cz));
@@ -2203,6 +2236,10 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
             auto it = mobs_.find(eid);
             if (it == mobs_.end() || !it->second)
                 continue;
+            // Observers-only despawn notice (F4): the record rides its
+            // chunk out of memory whatever happens below.
+            event::entity::EntityDespawnEvent dev(eid, it->second->type, "chunk");
+            event::EventManager::get().call(dev);
             if (it->second->death_tick == 0) {
                 const MobEntity& m = *it->second;
                 snapshot.push_back(PersistedMob{m.type, m.x, m.y, m.z, m.yaw,
@@ -2683,7 +2720,7 @@ void World::tickMobDeaths(uint64_t current_tick) {
     // removeMob re-locks and drops dying_mobs_ per record; the
     // RemoveEntityPacket closes the client-side death animation.
     for (int64_t eid : due)
-        removeMob(eid);
+        removeMob(eid, "death");
 }
 
 void World::sendMobsInChunk(int32_t cx, int32_t cz, Player* viewer) {
@@ -3061,6 +3098,16 @@ void World::tickArrows(uint64_t current_tick) {
                 if (p && p->runtimeId() == a->shooter_eid) {
                     shooter = p.get();
                     break;
+                }
+            }
+            // Cancellable hit (F4): cancelling takes the arrow out of
+            // the air without running the damage pipeline.
+            {
+                event::entity::ProjectileHitEvent hev(hit, a->shooter_eid, nx, ny, nz, dmg);
+                event::EventManager::get().call(hev);
+                if (hev.isCancelled()) {
+                    a->taken = true;
+                    continue;
                 }
             }
             auto applied =
@@ -5143,6 +5190,14 @@ int World::unloadDistantChunks(const std::vector<ChunkViewer>& viewers, int32_t 
         if (needed)
             continue;
 
+        // Cancellable eviction (F4): cancelling keeps the chunk
+        // resident this sweep; nothing was flushed yet.
+        {
+            event::world::ChunkUnloadEvent uev(this, cx, cz);
+            event::EventManager::get().call(uev);
+            if (uev.isCancelled())
+                continue;
+        }
         evictTilesForChunk(cx, cz); // Flush and remove tiles before unloading the chunk.
         evictMobsForChunk(cx, cz);  // Flush mob bodies into the chunk, then drop the records.
         if (chunks_.unloadChunk(cx, cz, /*save=*/true))
@@ -5251,6 +5306,14 @@ void World::sendWeatherTo(Player* p) {
 void World::setWeather(int state, int32_t durationTicks) {
     if (state < WEATHER_CLEAR || state > WEATHER_THUNDER)
         state = WEATHER_CLEAR;
+    // Cancellable weather change (F4): cancelling keeps the current
+    // state; the rain cycle re-attempts on a later tick.
+    {
+        event::world::WeatherChangeEvent ev(this, weather_state_, state);
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return;
+    }
     bool changed = (weather_state_ != state);
     weather_state_ = state;
     weather_ticks_left_ = durationTicks > 0 ? durationTicks : -1;

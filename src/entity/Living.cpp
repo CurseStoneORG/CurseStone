@@ -22,6 +22,9 @@
  */
 
 #include "Living.h"
+#include "event/EventManager.h"
+#include "event/entity/EntityEffectEvent.h"
+#include "event/entity/EntityRegainHealthEvent.h"
 #include "Player.h"
 #include "Server.h"
 #include "event/EventManager.h"
@@ -138,12 +141,19 @@ DamageApply Living::damageByEntity(float amount, Entity* damager,
     return applyDamage(ev.amount) ? DamageApply::KILLED : DamageApply::HURT;
 }
 
-void Living::heal(float amount) {
+void Living::heal(float amount, const char* regainCause) {
     // Prevent dead entities from regenerating before respawning.
     // Natural regeneration could otherwise restore health in the lethal-hit tick.
     // This prevented respawn because isDead() would already return false.
     // the era reference and the reference server process regeneration only while the entity is alive.
     if (isDead())
+        return;
+    // Cancellable health regain (F4): "regen" (food pass), "food",
+    // "potion" or "custom" — cancelling keeps the previous health.
+    event::entity::EntityRegainHealthEvent ev(this, amount,
+                                              regainCause ? regainCause : "custom");
+    event::EventManager::get().call(ev);
+    if (ev.isCancelled())
         return;
     health_ += amount;
     if (health_ > max_health_)
@@ -164,6 +174,16 @@ void Living::tick(uint64_t t) {
 void Living::addEffect(std::shared_ptr<Effect> e) {
     if (!e || e->isExpired())
         return;
+    // Cancellable effect application (F4): cancelling drops the effect
+    // before it is stored and before any client sync runs.
+    {
+        event::entity::EntityEffectEvent ev(this, (int32_t)e->id(),
+                                            (int32_t)e->duration(),
+                                            (int32_t)e->amplifier());
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return;
+    }
     uint8_t id = (uint8_t)e->id();
     for (auto& existing : effects_) {
         if ((uint8_t)existing->id() != id)
@@ -235,10 +255,10 @@ void Living::applyEffectBehavior(const Effect& e) {
             break;
         case EFF_REGENERATION:
             if (health() < maxHealth())
-                heal(1.0f);
+                heal(1.0f, "potion");
             break;
         case EFF_INSTANT_HEALTH:
-            heal(4.0f * level);
+            heal(4.0f * level, "potion");
             break;
         case EFF_INSTANT_DAMAGE:
             damage(6.0f * level, event::entity::DamageCause::MAGIC);

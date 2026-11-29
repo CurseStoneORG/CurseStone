@@ -22,7 +22,7 @@ add_custom_target(plugin_api_suite
 # ---- native test plugins (class-based CS_PLUGIN backend) ----
 # Real shared libraries built exactly like a third-party plugin: against
 # the public SDK headers, linked to cursestone::sdk, no "lib" prefix.
-foreach(name IN ITEMS TestBase TestDep TestMissingDep)
+foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents)
     add_library(${name} SHARED plugins/${name}.cpp)
     set_target_properties(${name} PROPERTIES
         PREFIX ""
@@ -48,6 +48,7 @@ add_test(
         $<TARGET_FILE:TestBase>
         $<TARGET_FILE:TestDep>
         $<TARGET_FILE:TestMissingDep>
+        $<TARGET_FILE:TestEvents>
         ${CMAKE_SOURCE_DIR}/test/plugin_api/lua
 )
 set_tests_properties(plugin_api PROPERTIES

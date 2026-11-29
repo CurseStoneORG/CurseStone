@@ -25,6 +25,8 @@
 // and LiquidBlockStatic.cpp. Meta 0 = source, 1-7 = flowing level,
 // >= 8 = falling column; static/dynamic ids are 9/8 (water) and 11/10 (lava).
 #include "LiquidFlow.h"
+#include "event/EventManager.h"
+#include "event/block/BlockSpreadEvent.h"
 #include "Block.h"
 #include "BlockIds.h"
 #include "world/World.h"
@@ -220,6 +222,15 @@ void trySpreadTo(world::World* w, int32_t x, int32_t y, int32_t z, uint8_t selfI
                  int neighborDepth) {
     if (!canSpreadTo(w, x, y, z, selfId))
         return;
+    // Cancellable spread (F4): cancelling skips this one cell; the liquid
+    // keeps flowing everywhere else. The event carries the target cell in
+    // the BlockEvent base and the spread's source cell separately.
+    {
+        event::block::BlockSpreadEvent spread(x, y, z, x, y, z, selfId, neighborDepth);
+        event::EventManager::get().call(spread);
+        if (spread.isCancelled())
+            return;
+    }
     writeLiquidNotify(w, x, y, z, selfId, (uint8_t)neighborDepth);
     LiquidFlow::scheduleTick(w, x, y, z);
 }

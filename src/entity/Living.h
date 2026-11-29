@@ -88,7 +88,7 @@ class Living : public Entity {
     virtual DamageApply damage(float amount, event::entity::DamageCause cause);
 
     // Restore health without exceeding maxHealth.
-    virtual void heal(float amount);
+    virtual void heal(float amount, const char* regainCause = "custom");
 
     // Returns whether the entity's health is zero or lower.
     bool isDead() const {
@@ -186,7 +186,7 @@ class Living : public Entity {
     // Apply the gameplay behavior of an effect tick.
     void applyEffectBehavior(const Effect& e);
 
-    float health_ = 20.0f;
+        float health_ = 20.0f;
     float max_health_ = 20.0f;
     // Vanilla generic.absorption pool: golden apples and the Absorption
     // effect fill it, damage drains it before touching health.

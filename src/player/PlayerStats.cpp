@@ -758,7 +758,7 @@ void Player::tickHungerAndDamage(uint64_t current_tick) {
         // Regenerate one health point every four seconds when food is at least 18.
         if (foodLevel() >= 18 && health() < maxHealth() && now_ms - last_regen_ms_ >= 4000) {
             last_regen_ms_ = now_ms;
-            heal(1.0f);
+            heal(1.0f, "regen");
             addExhaustion(3.0f, event::player::PlayerExhaustEvent::CAUSE_HEALTH_REGEN);
             sendAllAttributes();
             food_attrs_dirty_ = false;
@@ -943,8 +943,8 @@ void Player::setMovementSpeed(float speed) {
 }
 
 // Synchronize health after healing outside the hunger tick loop.
-void Player::heal(float amount) {
-    entity::Living::heal(amount);
+void Player::heal(float amount, const char* regainCause) {
+    entity::Living::heal(amount, regainCause);
     if (spawned_.load(std::memory_order_relaxed) && !isDead())
         sendHealthAttribute();
 }

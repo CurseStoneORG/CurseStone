@@ -18,7 +18,7 @@ observable behavior in the server log:
 
 Usage:
   run_tests.py <server-binary> <TestBase.so> <TestDep.so> \
-               <TestMissingDep.so> <lua-plugins-dir>
+               <TestMissingDep.so> <TestEvents.so> <lua-plugins-dir>
 """
 import os
 import shutil
@@ -66,16 +66,16 @@ def wait_for(log_path, needles, timeout, all_of=True):
 
 
 def main(argv):
-    if len(argv) != 6:
+    if len(argv) != 7:
         print(__doc__)
         return 2
-    server_bin, test_base, test_dep, test_missing, lua_dir = argv[1:]
+    server_bin, test_base, test_dep, test_missing, test_events, lua_dir = argv[1:]
 
     server_bin = os.path.abspath(server_bin)
     if not os.path.isfile(server_bin):
         print(f"FAIL: server binary not found: {server_bin}")
         return 2
-    for so in (test_base, test_dep, test_missing):
+    for so in (test_base, test_dep, test_missing, test_events):
         if not os.path.isfile(so):
             print(f"FAIL: test plugin not found: {so}")
             return 2
@@ -95,7 +95,7 @@ def main(argv):
 
     # Plugins: the three class-based natives + every folder under the
     # lua dir (each subdirectory is one Lua plugin, copied by name).
-    for so in (test_base, test_dep, test_missing):
+    for so in (test_base, test_dep, test_missing, test_events):
         shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
     for entry in os.listdir(lua_dir):
         src = os.path.join(lua_dir, entry)
@@ -151,7 +151,19 @@ def main(argv):
                 "enabled: config.greeting=hello from the base plugin answer=42 flag=1"], 10):
             failures.append("TestBase config round-trip values missing from log")
 
-        # --- 2b. F3 facade: real world object + manager pointers ---
+        # --- 2b. F4 events: priority ladder, ignoreCancelled, custom event,
+        # plugin lifecycle observation ---
+        if not wait_for(log_path, [
+                "[TestEvents] lowest saw counter=1",
+                "[TestEvents] high saw counter=1 (expected 1)",
+                "[TestEvents] monitor saw final=11 (expected 11)",
+                "[TestEvents] custom event done: high=1 monitor=1",
+                "[TestEvents] ignoreCancelled held=1",
+                "[TestEvents] saw PluginEnable: TestDep (native)"], 10):
+            failures.append("F4 event markers (priority/ignoreCancelled/custom/"
+                            "lifecycle) incomplete")
+
+        # --- 2c. F3 facade: real world object + manager pointers ---
         if not wait_for(log_path, ["[TestBase] f3: defaultWorld=world worlds=1",
                                    "[TestBase] f3: tps=20"], 10):
             failures.append("cs::Server facade (world object / manager surface) not proven")

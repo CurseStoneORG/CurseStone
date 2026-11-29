@@ -21,6 +21,8 @@
  *
  */
 #include "Player.h"
+#include "event/EventManager.h"
+#include "event/entity/ProjectileLaunchEvent.h"
 #include "PlayerInternal.h"
 #include "Server.h"
 #include "world/World.h"
@@ -550,6 +552,15 @@ void Player::releaseBow() {
     // Ignore taps that do not charge the bow long enough.
     if (f < 0.1 || diff < 5)
         return;
+
+    // Cancellable launch (F4): a refused launch spawns nothing and
+    // consumes no arrow.
+    {
+        event::entity::ProjectileLaunchEvent ev(this, 80 /* network id: arrow */);
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return;
+    }
 
     // Survival requires an arrow; creative does not.
     item::ItemStack arrowStock;

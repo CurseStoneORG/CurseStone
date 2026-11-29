@@ -27,6 +27,9 @@
 #include "MiniYaml.h"    // leer the field `name` of plugin.yml
 #include "NativePlugin.h"
 #include "SdkPlugin.h"
+#include "event/EventManager.h"
+#include "event/plugin/PluginEnableEvent.h"
+#include "event/plugin/PluginDisableEvent.h"
 #include "Server.h"      // getCommandMap() for /plugins reload
 #include "command/CommandMap.h"
 #include "diagnostics/DiagnosticEngine.h"
@@ -529,6 +532,9 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
             continue;
         }
         takenNames.emplace(toLowerAscii(p->name()), cand.path);
+        // Lifecycle notice (F4): the plugin is live at this point.
+        event::plugin::PluginEnableEvent eev(p->name(), p->version(), p->kind());
+        event::EventManager::get().call(eev);
         // One line per plugin: name, version and the enabled state. The
         // "loaded!" wording split load and enable across two lines; the
         // enable decision is the one that matters to the operator.
@@ -567,8 +573,12 @@ void PluginManager::unloadAll() {
 }
 
 void PluginManager::disableAll() {
-    for (auto& p : plugins_)
+    for (auto& p : plugins_) {
         p->disable();
+        // Lifecycle notice (F4): fired AFTER onDisable ran, observers only.
+        event::plugin::PluginDisableEvent dev(p->name(), p->kind());
+        event::EventManager::get().call(dev);
+    }
 }
 
 std::vector<PluginManager::Info> PluginManager::list() const {

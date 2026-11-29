@@ -47,6 +47,17 @@ namespace cursestone::world {
 
 class ChunkManager : public generator::INeighborBlockSink {
   public:
+    // World back-reference for the ChunkPopulateEvent (F4). Set once by
+    // the owning World; populate events fire from worker threads and the
+    // event bus is thread-safe by contract.
+    void setOwningWorld(cursestone::world::World* w) {
+        world_ = w;
+    }
+
+  private:
+    cursestone::world::World* world_ = nullptr;
+
+  public:
     // Lock contention counters (relaxed atomics, pure observers): wait-to-
     // acquire time and acquisition counts for the two chunk-store mutexes.
     // The spawn-pregen scaling report diffs two snapshots; nothing here

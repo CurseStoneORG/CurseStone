@@ -25,6 +25,9 @@
 // slot 2 and syncs progress/content with the client while anyone is
 // viewing it.
 #include "TileFurnace.h"
+#include "event/EventManager.h"
+#include "event/inventory/FurnaceBurnEvent.h"
+#include "event/inventory/FurnaceSmeltEvent.h"
 #include "Player.h"
 #include "inventory/FurnaceInventory.h"
 #include "inventory/CraftingManager.h"
@@ -166,6 +169,16 @@ void TileFurnace::tick(uint64_t) {
     if (burn_time_ <= 0 && canSmelt && !fuel.isEmpty()) {
         int ticks = fuelBurnTicks(fuel.id);
         if (ticks > 0) {
+            // Cancellable ignition (F4): cancelling leaves the furnace
+            // unlit and the fuel stack untouched this tick.
+            {
+                const auto& p = position();
+                event::inventory::FurnaceBurnEvent bev(
+                    inv_, (int32_t)p.x, (int32_t)p.y, (int32_t)p.z, (int32_t)fuel.id, ticks);
+                event::EventManager::get().call(bev);
+                if (bev.isCancelled())
+                    return;
+            }
             burn_time_ = ticks;
             max_burn_time_ = ticks;
             fuel.count -= 1;
@@ -189,6 +202,21 @@ void TileFurnace::tick(uint64_t) {
     if (burn_time_ > 0 && canSmelt) {
         ++cook_time_;
         if (cook_time_ >= maxCookTime()) {
+            // Cancellable smelt (F4): cancelling consumes nothing and the
+            // cook timer restarts from zero.
+            {
+                const auto& p = position();
+                event::inventory::FurnaceSmeltEvent sev(
+                    inv_, (int32_t)p.x, (int32_t)p.y, (int32_t)p.z, (int32_t)input.id,
+                    (int32_t)input.meta, (int32_t)smelted.id, (int32_t)smelted.meta,
+                    (int32_t)smelted.count);
+                event::EventManager::get().call(sev);
+                if (sev.isCancelled()) {
+                    cook_time_ = 0;
+                    dirty_ = true;
+                    return;
+                }
+            }
             cook_time_ = 0;
             // 1 input → 1 result (the reference server: onContentsChange).
             input.count -= 1;
