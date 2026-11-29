@@ -40,6 +40,7 @@
 // with full identity data. Cancelling creation here would leave the
 // RakNet session registered without a player object.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include <functional>
 #include <memory>
@@ -47,14 +48,14 @@
 #include <typeindex>
 #include <cstdint>
 namespace cursestone {
-class Player;
-class Server;
+class CS_API Player;
+class CS_API Server;
 struct PlayerConfig;
 }
 
 namespace cursestone::event::player {
 
-class PlayerCreationEvent : public Event {
+class CS_API PlayerCreationEvent : public Event {
   public:
     // Builds the player object for this session. Implementations must
     // derive from cursestone::Player and accept (Server*, PlayerConfig).

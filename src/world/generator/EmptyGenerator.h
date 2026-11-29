@@ -22,9 +22,10 @@
  */
 // EmptyGenerator — void world. Generates bedrock at y=0 only.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Generator.h"
 namespace cursestone::world::generator {
-class EmptyGenerator : public Generator {
+class CS_API EmptyGenerator : public Generator {
   public:
     const char* name() const override {
         return "void";

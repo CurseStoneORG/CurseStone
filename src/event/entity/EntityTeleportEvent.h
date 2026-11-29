@@ -4,13 +4,14 @@
 // every reposition is a teleport-shaped discontinuity; cancelling keeps
 // the mob at its current position.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::entity {
 
-class EntityTeleportEvent : public Event, public Cancellable {
+class CS_API EntityTeleportEvent : public Event, public Cancellable {
   public:
     int64_t eid = 0;
     int32_t type = 0;

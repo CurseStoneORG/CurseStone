@@ -3,13 +3,14 @@
 // neighbour (the vanilla _trySpreadTo port). Cancelling skips that one
 // spread; the liquid still flows elsewhere.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::block {
 
-class BlockSpreadEvent : public BlockEvent, public Cancellable {
+class CS_API BlockSpreadEvent : public BlockEvent, public Cancellable {
   public:
     int32_t sourceX = 0, sourceY = 0, sourceZ = 0;
     int32_t blockId = 0;    // the liquid entering the target cell

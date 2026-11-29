@@ -33,15 +33,16 @@
 // starting a sprint needs more than six food points — is applied before
 // the event, exactly like every other server-side refusal.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerToggleSprintEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerToggleSprintEvent : public PlayerEvent, public Cancellable {
   public:
     PlayerToggleSprintEvent(cursestone::Player* p, bool sprinting)
         : PlayerEvent(p), sprinting_(sprinting) {

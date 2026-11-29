@@ -78,6 +78,12 @@ class CS_API PluginManager {
     // disables all (is flame when shutting down the server).
     void disableAll();
 
+    /// @brief Removes plugin commands from the CommandMap and destroys the
+    ///        plugin objects (lua_States, cs::Plugin instances, dlcloses).
+    ///        Server::shutdown calls it so commands never outlive their
+    ///        plugin libraries; /plugins reload calls it internally.
+    void unloadAll();
+
     struct Info {
         std::string name;
         std::string author;
@@ -99,10 +105,6 @@ class CS_API PluginManager {
     std::string pluginsDir_; // stored by loadAll() for reloadAll()
     std::string dataRoot_;   // data_pl root, remembered for reloadAll()
     std::vector<std::unique_ptr<PluginBase>> plugins_;
-
-    // without onDisable (already it hizo disableAll()): quita the commands of the
-    // plugins of the CommandMap and destroys the lua_States.
-    void unloadAll();
 };
 
 }

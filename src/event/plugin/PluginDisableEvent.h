@@ -2,12 +2,13 @@
 // PluginDisableEvent — fired after a plugin's onDisable hook ran
 // (/plugins reload, discard, or server shutdown). Observers only.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include <string>
 
 namespace cursestone::event::plugin {
 
-class PluginDisableEvent : public Event {
+class CS_API PluginDisableEvent : public Event {
   public:
     std::string name;
     const char* kind = "native";

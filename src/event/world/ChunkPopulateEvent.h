@@ -3,12 +3,13 @@
 // pass for a chunk (features placed, terrain_populated set). Not
 // cancellable: the work already happened on the worker thread.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "WorldEvent.h"
 #include <cstdint>
 
 namespace cursestone::event::world {
 
-class ChunkPopulateEvent : public WorldEvent {
+class CS_API ChunkPopulateEvent : public WorldEvent {
   public:
     int32_t cx = 0, cz = 0;
 

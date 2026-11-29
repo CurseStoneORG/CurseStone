@@ -3,13 +3,14 @@
 // world. Cancelling keeps the chunk resident (the eviction caller moves
 // on; nothing breaks).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "WorldEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::world {
 
-class ChunkUnloadEvent : public WorldEvent, public Cancellable {
+class CS_API ChunkUnloadEvent : public WorldEvent, public Cancellable {
   public:
     int32_t cx = 0, cz = 0;
 

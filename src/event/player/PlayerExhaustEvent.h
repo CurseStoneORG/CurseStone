@@ -42,16 +42,17 @@
 // how sprint movement reports itself) and read back through
 // hasSprintFlag() / baseCause().
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 #include <cmath>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerExhaustEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerExhaustEvent : public PlayerEvent, public Cancellable {
   public:
     // Exhaustion causes. Values are part of the plugin-facing surface.
     static constexpr int32_t CAUSE_ATTACK = 1;         // Attacking an entity.

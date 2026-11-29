@@ -3,13 +3,14 @@
 // stack (burn_time_ was empty and the fuel is consumable). Cancelling
 // keeps the furnace unlit this tick; the fuel stays in its slot.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "InventoryEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::inventory {
 
-class FurnaceBurnEvent : public InventoryEvent, public Cancellable {
+class CS_API FurnaceBurnEvent : public InventoryEvent, public Cancellable {
   public:
     int32_t x = 0, y = 0, z = 0; // furnace block position
     int32_t fuelId = 0;

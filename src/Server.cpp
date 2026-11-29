@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Server singleton implementation.
 #include "Server.h"
+#include "registry/PluginRegistries.h"
 #include "MemoryManager.h"
 #include "workbench/WorkbenchManager.h"
 #include "diagnostics/Diagnostics.h"
@@ -697,6 +698,9 @@ bool Server::validWorldName(const std::string& name) {
 }
 
 bool Server::normalizeGenerator(std::string& generator) {
+    // Plugin-registered generators extend the fixed set (F5 consult).
+    if (registry::PluginRegistries::get().hasGenerator(generator))
+        return true;
     std::transform(generator.begin(), generator.end(), generator.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return generator == "normal" || generator == "flat" || generator == "nether" ||
@@ -1080,8 +1084,13 @@ void Server::runTickLoop() {
     }
     utils::MainLogger::get().info("Tick loop exited.");
     tick_loop_exited_.store(true, std::memory_order_relaxed);
-    // Disable plugins after the tick loop exits.
+    // Disable AND unload plugins after the tick loop exits: unloadAll
+    // removes the plugin commands from the CommandMap and closes the
+    // plugin libraries while the process can still call their code.
+    // Skipping it left adapter commands alive past dlclose and crashed
+    // the process during static destruction.
     plugin::PluginManager::get().disableAll();
+    plugin::PluginManager::get().unloadAll();
 
     // Run cleanup on the main thread after the tick loop exits.
     if (network_)

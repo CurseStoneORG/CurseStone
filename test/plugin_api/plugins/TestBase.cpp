@@ -24,13 +24,70 @@
 // TestBase — plugin_api test plugin, no dependencies.
 //
 // The loader's marker lines make its lifecycle observable from the
-// server log (the test driver greps them). Exercises the base class
-// surface from F2 (logger, config, data folder) and the F3 facade
-// (real world object, manager pointers).
+// server log (the test driver greps them). Exercises the F2 base class
+// (logger, config, data folder), the F3 facade (real world object,
+// manager pointers) and the F5 registries (custom entity type, custom
+// generator, custom effect, custom recipe, subclassed command).
 #include "cursestone/Plugin.h"
-#include "world/World.h" // deep access: World::name() on the real object
+#include "cursestone/Registries.h"
+#include "Server.h"                          // craftingManager()
+#include "command/Command.h"
+#include "command/CommandMap.h"
+#include "command/CommandSender.h"
+#include "inventory/CraftingManager.h"
+#include "inventory/Recipe.h"
+#include "world/World.h"
+#include "entity/EntityTypes.h"                     // deep access: World::name()/spawnMob()
+#include "world/generator/EmptyGenerator.h"  // the factory for "plugvoid"
+#include <algorithm>
 
 namespace {
+
+constexpr int32_t kPluginBotId = 90;
+
+// A subclassed command registered through the F5 surface.
+class PlugTestCommand : public cursestone::Command {
+  public:
+    PlugTestCommand() : Command("plugtest", "Exercise the plugin registries", "/plugtest") {}
+
+    bool execute(cursestone::CommandSender* sender, const std::string&,
+                 const std::vector<std::string>&) override {
+        cs::Plugin* self = owner_;
+        if (!self)
+            return false;
+        auto log = [&self](const std::string& line) { self->getLogger().info("%s", line.c_str()); };
+
+        // 1. the custom entity type spawns (consulted by spawnMob)
+        auto* w = self->getServer()->getDefaultWorld();
+        int64_t eid = w ? w->spawnMob(kPluginBotId, 0.0, 64.0, 0.0) : -1;
+        const char* botName = cursestone::entity::mobTypeName(kPluginBotId);
+        log("plugtest: spawn eid=" + std::to_string(eid) +
+            " name=" + (botName ? botName : "?") +
+            " health=" + std::to_string((int)cursestone::entity::mobMaxHealth(kPluginBotId)));
+
+        // 2. the custom recipe matches (consulted by the crafting scan)
+        bool recipeOk = false;
+        auto* cm = cursestone::Server::getInstance().craftingManager();
+        if (cm) {
+            std::vector<uint16_t> sorted = {17, 17, 17};
+            std::sort(sorted.begin(), sorted.end());
+            recipeOk = cm->matchShapeless(sorted) != nullptr;
+        }
+        log("plugtest: recipe match=" + std::string(recipeOk ? "1" : "0"));
+
+        // 3. the custom generator loads a world (consulted by loadWorld)
+        auto* plugWorld = self->getServer()->loadWorld("plugtestworld", "plugvoid");
+        bool genOk = plugWorld != nullptr;
+        if (plugWorld)
+            self->getServer()->unloadWorld("plugtestworld");
+        log("plugtest: generator world=" + std::string(genOk ? "1" : "0"));
+        return true;
+    }
+
+    // The plugin back pointer, set at registration time.
+    cs::Plugin* owner_ = nullptr;
+};
+
 class TestBasePlugin : public cs::Plugin {
   public:
     bool onLoad() override {
@@ -40,6 +97,53 @@ class TestBasePlugin : public cs::Plugin {
         getConfig().setBool("flag", true);
         if (!getConfig().save())
             getLogger().warn("config.yml save failed");
+
+        // ---- F5 registries ----
+        using cursestone::entity::mobMaxHealth;
+        using cursestone::entity::mobTypeName;
+
+        // Custom entity type: id 90 does not collide with the vanilla
+        // 10..48 table. A duplicate registration must be refused.
+        bool etype = cs::registries::registerEntityType(this, kPluginBotId, "plugin_bot",
+                                                        {"pbot", "bot"}, 30.0f);
+        bool etypeDup = cs::registries::registerEntityType(this, kPluginBotId, "other_bot", {},
+                                                           10.0f);
+        getLogger().info("registry: entity=%d dupRefused=%d vanillaZombie=%s",
+                         etype ? 1 : 0, etypeDup ? 0 : 1,
+                         mobTypeName(cursestone::entity::EntityTypeId::ZOMBIE) ?: "?");
+
+        // Custom generator: name must not collide with the built-ins.
+        bool gen = cs::registries::registerGenerator(
+            this, "plugvoid",
+            []() -> std::shared_ptr<cursestone::world::generator::Generator> {
+                return std::make_shared<cursestone::world::generator::EmptyGenerator>();
+            });
+        bool genDup = cs::registries::registerGenerator(this, "flat", nullptr);
+        getLogger().info("registry: generator=%d dupRefused=%d", gen ? 1 : 0, genDup ? 0 : 1);
+
+        // Custom effect id (vanilla range is 1..23).
+        bool eff = cs::registries::registerEffect(this, 40, "plugin_glow");
+        bool effValid = cs::registries::isValidEffectId(40) &&
+                        cs::registries::isValidEffectId(10) /* vanilla regen */;
+        getLogger().info("registry: effect=%d validIds=%d", eff ? 1 : 0, effValid ? 1 : 0);
+
+        // Custom recipe: 3 wood logs -> one bow (shapeless; ids only, the
+        // match call sorts its ingredient list).
+        cursestone::item::ItemStack result;
+        result.id = 261;
+        result.count = 1;
+        auto recipe = std::make_unique<cursestone::inventory::Recipe>(
+            cursestone::inventory::RECIPE_SHAPELESS, result);
+        recipe->setIngredients({17, 17, 17});
+        bool rec = cs::registries::registerRecipe(this, std::move(recipe));
+        getLogger().info("registry: recipe=%d", rec ? 1 : 0);
+
+        // Subclassed command through the registry surface (reload/shutdown
+        // remove it before the library closes).
+        auto cmd = std::make_unique<PlugTestCommand>();
+        cmd->owner_ = this;
+        bool cmdOk = cs::registries::registerCommand(this, std::move(cmd));
+        getLogger().info("registry: command=%d", cmdOk ? 1 : 0);
         return true;
     }
 
@@ -67,6 +171,7 @@ class TestBasePlugin : public cs::Plugin {
         getLogger().info("disabled");
     }
 };
+
 } // namespace
 
 CS_PLUGIN(TestBasePlugin, "TestBase", "1.0.0", "CurseStoneCI")

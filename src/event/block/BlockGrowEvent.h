@@ -4,13 +4,14 @@
 // define, fire and listen to it through the same bus (custom event
 // contract, see docs/plugin-api/events.md).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::block {
 
-class BlockGrowEvent : public BlockEvent, public Cancellable {
+class CS_API BlockGrowEvent : public BlockEvent, public Cancellable {
   public:
     int32_t blockId = 0;
     int32_t oldMeta = 0;

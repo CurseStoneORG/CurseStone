@@ -25,18 +25,19 @@
 //
 // Fired before a world is unloaded from the server. Cancellable.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "WorldEvent.h"
 #include "../Cancellable.h"
 #include <string>
 namespace cursestone {
 namespace world {
-class World;
+class CS_API World;
 }
 }
 
 namespace cursestone::event::world {
 
-class WorldUnloadEvent : public WorldEvent, public Cancellable {
+class CS_API WorldUnloadEvent : public WorldEvent, public Cancellable {
   public:
     explicit WorldUnloadEvent(cursestone::world::World* l) : WorldEvent(l) {
     }

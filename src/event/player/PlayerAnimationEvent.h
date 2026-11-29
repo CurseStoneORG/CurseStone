@@ -35,16 +35,17 @@
 // ids still fire (the packet path carries them verbatim) so plugins can
 // observe whatever the client sent.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerAnimationEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerAnimationEvent : public PlayerEvent, public Cancellable {
   public:
     // Protocol-84 animate actions observed on this server version.
     static constexpr uint32_t ANIMATION_SWING_ARM = 1;

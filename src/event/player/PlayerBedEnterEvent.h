@@ -23,14 +23,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // PlayerBedEnterEvent.h — ported from the reference server API
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
-class PlayerBedEnterEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerBedEnterEvent : public PlayerEvent, public Cancellable {
   public:
     int x = 0;
     int y = 0;

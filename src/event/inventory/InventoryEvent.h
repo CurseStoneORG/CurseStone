@@ -28,15 +28,16 @@
 // InventoryCloseEvent, InventoryClickEvent, InventoryPickupItemEvent,
 // InventoryPickupArrowEvent.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../../inventory/Inventory.h"
 #include <memory>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::inventory {
 
-class InventoryEvent : public Event {
+class CS_API InventoryEvent : public Event {
   public:
     std::shared_ptr<cursestone::inventory::Inventory> inv;
 

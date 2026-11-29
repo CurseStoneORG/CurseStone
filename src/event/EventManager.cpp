@@ -62,8 +62,23 @@ size_t EventManager::unlistenAll(void* owner) {
             all.push_back(kv.second.get());
     }
     size_t total = 0;
-    for (auto* list : all)
-        total += list->unregisterOwner(owner);
+    std::vector<std::type_index> emptied;
+    {
+        std::lock_guard<std::mutex> lk(map_mtx_);
+        for (auto& kv : lists_) {
+            if (kv.second->unregisterOwner(owner) > 0) {
+                total += 1;
+                // An emptied list dies here instead of outliving its
+                // listeners: plugin-authored event types carry
+                // plugin-local typeinfo objects, and a map key pointing
+                // at one must not survive the plugin's dlclose.
+                if (kv.second->size() == 0)
+                    emptied.push_back(kv.first);
+            }
+        }
+        for (const auto& idx : emptied)
+            lists_.erase(idx);
+    }
     return total;
 }
 

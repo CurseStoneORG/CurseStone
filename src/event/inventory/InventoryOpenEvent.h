@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // InventoryOpenEvent.h — ported from the reference server API
 #pragma once
+#include "cursestone/CsExport.h"
 #include "InventoryEvent.h"
 #include "../Cancellable.h"
 namespace cursestone::event::inventory {
 
-class InventoryOpenEvent : public InventoryEvent, public Cancellable {
+class CS_API InventoryOpenEvent : public InventoryEvent, public Cancellable {
   public:
     cursestone::Player* who;
     InventoryOpenEvent(std::shared_ptr<cursestone::inventory::Inventory> inv, cursestone::Player* p)

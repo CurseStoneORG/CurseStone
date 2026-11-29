@@ -27,17 +27,18 @@
 // payload can be modified by handlers before it is committed to the
 // tile entity.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockEvent.h"
 #include "../Cancellable.h"
 #include <array>
 #include <cstdint>
 #include <string>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::block {
 
-class SignChangeEvent : public BlockEvent, public Cancellable {
+class CS_API SignChangeEvent : public BlockEvent, public Cancellable {
   public:
     cursestone::Player* player;
     std::array<std::string, 4> lines;

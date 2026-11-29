@@ -40,6 +40,7 @@
 // id from the Nether update era, 42 the renamed id; the creative
 // inventory carries an egg for each, and the client renders both.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "mobs/MobList.h"
 #include <cstdint>
 #include <string>
@@ -90,13 +91,19 @@ using MobKind = mobs::MobKind;
 /// @brief Returns true when @p id maps to a mob the 0.15.10 client renders.
 ///
 /// O(1): the registry ids are direct-indexed, not scanned.
-bool isValidMobType(int32_t id);
+CS_API bool isValidMobType(int32_t id);
+
+/// @brief Built-in-table-only probes used by the extension registry's
+///        collision checks: the public lookups consult the registry, so
+///        the registry itself must not call them while holding its lock.
+CS_API bool isValidBuiltinMobType(int32_t id);
+CS_API bool builtinMobTypeFromName(const std::string& name, int32_t* outId);
 
 /// @brief Canonical lowercase name ("chicken", "zombie_pigman", ...) for a
 ///        registry id, or nullptr for ids outside the registry.
 ///
 /// O(1): the registry ids are direct-indexed, not scanned.
-const char* mobTypeName(int32_t id);
+CS_API const char* mobTypeName(int32_t id);
 
 /// @brief Resolves a mob type by name, case-insensitively. Accepts the canonical
 ///        lowercase names plus the common aliases ("mushroom_cow", "pigman",
@@ -108,7 +115,7 @@ const char* mobTypeName(int32_t id);
 /// @param name  candidate mob name, matched case-insensitively.
 /// @param outId receives the registry id on success, untouched on failure.
 /// @return true when @p name resolves to a registered mob.
-bool mobTypeFromName(const std::string& name, int32_t* outId);
+CS_API bool mobTypeFromName(const std::string& name, int32_t* outId);
 
 /// @brief Behavior family of a registry id, or MobKind::Unknown for ids
 ///        outside the registry.
@@ -121,7 +128,7 @@ MobKind mobTypeKind(int32_t id);
 ///        this value (the era reference Living health table).
 ///
 /// O(1): the registry ids are direct-indexed, not scanned.
-float mobMaxHealth(int32_t id);
+CS_API float mobMaxHealth(int32_t id);
 
 /// @brief Per-species movement and body profile — the "each species
 ///        moves and floats like itself" table of the mob AI pass.

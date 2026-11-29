@@ -26,17 +26,18 @@
 // Base class for all world-related events. Holds a reference to the
 // world the event occurred in.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include <string>
 namespace cursestone {
 namespace world {
-class World;
+class CS_API World;
 }
 }
 
 namespace cursestone::event::world {
 
-class WorldEvent : public Event {
+class CS_API WorldEvent : public Event {
   public:
     cursestone::world::World* world;
 

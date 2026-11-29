@@ -3,19 +3,20 @@
 // effect (players and mobs take the same pipeline). Cancelling drops the
 // effect: nothing is stored and no client sync happens.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 
 namespace cursestone::event::entity {
 
-class EntityEffectEvent : public Event, public Cancellable {
+class CS_API EntityEffectEvent : public Event, public Cancellable {
   public:
     cursestone::entity::Entity* victim = nullptr;
     int32_t effectId = 0;       // vanilla effect id (Speed = 1 ...)

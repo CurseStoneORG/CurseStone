@@ -3,17 +3,18 @@
 // inventory transaction (slot swaps inside windows and the survival
 // inventory). Cancelling rejects the transaction and resyncs the sender.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "InventoryEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::inventory {
 
-class InventoryTransactionEvent : public InventoryEvent, public Cancellable {
+class CS_API InventoryTransactionEvent : public InventoryEvent, public Cancellable {
   public:
     cursestone::Player* player = nullptr;
     const char* window = "player";    // window the transaction touched

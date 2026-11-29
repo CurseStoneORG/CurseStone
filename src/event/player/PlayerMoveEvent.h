@@ -30,14 +30,15 @@
 // el movimiento (ver el comentario en Player::handleMovePlayer sobre
 // como se reenvia la posicion original al cliente si se cancela).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 #include "event/Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::player {
-class PlayerMoveEvent : public Event, public Cancellable {
+class CS_API PlayerMoveEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player;
     double fromX = 0.0, fromY = 0.0, fromZ = 0.0;

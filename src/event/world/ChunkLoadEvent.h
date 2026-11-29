@@ -3,12 +3,13 @@
 // (disk load or generation, both feed the same install point). Not
 // cancellable: the chunk is already needed by the caller.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "WorldEvent.h"
 #include <cstdint>
 
 namespace cursestone::event::world {
 
-class ChunkLoadEvent : public WorldEvent {
+class CS_API ChunkLoadEvent : public WorldEvent {
   public:
     int32_t cx = 0, cz = 0;
     bool generated = false; // true when this residency came from the generator

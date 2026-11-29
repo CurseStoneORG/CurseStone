@@ -23,15 +23,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // EntityPortalEnterEvent.h — ported from the reference server API
 #pragma once
+#include "cursestone/CsExport.h"
 #include "EntityEvent.h"
 #include "../Cancellable.h"
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 namespace cursestone::event::entity {
-class EntityPortalEnterEvent : public EntityEvent, public Cancellable {
+class CS_API EntityPortalEnterEvent : public EntityEvent, public Cancellable {
   public:
     int dimension = 0;
 

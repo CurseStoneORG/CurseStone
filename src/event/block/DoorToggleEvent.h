@@ -26,17 +26,18 @@
 // Fired when a door (or trapdoor / fence gate) is opened or closed by a
 // player.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockUpdateEvent.h"
 #include <cstdint>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::block {
 
 // NOTA: no hereda Cancellable directamente — BlockUpdateEvent ya lo
 // does. Repeating it here would create an ambiguous non-virtual diamond
 // at compile time for isCancelled()/setCancelled().
-class DoorToggleEvent : public BlockUpdateEvent {
+class CS_API DoorToggleEvent : public BlockUpdateEvent {
   public:
     cursestone::Player* player;
     DoorToggleEvent(int32_t bx, int32_t by, int32_t bz, cursestone::Player* p)

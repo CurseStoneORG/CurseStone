@@ -3,13 +3,14 @@
 // (0 clear / 1 rain / 2 thunder). Cancelling keeps the current weather;
 // the rain cycle re-attempts on its next tick.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "WorldEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::world {
 
-class WeatherChangeEvent : public WorldEvent, public Cancellable {
+class CS_API WeatherChangeEvent : public WorldEvent, public Cancellable {
   public:
     int32_t oldState = 0;
     int32_t newState = 0;

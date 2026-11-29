@@ -4,13 +4,14 @@
 // in this build yet, so nothing in the core fires it; plugins may use it
 // as a custom event through the same bus.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::block {
 
-class BlockFormEvent : public BlockEvent, public Cancellable {
+class CS_API BlockFormEvent : public BlockEvent, public Cancellable {
   public:
     int32_t blockId = 0;        // the block forming
     const char* cause = "ice";  // "ice" / "snow" / "stone" / custom

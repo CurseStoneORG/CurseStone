@@ -3,12 +3,13 @@
 // world. Cause: "removed" (removeMob / plugin call), "death" (the death
 // sequence despawn) or "chunk" (the chunk carrying the record unloaded).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include <cstdint>
 
 namespace cursestone::event::entity {
 
-class EntityDespawnEvent : public Event {
+class CS_API EntityDespawnEvent : public Event {
   public:
     int64_t eid = 0;
     int32_t type = 0; // protocol-84 entity network id

@@ -28,14 +28,15 @@
 // cuando este evento se dispara la desconexion ya esta en curso y no
 // puede revertirse.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 #include "event/Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::player {
-class PlayerQuitEvent : public Event, public Cancellable {
+class CS_API PlayerQuitEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player;
     std::string message;

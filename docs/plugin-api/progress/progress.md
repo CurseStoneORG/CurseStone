@@ -267,3 +267,79 @@ Risks / notes:
 What is next: F5 — registries with register() from plugins (commands,
 entity types, items, blocks, recipes, generators, effects) consulted by
 the core instead of fixed lists.
+
+---
+
+## F5 — registries with register() from plugins — DONE
+
+What was done:
+
+- `src/registry/PluginRegistries.{h,cpp}`: the owner-tracked extension
+  registries — entity types (id + name + aliases + era max health),
+  items and blocks (owner-tracked wrappers over the existing
+  Item::registerItem / Block::registerBlock flyweight maps), recipes
+  (appended to CraftingManager and matched alongside the built-ins),
+  generators (name -> factory), and effects (custom ids beyond the
+  vanilla 1..23 range).
+- The core CONSULTS the registries in its real code paths:
+  `entity::isValidMobType` / `mobTypeName` / `mobTypeFromName` /
+  `mobMaxHealth` fall through to plugin types (spawnMob accepts them by
+  id AND name now), `Server::normalizeGenerator` and World's generator
+  selection accept registered generator names, CraftingManager's match
+  functions scan plugin recipes, and Item::get / Block::get see plugin
+  registrations. Built-in tables always win collisions.
+- Plugin surface `include/cursestone/Registries.h` (`cs::registries`):
+  registerEntityType / registerItem / registerBlock / registerRecipe /
+  registerGenerator / registerEffect / isValidEffectId — all CS_API,
+  all taking the registering Plugin*.
+- `cs::registries::registerCommand`: registers a plugin-authored
+  cursestone::Command subclass wrapped in an adapter whose owner tag is
+  the plugin's PluginBase, so /plugins reload AND shutdown remove the
+  command before the plugin library closes (this closed a real
+  SIGSEGV-on-shutdown hole where the command outlived its dlclose'd
+  library). Server::shutdown now also fully unloads plugins
+  (unloadAll made public) for the same reason.
+- Lifecycle: SdkPlugin::disable unlistens its listeners and drops its
+  registry entries (entity types, effects, generators). Item/block ids
+  survive by design (flyweight maps, first-match wins on reload).
+- Two latent crashes found and fixed while testing:
+  1. Registry re-entrancy deadlock: registerEntityType held its mutex
+     while the registry-aware isValidMobType re-entered it — added
+     built-in-only probes (isValidBuiltinMobType / builtinMobTypeFromName).
+  2. Dangling RTTI after dlclose: plugin TUs bind typeid(EventT) to
+     their local typeinfo copies, and EventManager kept them as map keys
+     past /plugins reload -> SEGV in the next type-dispatch. All event
+     classes are now CS_API (plugins bind to the SDK's typeinfo) and
+     EventManager::unlistenAll erases HandlerLists that became empty, so
+     plugin-authored event types (PingEvent in the test) never leave a
+     stale key behind.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%): TestBase registers a custom
+  entity type (id 90 "plugin_bot", health 30; duplicate refused),
+  generator "plugvoid" (duplicate of built-in "flat" refused), effect
+  id 40, a shapeless recipe, and a subclassed /plugtest command; the
+  driver then runs /plugtest through the real console: the custom mob
+  spawns with its registered health, the custom recipe matches, and a
+  world loads/unloads with the custom generator. The F4/F2/F3
+  assertions still pass and the shutdown is clean (exit 0).
+- Regression: the 4 pre-existing plugins load and shut down cleanly
+  (exit 0, no errors).
+
+Decisions:
+
+- Entity type collisions: built-in table wins; plugin ids may not
+  shadow vanilla network ids (10..48) or other plugins' names/aliases.
+- Recipe registrations live as long as the server does (in-flight
+  crafting windows must not see dangling recipes).
+- /plugtest's custom mob has no 0.15.10 spawn egg: spawn eggs remain
+  client-verified vanilla-only, documented for plugin authors.
+
+Risks / notes:
+
+- The RTTI lifetime contract is documented in EventManager: listeners
+  must be removed before their owner unloads (all three backends do).
+
+What is next: F6 — optional packet hooks (PacketReceive/PacketSend)
+behind a capability/permission.

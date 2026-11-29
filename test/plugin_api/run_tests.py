@@ -168,6 +168,30 @@ def main(argv):
                                    "[TestBase] f3: tps=20"], 10):
             failures.append("cs::Server facade (world object / manager surface) not proven")
 
+        # --- 2d. F5 registries: entity type, generator, effect, recipe,
+        # command; the command exercise runs through the console ---
+        if not wait_for(log_path, [
+                "[TestBase] registry: entity=1 dupRefused=1",
+                "[TestBase] registry: generator=1 dupRefused=1",
+                "[TestBase] registry: effect=1 validIds=1",
+                "[TestBase] registry: recipe=1",
+                "[TestBase] registry: command=1"], 10):
+            failures.append("F5 registry registration markers incomplete")
+
+        # Drive the registered /plugtest command through the console: it
+        # spawns the custom entity, matches the custom recipe and loads a
+        # world with the custom generator.
+        try:
+            proc.stdin.write(b"plugtest\n")
+            proc.stdin.flush()
+        except BrokenPipeError:
+            failures.append("console stdin closed before 'plugtest' could be sent")
+        if not wait_for(log_path, [
+                "plugtest: spawn eid=", " name=plugin_bot health=30",
+                "plugtest: recipe match=1",
+                "plugtest: generator world=1"], 30):
+            failures.append("F5 /plugtest command exercise incomplete")
+
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:
             failures.append("missing-dependency diagnostic (code 1009) not reported")

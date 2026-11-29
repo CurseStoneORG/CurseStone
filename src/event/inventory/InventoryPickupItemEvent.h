@@ -3,17 +3,18 @@
 // player's pickup volume, before the stack moves into the inventory.
 // Cancelling leaves the drop on the ground (its pickup delay re-arms).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "InventoryEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::inventory {
 
-class InventoryPickupItemEvent : public InventoryEvent, public Cancellable {
+class CS_API InventoryPickupItemEvent : public InventoryEvent, public Cancellable {
   public:
     cursestone::Player* player = nullptr;
     int64_t itemEid = 0;

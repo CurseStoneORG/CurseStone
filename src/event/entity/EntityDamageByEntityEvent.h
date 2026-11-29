@@ -23,14 +23,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // EntityDamageByEntityEvent.h — ported from the reference server API
 #pragma once
+#include "cursestone/CsExport.h"
 #include "EntityDamageEvent.h"
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 namespace cursestone::event::entity {
-class EntityDamageByEntityEvent : public EntityDamageEvent {
+class CS_API EntityDamageByEntityEvent : public EntityDamageEvent {
   public:
     cursestone::entity::Entity* damager = nullptr;
 

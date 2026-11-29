@@ -121,9 +121,18 @@ class CS_API Plugin {
         return enabled_;
     }
 
+    /** @brief The PluginBase backend owning this object (registry owner tag). */
+    void* getBackend() const {
+        return backend_;
+    }
+
   private:
     friend class ::cursestone::plugin::SdkPlugin;
 
+    // The PluginBase backend that owns this object; the registries use
+    // it as the CommandMap owner tag so reload/shutdown walk the same
+    // pointer the PluginManager tracks.
+    void* backend_ = nullptr;
     Server* server_ = nullptr;
     Logger* logger_ = nullptr;
     Config* config_ = nullptr;

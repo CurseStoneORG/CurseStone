@@ -23,14 +23,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // EntityEvent.h — ported from the reference server API
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 namespace cursestone::event::entity {
-class EntityEvent : public Event {
+class CS_API EntityEvent : public Event {
   public:
     cursestone::entity::Entity* entity = nullptr;
     explicit EntityEvent(cursestone::entity::Entity* e = nullptr) : entity(e) {

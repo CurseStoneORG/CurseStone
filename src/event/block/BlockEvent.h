@@ -25,11 +25,12 @@
 //
 // Base class for all block-related events. Holds block coordinates.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include <cstdint>
 namespace cursestone::event::block {
 
-class BlockEvent : public Event {
+class CS_API BlockEvent : public Event {
   public:
     int32_t x, y, z;
     BlockEvent(int32_t bx, int32_t by, int32_t bz) : x(bx), y(by), z(bz) {

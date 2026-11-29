@@ -4,18 +4,19 @@
 // saturation-driven restores; "custom" anything a plugin heals.
 // Cancelling keeps the previous health.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 
 namespace cursestone::event::entity {
 
-class EntityRegainHealthEvent : public Event, public Cancellable {
+class CS_API EntityRegainHealthEvent : public Event, public Cancellable {
   public:
     cursestone::entity::Entity* entity = nullptr;
     float amount = 0.0f;

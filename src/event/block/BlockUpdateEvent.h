@@ -25,12 +25,13 @@
 //
 // Fired when a block receives a scheduled update tick.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 namespace cursestone::event::block {
 
-class BlockUpdateEvent : public BlockEvent, public Cancellable {
+class CS_API BlockUpdateEvent : public BlockEvent, public Cancellable {
   public:
     BlockUpdateEvent(int32_t bx, int32_t by, int32_t bz) : BlockEvent(bx, by, bz) {
     }

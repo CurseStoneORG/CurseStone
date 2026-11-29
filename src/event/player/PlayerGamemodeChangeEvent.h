@@ -35,16 +35,17 @@
 // — no listener traffic for no-op switches, and the caller's post-change
 // sync packets still keep working unchanged.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerGamemodeChangeEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerGamemodeChangeEvent : public PlayerEvent, public Cancellable {
   public:
     PlayerGamemodeChangeEvent(cursestone::Player* p, int32_t oldGamemode, int32_t newGamemode)
         : PlayerEvent(p), old_gamemode_(oldGamemode), new_gamemode_(newGamemode) {

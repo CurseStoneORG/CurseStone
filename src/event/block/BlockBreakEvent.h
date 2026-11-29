@@ -22,16 +22,17 @@
  */
 // BlockBreakEvent — block event.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 #include "event/Cancellable.h"
 #include "math/Vector3.h"
 #include "CurseStone.h" // math::Vector3 alias (cursestone::math::Vector3 = mcp_vector3_t)
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::block {
-class BlockBreakEvent : public Event, public Cancellable {
+class CS_API BlockBreakEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player;
     math::Vector3 pos;

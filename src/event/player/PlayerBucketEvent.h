@@ -39,17 +39,18 @@
 // world or inventory mutation, so a cancel can never leave a partial
 // operation behind.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 #include "../../item/ItemStack.h"
 #include <cstdint>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerBucketEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerBucketEvent : public PlayerEvent, public Cancellable {
   public:
     // What the player is doing with the bucket.
     enum class BucketAction : uint8_t {

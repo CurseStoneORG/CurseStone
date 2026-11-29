@@ -4,13 +4,14 @@
 // pipeline). Cancelling drops the spawn: the record is never created and
 // nothing reaches the wire.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::entity {
 
-class EntitySpawnEvent : public Event, public Cancellable {
+class CS_API EntitySpawnEvent : public Event, public Cancellable {
   public:
     std::string world;       // world name
     int32_t type = 0;        // protocol-84 entity network id

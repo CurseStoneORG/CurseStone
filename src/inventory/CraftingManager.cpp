@@ -137,6 +137,12 @@ void CraftingManager::buildIndex() {
 // Cada linea es una receta: shaped(w, h, grilla 3x3, resultado),
 // shapeless(ingredientes, resultado) o furnace(entrada, meta, resultado).
 // ============================================================
+void CraftingManager::registerPluginRecipe(std::unique_ptr<Recipe> recipe) {
+    if (!recipe)
+        return;
+    recipes_.push_back(std::move(recipe));
+}
+
 int CraftingManager::registerBuiltinRecipes() {
     recipes_.clear();
     using namespace cursestone;

@@ -32,6 +32,7 @@
 // returns (128, floorLevel, 128), and Nether returns (128, 64, 128).
 // The World no longer hardcodes a spawn position — it asks the generator.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "world/format/Chunk.h"
 #include "math/Vector3.h"
 #include <stdint.h>
@@ -64,7 +65,7 @@ struct GenerationContext {
     void* noise_cache = nullptr; // TerrainNoise* opaco, evita depender del header
 };
 
-class Generator {
+class CS_API Generator {
   public:
     virtual ~Generator() = default;
     virtual const char* name() const = 0;

@@ -3,12 +3,13 @@
 // (every backend: class-based native, legacy C ABI and Lua). Not
 // cancellable: the plugin is already live when this runs.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include <string>
 
 namespace cursestone::event::plugin {
 
-class PluginEnableEvent : public Event {
+class CS_API PluginEnableEvent : public Event {
   public:
     std::string name;
     std::string version;

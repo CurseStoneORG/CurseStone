@@ -3,13 +3,14 @@
 // to move one input into one result stack. Cancelling consumes nothing:
 // the input stays and the cook timer restarts.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "InventoryEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::inventory {
 
-class FurnaceSmeltEvent : public InventoryEvent, public Cancellable {
+class CS_API FurnaceSmeltEvent : public InventoryEvent, public Cancellable {
   public:
     int32_t x = 0, y = 0, z = 0;
     int32_t inputId = 0, inputMeta = 0;

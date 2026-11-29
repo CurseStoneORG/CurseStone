@@ -34,6 +34,7 @@
 #include "world/generator/Flat.h"
 #include "world/generator/Nether.h"
 #include "world/generator/EmptyGenerator.h"
+#include "registry/PluginRegistries.h"
 #include "world/generator/vgen/VgenSource.h"
 #include "world/MobChunkCodec.h"
 #include "utils/CRaii.h"
@@ -185,7 +186,12 @@ World::World(WorldConfig cfg) : cfg_(std::move(cfg)), light_(*this) {
         }
     }
 
-    if (cfg_.generator == "flat") {
+    // Plugin-registered generators go first (F5 consult): a name the
+    // registry knows builds through its factory, everything else falls
+    // through to the built-in switch below.
+    if (auto pluginGen = registry::PluginRegistries::get().createGenerator(cfg_.generator))
+        generator_ = std::move(pluginGen);
+    else if (cfg_.generator == "flat") {
         // Default flat preset: bedrock / 2x dirt / grass.
         std::vector<generator::FlatLayer> layers = {
             {7, 1}, // Bedrock.
@@ -1937,6 +1943,26 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
         head_yaw = yaw; // Sentinel: the head rides the body yaw.
     int32_t old_cx = 0, old_cz = 0, new_cx = 0, new_cz = 0, mob_type = 0;
     bool crossed = false;
+    // Cancellable reposition (F4): standing mobs move only through this
+    // path, so every moveMob is the entity-teleport moment. Probed before
+    // the record lock: the event must not run under mobs_mtx_.
+    {
+        double fromX = 0.0, fromY = 0.0, fromZ = 0.0;
+        {
+            std::lock_guard<std::mutex> lk(mobs_mtx_);
+            auto it = mobs_.find(id);
+            if (it != mobs_.end() && it->second) {
+                fromX = it->second->x;
+                fromY = it->second->y;
+                fromZ = it->second->z;
+                mob_type = it->second->type;
+            }
+        }
+        event::entity::EntityTeleportEvent ev(id, mob_type, fromX, fromY, fromZ, x, y, z);
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return false;
+    }
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(id);
@@ -1946,14 +1972,6 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
             return false;
         MobEntity* m = it->second.get();
         mob_type = m->type;
-        // Cancellable reposition (F4): standing mobs move only through
-        // this path, so every moveMob is the entity-teleport moment.
-        {
-            event::entity::EntityTeleportEvent ev(id, mob_type, m->x, m->y, m->z, x, y, z);
-            event::EventManager::get().call(ev);
-            if (ev.isCancelled())
-                return false;
-        }
         old_cx = m->cx;
         old_cz = m->cz;
         new_cx = (int32_t)std::floor(x) >> 4;
@@ -2036,17 +2054,14 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
 }
 
 bool World::removeMob(int64_t id, const char* despawnCause) {
+    int32_t despawnType = 0;
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(id);
         if (it == mobs_.end())
             return false;
         if (it->second) {
-            // Observers-only despawn notice (F4): the record is already
-            // on its way out whatever this returns.
-            event::entity::EntityDespawnEvent ev(id, it->second->type,
-                                                 despawnCause ? despawnCause : "removed");
-            event::EventManager::get().call(ev);
+            despawnType = it->second->type;
             if (it->second->death_tick != 0 && dying_mobs_ > 0)
                 --dying_mobs_; // A dying record despawned before its window closed.
             auto bucket = mobs_by_chunk_.find(packChunkPos(it->second->cx, it->second->cz));
@@ -2062,6 +2077,15 @@ bool World::removeMob(int64_t id, const char* despawnCause) {
         }
         mobs_.erase(it);
     }
+    // Observers-only despawn notice (F4), dispatched OUTSIDE mobs_mtx_
+    // (a listener calling back into the world must not meet the same
+    // mutex this function was holding).
+    {
+        event::entity::EntityDespawnEvent ev(id, despawnType,
+                                             despawnCause ? despawnCause : "removed");
+        event::EventManager::get().call(ev);
+    }
+
     // The AI brain of a removed record is garbage: drop it now (the
     // event-driven brain GC — the periodic sweep only exists as a
     // drift safety net).
@@ -2225,6 +2249,7 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
     // client-side animation.
     std::vector<PersistedMob> snapshot;
     std::vector<int64_t> gone;
+    std::vector<std::pair<int64_t, int32_t>> despawned;
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto bucket = mobs_by_chunk_.find(key);
@@ -2236,10 +2261,7 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
             auto it = mobs_.find(eid);
             if (it == mobs_.end() || !it->second)
                 continue;
-            // Observers-only despawn notice (F4): the record rides its
-            // chunk out of memory whatever happens below.
-            event::entity::EntityDespawnEvent dev(eid, it->second->type, "chunk");
-            event::EventManager::get().call(dev);
+            despawned.emplace_back(eid, it->second->type);
             if (it->second->death_tick == 0) {
                 const MobEntity& m = *it->second;
                 snapshot.push_back(PersistedMob{m.type, m.x, m.y, m.z, m.yaw,
@@ -2252,6 +2274,14 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
             mobs_.erase(it);
         }
         mobs_by_chunk_.erase(bucket);
+    }
+
+    // Observers-only despawn notices (F4), dispatched OUTSIDE mobs_mtx_:
+    // a listener that calls back into the world must not meet the same
+    // mutex this function was holding.
+    for (const auto& [eid, type] : despawned) {
+        event::entity::EntityDespawnEvent dev(eid, type, "chunk");
+        event::EventManager::get().call(dev);
     }
 
     // The chunk's brains are garbage with its records (the reload

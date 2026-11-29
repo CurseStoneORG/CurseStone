@@ -1,0 +1,102 @@
+/*
+ _____                     _____ _
+/  __ \                   /  ___| |
+| /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
+| \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
+ \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___|
+
+ * CurseStone | Open Source Server Software
+ *
+ * Copyright (C) 2026 CurseStoneORG
+ *
+ * Developed by CurseStoneORG.
+ * Built for an open and extensible Minecraft server ecosystem.
+ *
+ * Licensed under the GNU Lesser General Public License v3.0 or later.
+ * You may study, modify, and redistribute this software under its license.
+ *
+ * License: https://www.gnu.org/licenses/lgpl-3.0.html
+ * Repository: https://github.com/CurseStoneORG/CurseStone
+ *
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+// Registries — the register() surface plugins use to ADD things the
+// software does not ship: entity types, items, blocks, recipes,
+// generators and effects.
+//
+// Everything registered here is CONSULTED by the core: EntityTypes
+// lookups resolve plugin types (spawnMob by id or name), the generator
+// registry feeds Server::loadWorld, CraftingManager matches plugin
+// recipes, and Item::get / Block::get see plugin registrations.
+//
+// Ownership: every call takes the registering Plugin*; entity types,
+// effects and generators are unregistered automatically when the plugin
+// is disabled (/plugins reload or shutdown). Item and block ids are
+// flyweight-indexed and survive the plugin (first-match wins on reload).
+#pragma once
+
+#include "CsExport.h"
+#include "Forward.h"
+#include "Plugin.h"
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cursestone {
+namespace block {
+class Block;
+}
+namespace inventory {
+class Recipe;
+}
+namespace item {
+class Item;
+}
+namespace world {
+namespace generator {
+class Generator;
+}
+}
+}
+
+namespace cs {
+namespace registries {
+
+/** @brief Builds a fresh generator instance for a registered name. */
+using GeneratorFactory = std::function<std::shared_ptr<cursestone::world::generator::Generator>()>;
+
+/** @brief Registers a mob type (id + name + aliases + era health).
+ *  @return false when the id, name or an alias collides with a built-in
+ *  or another plugin's registration. */
+bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
+                        const std::vector<std::string>& aliases, float maxHealth);
+
+/** @brief Registers a custom item; Item::get(id) answers immediately. */
+bool registerItem(Plugin* plugin, std::unique_ptr<cursestone::item::Item> item);
+
+/** @brief Registers a plugin-authored command (cursestone::Command
+ *  subclass). The core wraps it in an adapter so /plugins reload and
+ *  shutdown always remove the command BEFORE the plugin library closes.
+ *  @return false when the map is missing or the name is taken. */
+bool registerCommand(Plugin* plugin, std::unique_ptr<cursestone::Command> command);
+
+/** @brief Registers a custom block; block::Block::get(id) answers immediately. */
+bool registerBlock(Plugin* plugin, std::unique_ptr<cursestone::block::Block> block);
+
+/** @brief Appends a crafting recipe; every match call consults it. */
+bool registerRecipe(Plugin* plugin, std::unique_ptr<cursestone::inventory::Recipe> recipe);
+
+/** @brief Registers a world generator name for Server::loadWorld. */
+bool registerGenerator(Plugin* plugin, const std::string& name, GeneratorFactory factory);
+
+/** @brief Registers a custom effect id (vanilla 1..23 are built in). */
+bool registerEffect(Plugin* plugin, int32_t id, const std::string& name);
+
+/** @brief True for vanilla effect ids and every registered custom id. */
+bool isValidEffectId(int32_t id);
+
+} // namespace registries
+} // namespace cs

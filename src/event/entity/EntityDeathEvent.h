@@ -27,19 +27,20 @@
 // Not cancellable — for that, cancel the EntityDamage(ByEntity)Event that
 // carries the lethal hit. Player deaths fire PlayerDeathEvent instead.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "EntityDamageEvent.h"
 #include <string>
 
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 
 namespace cursestone::event::entity {
 
-class EntityDeathEvent : public Event {
+class CS_API EntityDeathEvent : public Event {
   public:
     // Mob victims are world records without a C++ Entity object (the same
     // identity shape the mob damage events use).

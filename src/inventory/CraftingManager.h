@@ -24,6 +24,7 @@
 // produce esta grilla 3x3?" a partir de CraftingEventPacket.
 // Espeja inventory/CraftingManager.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Recipe.h"
 #include <vector>
 #include <memory>
@@ -35,7 +36,7 @@
 
 namespace cursestone::inventory {
 
-class CraftingManager {
+class CS_API CraftingManager {
   public:
     CraftingManager();
 
@@ -53,6 +54,14 @@ class CraftingManager {
     // Para agregar o cambiar una receta se edita registerBuiltinRecipes()
     // en el .cpp; no hay ninguna ruta de carga externa.
     int registerBuiltinRecipes();
+
+    // Appends a plugin-registered recipe (registry/API surface). The
+    // match functions scan recipes_ in order, so plugin recipes are
+    // consulted together with the built-ins from the moment they land.
+    // The manager keeps ownership; the recipe lives as long as the
+    // server does (recipes are tiny, unloading is not worth the risk of
+    // dangling pointers inside in-flight crafting windows).
+    void registerPluginRecipe(std::unique_ptr<Recipe> recipe);
 
     // Finds the matching shaped recipe for a 3x3 grid (item ids only).
     // grid() de la receta tambien esta zero-padded, asi que la

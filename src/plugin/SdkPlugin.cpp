@@ -24,6 +24,7 @@
 // SdkPlugin — implementation of the class-based plugin backend.
 #include "SdkPlugin.h"
 #include "NativeAPI.h"
+#include "registry/PluginRegistries.h"
 #include "event/EventManager.h" // CS_PLUGIN_ENTRY (legacy vtable symbol)
 #include "LuaBindings.h" // apiCompatible() + CURSESTONE_API
 #include "PathSafe.h"
@@ -273,6 +274,7 @@ bool SdkPlugin::load() {
     // One shared facade instance for every plugin: it is a stateless
     // view over the real singleton, so sharing costs nothing.
     static cs::Server apiServer(&Server::getInstance());
+    instance_->backend_ = this;
     instance_->server_ = &apiServer;
     instance_->logger_ = logger_.get();
     instance_->config_ = config_.get();
@@ -345,8 +347,10 @@ void SdkPlugin::disable() {
     }
     // Class-based listeners register with the cs::Plugin object as
     // owner; guarded because disable() can run before load() succeeded.
-    if (instance_)
+    if (instance_) {
         event::EventManager::get().unlistenAll(instance_.get());
+        registry::PluginRegistries::get().removeOwner(instance_.get());
+    }
     log().debug("Plugin disabled: " + name_);
 }
 

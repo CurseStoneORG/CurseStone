@@ -3,13 +3,14 @@
 // decay pass, so nothing in the core fires it yet; plugins may define,
 // fire and listen to it through the same bus.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone::event::block {
 
-class LeavesDecayEvent : public BlockEvent, public Cancellable {
+class CS_API LeavesDecayEvent : public BlockEvent, public Cancellable {
   public:
     int32_t blockId = 0; // the leaves block decaying (18, meta = wood type)
 

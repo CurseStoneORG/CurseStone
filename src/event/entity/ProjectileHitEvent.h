@@ -3,19 +3,20 @@
 // victim, right before the damage pipeline runs. Cancelling ends the
 // flight without damage: the arrow is taken out of the air cleanly.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 
 namespace cursestone::event::entity {
 
-class ProjectileHitEvent : public Event, public Cancellable {
+class CS_API ProjectileHitEvent : public Event, public Cancellable {
   public:
     cursestone::entity::Entity* victim = nullptr; // the player hit
     int64_t shooterEid = 0;

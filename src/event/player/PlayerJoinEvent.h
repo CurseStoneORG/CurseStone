@@ -29,14 +29,15 @@
 // jugador ya esta conectado y spawneado para cuando este evento se
 // dispara, asi que cancelar no puede rechazar la conexion en si.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 #include "event/Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::player {
-class PlayerJoinEvent : public Event, public Cancellable {
+class CS_API PlayerJoinEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player;
     std::string message;

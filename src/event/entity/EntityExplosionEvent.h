@@ -3,18 +3,19 @@
 // damage pass (TNT and every other Explosion user). Cancelling skips the
 // whole explosion: no blocks, no damage, no packets.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 
 namespace cursestone {
 namespace world {
-class World;
+class CS_API World;
 }
 }
 
 namespace cursestone::event::entity {
 
-class EntityExplosionEvent : public Event, public Cancellable {
+class CS_API EntityExplosionEvent : public Event, public Cancellable {
   public:
     cursestone::world::World* world = nullptr;
     double x = 0.0, y = 0.0, z = 0.0;

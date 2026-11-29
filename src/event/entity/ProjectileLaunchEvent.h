@@ -3,19 +3,20 @@
 // (the bow release path spawns the arrow after this event). Cancelling
 // aborts the launch: no entity, no packets, no arrow consumption.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 #include <cstdint>
 
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 
 namespace cursestone::event::entity {
 
-class ProjectileLaunchEvent : public Event, public Cancellable {
+class CS_API ProjectileLaunchEvent : public Event, public Cancellable {
   public:
     cursestone::entity::Entity* shooter = nullptr;
     int32_t projectileType = 0; // protocol-84 network id (arrow = 80)

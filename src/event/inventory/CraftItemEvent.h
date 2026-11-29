@@ -29,12 +29,13 @@
 // entonces NO consume ingredientes NI da resultado, y re-sincroniza el
 // inventario del jugador.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "InventoryEvent.h"
 #include "../Cancellable.h"
 #include "../../inventory/Recipe.h"
 namespace cursestone::event::inventory {
 
-class CraftItemEvent : public InventoryEvent, public Cancellable {
+class CS_API CraftItemEvent : public InventoryEvent, public Cancellable {
   public:
     cursestone::Player* who;
     const cursestone::inventory::Recipe* recipe;
