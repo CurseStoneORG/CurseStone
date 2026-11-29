@@ -67,10 +67,14 @@ class Particle;
 
 // Distance beyond a player's grown hitbox where an arrow's client-known
 // velocity is frozen to zero. Clients dead-reckon projectiles between
-// packet bursts; near a player that drift can carry the arrow model into
-// the hitbox and render a phantom hurt flash on creative targets. The
-// radius guarantees at least one full client step of clearance at the
-// moment the freeze takes effect.
+// packet bursts; near a CREATIVE player that drift can carry the arrow
+// model into the hitbox and render a hurt flash the server never
+// authorised (creative bodies take no damage, so nothing can mask it).
+// Near a survival player the drift is WANTED: the 0.15.10 client only
+// produces the local player's own hurt sound + red flash from its own
+// arrow-touch prediction (the server-driven SetHealth path stamps the
+// vignette but never plays a sound, and no packet carries a hurt-sound
+// event), so the arrow must keep its real client velocity there.
 constexpr double kArrowClientFreezeDist = 5.0;
 
 // Represents a flying or stuck arrow and tracks its server-side physics.
@@ -91,7 +95,13 @@ struct ArrowEntity {
     bool critical = false;     // True for fully charged shots.
     bool stuck = false;        // True after hitting a block.
     bool taken = false;        // True after being claimed for pickup.
-    bool client_hold = false;  // Near a player: client velocity frozen to zero.
+    bool client_hold = false;  // Near a CREATIVE player: client velocity frozen to zero.
+    // Ticks the removal broadcast stays in flight after a survival hit.
+    // The victim's own client needs its arrow to cross the hitbox while
+    // the entity is still alive on the client: that local touch is the
+    // only channel that renders the hurt sound + red flash on the body
+    // the player controls. Two ticks cover the packet gap at real RTTs.
+    uint8_t remove_delay = 0;
 };
 
 // Server-side record of a thrown splash potion (entity type 86).
