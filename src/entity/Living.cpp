@@ -63,11 +63,14 @@ void Living::setAbsorption(float v) {
     onAbsorptionChanged();
 }
 
-// Default health-changed reaction: push the red hurt flash to every client
-// in the world. EntityEvent 2 tints the entity's model red for a few frames
-// on each viewer, which is the only way a 0.15.10 client can see that a
-// body it does not control just took damage. Lethal hits skip this and go
-// through onDeath() instead — the death animation carries its own tint.
+// Default health-changed reaction: push the hurt feedback to every client
+// in the world. EntityEvent 2 resolves the body in each viewer's entity
+// registry and runs Mob::handleEntityEvent(2), which stamps the hurt
+// timers, tints the model red for a few frames AND plays the body's hurt
+// sound — the only server-driven channel a 0.15.10 client has for another
+// body's hurt feedback (the protocol has no hurt-sound level event).
+// Lethal hits skip this and go through onDeath() instead — the death
+// animation carries its own tint.
 void Living::onHealthChanged() {
     broadcastHurtFlash();
 }

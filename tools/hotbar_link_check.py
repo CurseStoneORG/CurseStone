@@ -23,6 +23,13 @@ Checks (client A = creative shooter, client B = watcher):
   4. a link-ONLY change on the held position (abs=11, pos=0, same position
      byte) must still rebroadcast — pre-fix this packet was swallowed
   5. a normal position switch afterwards still works (identity sanity)
+  6. drop -> blank unlink -> pickup resync (the ground-pickup bow bug):
+     after the client declares a dropped-out position blank (MobEquipment
+     abs=255) and the server's pickup scan re-collects the drop, the
+     ContainerSetContent window-0 resync must carry NO -1 hotbar link —
+     the 0.15.10 client copies link values verbatim into
+     FillingContainer::linked[] and getItem(-1) is an empty hand there,
+     which stopped the bow from firing until a slot re-select
 
     python3 tools/hotbar_link_check.py [--server /path/to/CurseStone]
 
@@ -46,8 +53,10 @@ MOVE_PLAYER = 0x10
 MOB_EQUIPMENT = 0x1B
 USE_ITEM = 0x1F
 PLAYER_ACTION = 0x20
-CONTAINER_SET_SLOT = 0x2C
 SET_ENTITY_MOTION = 0x23
+DROP_ITEM = 0x29
+CONTAINER_SET_SLOT = 0x2C
+CONTAINER_SET_CONTENT = 0x2E
 
 BOW = 261
 ARROW_ENTITY_TYPE = 80
@@ -67,6 +76,7 @@ class LinkClient(Client):
         self.equip_pkts = []    # (eid, itemId, slotByte, posByte)
         self.add_entities = []  # (eid, type, x, y, z)
         self.motions = []       # (eid, mx, my, mz)
+        self.content_links = []  # (windowid, hotbar link list) per window-0 content
 
     # ---- login with a per-name uuid (two clients must not collide) ------
     def login(self) -> bool:
@@ -131,6 +141,32 @@ class LinkClient(Client):
             return
         Client.on_game_packet(self, p)
 
+        if pid == CONTAINER_SET_CONTENT and len(p) >= 4:
+            # [wid u8][slotCount u16BE][slots...][linkCount u16BE][links i32BE...]
+            wid = p[1]
+            n = struct.unpack(">H", p[2:4])[0]
+            off = 4
+            ok = True
+            for _ in range(n):
+                if off + 2 > len(p):
+                    ok = False
+                    break
+                item_id = struct.unpack(">h", p[off:off + 2])[0]
+                off += 2
+                if item_id > 0:
+                    if off + 5 > len(p):
+                        ok = False
+                        break
+                    nbt_len = struct.unpack("<H", p[off + 3:off + 5])[0]
+                    off += 5 + nbt_len
+            if ok and off + 2 <= len(p):
+                ln = struct.unpack(">H", p[off:off + 2])[0]
+                off += 2
+                if off + 4 * ln <= len(p):
+                    links = list(struct.unpack(f">{ln}i", p[off:off + 4 * ln]))
+                    self.content_links.append((wid, links))
+            return
+
     # ---- senders ---------------------------------------------------------
     def creative_take(self, slot, item_id, count=1, meta=0):
         # ContainerSetSlot window 0: the client's creative-take write.
@@ -159,6 +195,16 @@ class LinkClient(Client):
             me += struct.pack("<H", 0)
         me += bytes([abs_slot, position])
         self.send_game(me)
+
+    def drop_item(self, item_id, count, meta=0, drop_type=1):
+        # DropItemPacket (0x29): type u8 + Slot (same layout as
+        # ContainerSetSlot). type != 0 drops the whole stack.
+        dp = bytes([DROP_ITEM, drop_type])
+        dp += struct.pack(">h", item_id)
+        dp += bytes([count])
+        dp += struct.pack(">h", meta)
+        dp += struct.pack("<H", 0)
+        self.send_game(dp)
 
     def draw_block(self, x, y, z, item_id):
         self.use_item(x, y, z, 1, item_id)
@@ -339,6 +385,43 @@ def main() -> int:
         check(bool(got),
               "plain hotbar switch still equips correctly afterwards",
               f"equip={b.equip_pkts[mark:]}")
+
+        # -------- 6: drop -> blank unlink -> pickup resync (bow fix) -------
+        # Wire-exact repro of the ground-pickup bow bug: take a stack into a
+        # hotbar position, drop it (the client empties the slot and declares
+        # the position blank — MobEquipment abs=255 — which teaches the
+        # server hotbar_[pos] = -1), let the server's pickup scan re-collect
+        # the drop, and inspect the resulting ContainerSetContent window-0
+        # resync. The client copies those link values verbatim into its
+        # FillingContainer::linked[] map, so a -1 there desynced the held
+        # item and stopped the bow from firing until a slot re-select.
+        mark = len(a.content_links)
+        a.creative_take(1, 352, 6, 0)  # six bones into inventory slot 1
+        time.sleep(0.5)
+        a.drain(0.4)
+        a.mob_equipment_raw(10, 1, 352, 6, 0)  # client re-affirms position 1
+        time.sleep(0.6)
+        a.drop_item(352, 6, 0)  # whole stack back onto the ground
+        time.sleep(0.4)
+        a.mob_equipment_raw(255, 1, 0, 0, 0)  # the blank unlink declaration
+        # 40-tick pickup delay (~2s) + scan cadence before the resync lands.
+        deadline = time.time() + 8.0
+        resync = None
+        while time.time() < deadline:
+            a.drain(0.5)
+            for wid, links in a.content_links[mark:]:
+                if wid == 0 and len(links) == 9:
+                    resync = links  # keep the latest resync seen
+        check(resync is not None,
+              "pickup resync carries the nine hotbar links",
+              f"content_links={a.content_links[mark:]}")
+        if resync is not None:
+            check(all(v != -1 for v in resync),
+                  "pickup resync hotbar links contain no blank (-1) value",
+                  f"links={resync}")
+            check(resync[1] == 10,
+                  "the re-collected position links its own slot (1 + 9)",
+                  f"links={resync}")
 
     finally:
         try:

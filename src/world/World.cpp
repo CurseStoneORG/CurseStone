@@ -77,7 +77,6 @@
 #include "event/entity/EntityDeathEvent.h"
 #include "network/protocol/EntityEventPacket.h"
 #include "item/ItemIds.h"
-#include "network/protocol/SetHealthPacket.h"
 #include "network/protocol/SetTimePacket.h"
 #include "network/protocol/UpdateBlockPacket.h"
 #include "scheduler/ServerScheduler.h"
@@ -132,7 +131,6 @@ World::World(WorldConfig cfg) : cfg_(std::move(cfg)), light_(*this) {
     if (cfg_.dimension == 0 && cfg_.generator == "nether") {
         cfg_.dimension = 1;
     }
-
 
     std::string worldsRoot = cfg_.dataPath.empty() ? "worlds" : (cfg_.dataPath + "/worlds");
     std::string worldDir = worldsRoot + "/" + cfg_.name;
@@ -1066,7 +1064,6 @@ bool dropBlockSolid(uint8_t id) {
     return World::entityCollidable(id);
 }
 
-
 bool fallableBlockId(uint8_t id) {
     switch (id) {
     case block::SAND:   // 12 — also red sand via meta 1
@@ -1806,6 +1803,28 @@ std::shared_ptr<network::protocol::AddEntityPacket> buildMobAddPacket(
     no_ai.type = Meta::TYPE_BYTE;
     no_ai.ival = 1;
     add->metadata.push_back(no_ai);
+    // Define the pose keys the client models read, so every later
+    // SetEntityData update lands on an existing DataItem (the client's
+    // SynchedEntityData::getInt8 answers 0 for a missing key, so these
+    // also pin the resting pose). Skeleton key 5 = bow-draw charging,
+    // creeper keys 16/17/18 = the swell triple the fuse animates.
+    if (type == entity::EntityTypeId::SKELETON ||
+        type == entity::EntityTypeId::STRAY) {
+        Meta::Entry charging;
+        charging.index = Meta::PROP_MOB_CHARGING;
+        charging.type = Meta::TYPE_BYTE;
+        charging.ival = 0;
+        add->metadata.push_back(charging);
+    } else if (type == entity::EntityTypeId::CREEPER) {
+        for (const uint8_t index :
+             {Meta::PROP_SWELL_DIR, Meta::PROP_SWELL, Meta::PROP_SWELL_OLD}) {
+            Meta::Entry swell;
+            swell.index = index;
+            swell.type = Meta::TYPE_BYTE;
+            swell.ival = 0;
+            add->metadata.push_back(swell);
+        }
+    }
     return add;
 }
 
@@ -2045,9 +2064,12 @@ std::vector<MobEntity*> World::chunkMobs(int32_t cx, int32_t cz) {
     return out;
 }
 
-bool World::setMobSprinting(int64_t id, int32_t cx, int32_t cz,
-                            bool sprinting) {
-    // Only live records toggle the bit (a dying body keeps whatever
+bool World::setMobDataBytes(int64_t id, int32_t cx, int32_t cz,
+                            std::initializer_list<std::pair<uint8_t, int8_t>>
+                                entries) {
+    if (entries.size() == 0)
+        return true;
+    // Only live records receive the entries (a dying body keeps whatever
     // pose it had; the client wipes it with the RemoveEntity).
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
@@ -2056,13 +2078,16 @@ bool World::setMobSprinting(int64_t id, int32_t cx, int32_t cz,
             return false;
     }
     using Meta = network::protocol::SetEntityDataPacket;
-    Meta::Entry flags;
-    flags.index = Meta::PROP_FLAGS;
-    flags.type = Meta::TYPE_BYTE;
-    flags.ival = sprinting ? (1 << Meta::FLAG_BIT_SPRINTING) : 0;
     auto pk = std::make_shared<Meta>();
     pk->eid = id;
-    pk->entries.push_back(flags);
+    pk->entries.reserve(entries.size());
+    for (const auto& [index, value] : entries) {
+        Meta::Entry entry;
+        entry.index = index;
+        entry.type = Meta::TYPE_BYTE;
+        entry.ival = value;
+        pk->entries.push_back(entry);
+    }
     sendToChunkViewers(this, cx, cz, pk);
     return true;
 }
@@ -2793,13 +2818,21 @@ void World::tickArrows(uint64_t current_tick) {
             continue;
         ++a->flight_ticks;
 
-        // Client motion freeze: once the arrow comes near a player, the
-        // client's known velocity is forced to zero so a client tick
-        // between packet bursts can never dead-reckon the arrow model
-        // into a hitbox. A touch renders a local hurt flash the server
-        // cannot mask on creative targets, so the client must only ever
-        // see server-streamed positions from here on (sticky for the
-        // rest of the flight; visually identical, positions are the same).
+        // Client motion freeze: once the arrow comes near a CREATIVE
+        // player, the client's known velocity is forced to zero so a
+        // client tick between packet bursts can never dead-reckon the
+        // arrow model into that hitbox. A touch renders a local hurt
+        // flash the server cannot authorise on creative targets (they
+        // take no damage), so the client must only ever see
+        // server-streamed positions from here on (sticky for the rest
+        // of the flight; visually identical, positions are the same).
+        //
+        // Survival players are deliberately NOT frozen: their own
+        // client only renders the hurt sound + red vignette from its
+        // arrow-touch prediction, which needs the real client velocity
+        // to carry the arrow across the hitbox (the 0.15.10 client's
+        // SetHealth path stamps the vignette fields but never plays a
+        // sound, and the protocol has no hurt-sound level event).
         if (!a->client_hold) {
             for (auto& p : Server::getInstance().playersSnapshotRef()) {
                 if (!p || !p->spawned() || p->isDead() || p->isPendingRemoval())
@@ -2807,6 +2840,8 @@ void World::tickArrows(uint64_t current_tick) {
                 if (p->getWorld() != this)
                     continue;
                 if (p->runtimeId() == a->shooter_eid)
+                    continue;
+                if (!p->isCreative())
                     continue;
                 const auto& pp = p->getNextPosition();
                 if (a->x >= pp.x - 0.6 - kArrowClientFreezeDist &&
@@ -2830,9 +2865,16 @@ void World::tickArrows(uint64_t current_tick) {
 
         // Finds the nearest player whose grown hitbox the given segment
         // enters; nullptr when the segment misses everyone. When outT is
-        // given it receives the entry t of the nearest hit.
+        // given it receives the entry t of the nearest hit. creative_only
+        // restricts the scan to creative bodies — used by the one-tick
+        // lookahead, whose only job is to end the flight before the
+        // client's dead-reckoned step can touch a hitbox the server will
+        // never authorise damage on. Survival hitboxes are intentionally
+        // invisible to it: the client's own crossing there is the hurt
+        // feedback channel.
         auto pickHit = [&](double sx, double sy, double sz, double ex, double ey,
-                           double ez, double* outT = nullptr) -> Player* {
+                           double ez, double* outT = nullptr,
+                           bool creative_only = false) -> Player* {
             Player* best = nullptr;
             double bestT = 2.0; // t in [0,1] along the segment
             for (auto& p : Server::getInstance().playersSnapshotRef()) {
@@ -2841,6 +2883,8 @@ void World::tickArrows(uint64_t current_tick) {
                 if (p->isPendingRemoval())
                     continue;
                 if (p->getWorld() != this)
+                    continue;
+                if (creative_only && !p->isCreative())
                     continue;
                 // The shooter is immune to their own arrow: the projectile
                 // spawns inside the shooter's own hitbox, so a freshly released
@@ -2914,6 +2958,13 @@ void World::tickArrows(uint64_t current_tick) {
             for (world::MobEntity* m : mob_scan) {
                 if (!m || m->death_tick != 0 || m->health <= 0.0f)
                     continue;
+                // The shooter is immune to its own arrow — the projectile
+                // spawns at the shooter's eye line, INSIDE its own grown
+                // box, so without this skip a skeleton would take its
+                // first shot in the chest every time (the same rule the
+                // player scan applies to the human shooter above).
+                if (m->eid == a->shooter_eid)
+                    continue;
                 // Mob AABB [x-0.3, y, z-0.3]..[x+0.3, y+1.8, z+0.3], grown 0.3.
                 double minx = m->x - 0.6, maxx = m->x + 0.6;
                 double miny = m->y - 0.3, maxy = m->y + 2.1;
@@ -2983,16 +3034,19 @@ void World::tickArrows(uint64_t current_tick) {
         bool lookaheadHit = false;
         double entryT = 1.0;
         if (!hit && !mobHit) {
-            // One-tick lookahead: clients advance the arrow one step past
-            // the last streamed position while the removal packet is still
-            // in flight, and that local step renders a phantom hurt flash
-            // on (creative) targets. Ending the flight as soon as the NEXT
-            // step would touch a player keeps every client-known position
-            // plus one motion step clear of the hitbox.
+            // One-tick lookahead, CREATIVE bodies only: the client advances
+            // the arrow one step past the last streamed position while the
+            // removal packet is still in flight, and that local step would
+            // render a hurt flash no server damage justifies on a creative
+            // target. Ending the flight as soon as the NEXT step would touch
+            // a creative body keeps every client-known position plus one
+            // motion step clear of that hitbox. Survival bodies stay
+            // invisible here on purpose — their own client crossing the
+            // hitbox is what renders the hurt sound + red flash.
             double lx = nx + a->vx;
             double ly = ny + a->vy - 0.05;
             double lz = nz + a->vz;
-            hit = pickHit(nx, ny, nz, lx, ly, lz, &entryT);
+            hit = pickHit(nx, ny, nz, lx, ly, lz, &entryT, /*creative_only=*/true);
             lookaheadHit = hit != nullptr;
         }
         if (hit) {
@@ -3013,26 +3067,39 @@ void World::tickArrows(uint64_t current_tick) {
                 shooter ? hit->damageByEntity(dmg, shooter, event::entity::DamageCause::PROJECTILE)
                         : hit->damage(dmg, event::entity::DamageCause::PROJECTILE);
 
+            a->taken = true;
             if (applied == cursestone::entity::DamageApply::HURT) {
-                // The hurt flash already reached every spawned player in the
-                // victim's world through Living::broadcastHurtFlash (fired
-                // by the victim's onHealthChanged); only the instant
-                // SetHealthPacket correction for the victim's own hearts is
-                // needed here.
-                auto sh = std::make_shared<network::protocol::SetHealthPacket>();
-                sh->health = std::max(0, (int32_t)hit->health());
-                hit->sendPacket(sh);
+                // The full hurt feedback (EntityEvent(HURT) with the real
+                // eid to every viewer incl. the victim, plus SetHealth for
+                // the vignette) already went out from the victim's
+                // onHealthChanged; the arrow pipeline adds the era
+                // knockback — the hurt chain shoves the victim off the
+                // arrow's flight line, without it a body only loses
+                // health and the hit feels like nothing.
+                hit->applyKnockbackFrom(a->x, a->z);
+
+                // ...and keeps the arrow alive client-side for two more
+                // ticks (the removal broadcast rides the tail countdown
+                // below). The victim's own client still holds a live arrow
+                // with its real velocity and its next simulation step
+                // crosses the hitbox — that local touch is the only
+                // channel the 0.15.10 client renders the hurt sound + red
+                // flash through on the body the player controls.
+                // Streaming nothing in between leaves the client's last
+                // known position + velocity untouched, so its own physics
+                // land the touch exactly like vanilla.
+                a->remove_delay = 2;
+                continue;
             }
 
-            a->taken = true;
             if (lookaheadHit) {
-                // Final burst: the last client-visible position and motion
-                // go out in the SAME packet burst as the removal (nx is
-                // always outside the grown hitbox), so the client's own
-                // next simulation step can never land inside the victim
-                // between packets. Motion is frozen to zero: with no
-                // client-known velocity there is nothing to dead-reckon
-                // with, under any packet gap.
+                // Creative suppression: the last client-visible position
+                // and motion go out in the SAME packet burst as the
+                // removal (nx is always outside the grown hitbox), so the
+                // client's own next simulation step can never land inside
+                // the victim between packets. Motion is frozen to zero:
+                // with no client-known velocity there is nothing to
+                // dead-reckon with, under any packet gap.
                 int32_t fcx = (int32_t)std::floor(nx) >> 4;
                 int32_t fcz = (int32_t)std::floor(nz) >> 4;
                 auto mv = std::make_shared<network::protocol::MoveEntityPacket>();
@@ -3054,11 +3121,11 @@ void World::tickArrows(uint64_t current_tick) {
                     p->sendPacket(mo);
                 }
             } else {
-                // Direct hit: the segment entered a box this tick (victim
-                // stepped into the flight path, or a point-blank spawn).
-                // No safe position exists ahead to stream, so freeze the
-                // client velocity in the removal burst; a client tick
-                // between packets then cannot advance the arrow deeper.
+                // Direct hit on a creative body (the segment entered a box
+                // this tick): no server damage was authorised, so the
+                // client velocity freezes in the removal burst; a client
+                // tick between packets then cannot advance the arrow
+                // deeper while it vanishes.
                 auto mo = std::make_shared<network::protocol::SetEntityMotionPacket>();
                 mo->entities.push_back({a->eid, 0.0f, 0.0f, 0.0f});
                 for (auto& p : Server::getInstance().playersSnapshotRef()) {
@@ -3273,10 +3340,32 @@ void World::tickArrows(uint64_t current_tick) {
     {
         std::lock_guard<std::mutex> lk(arrows_mtx_);
         for (auto it = arrows_.begin(); it != arrows_.end();) {
-            if (it->second && it->second->taken)
-                it = arrows_.erase(it);
-            else
-                ++it;
+            ArrowEntity* a = it->second.get();
+            if (!a || !a->taken) {
+                ++it; // Still flying or stuck: keep ticking it.
+                continue;
+            }
+            // Survival hits hold the removal broadcast for remove_delay
+            // ticks so the victim's own client can still cross the hitbox
+            // with its dead-reckoned arrow while the entity is live there
+            // (the local touch renders the hurt sound + red flash). At
+            // zero the removal goes out and the record drops. Everything
+            // else already broadcast its removal at the hit site and
+            // erases straight away.
+            if (a->remove_delay > 0) {
+                --a->remove_delay;
+                if (a->remove_delay > 0) {
+                    ++it;
+                    continue;
+                }
+                auto rm = std::make_shared<network::protocol::RemoveEntityPacket>();
+                rm->eid = a->eid;
+                for (auto& p : Server::getInstance().playersSnapshotRef()) {
+                    if (p && p->spawned() && p->getWorld() == this)
+                        p->sendPacket(rm);
+                }
+            }
+            it = arrows_.erase(it);
         }
     }
 }

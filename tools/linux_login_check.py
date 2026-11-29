@@ -141,7 +141,14 @@ class Client:
     # ---- receive helpers ---------------------------------------------
     def recv_one(self, budget: float = 0.4):
         try:
-            data, _ = self.sock.recvfrom(4096)
+            # 64 KiB: the server packs several full frames per datagram
+            # (observed ~32 KiB bursts during chunk streaming). A 4096-byte
+            # buffer truncated every datagram mid-frame-stream, so the
+            # trailing reliable frames were never ACKed; the server kept
+            # retransmitting them, the client never acknowledged, and the
+            # session died by the ~5s timeout sweep ("silent for the last
+            # Ns" in the client-loss reports).
+            data, _ = self.sock.recvfrom(65536)
         except socket.timeout:
             return None
         return data
@@ -298,6 +305,15 @@ class Client:
                 rel = (data[4] >> 5) & 0x07
                 if rel in (2, 3, 4, 6, 7):
                     self.send_ack(data[1] | (data[2] << 8) | (data[3] << 16))
+                # Wire-level connected PING (rel 0, payload 0x00 + 8-byte id
+                # at offset 7): a real client answers with a connected PONG.
+                # Without this the server's ~5s session sweep reaps any
+                # simulated client during every multi-second setup window
+                # (the combat/arrow checks lost their attacker mid-flow and
+                # every punch silently missed a reaped session).
+                if rel == 0 and len(data) >= 16 and data[7] == 0x00:
+                    self.send_raw(self.send_encapsulated(
+                        bytes([0x03]) + data[8:16], reliability=2))
             for payload, is_split, count, sid, idx in self.parse_datagram(data):
                 if not payload:
                     continue

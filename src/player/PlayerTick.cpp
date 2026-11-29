@@ -33,7 +33,6 @@
 #include "network/protocol/FullChunkDataPacket.h"
 #include "network/protocol/PlayerActionPacket.h"
 #include "network/protocol/InteractPacket.h"
-#include "network/protocol/SetHealthPacket.h"
 #include "network/protocol/SetEntityDataPacket.h"
 #include "network/protocol/SetEntityMotionPacket.h"
 #include "network/protocol/TakeItemEntityPacket.h"
@@ -587,15 +586,9 @@ void Player::handleInteract(int action, int64_t targetEid) {
     if (hurt && !isCreative())
         addExhaustion(0.3f, event::player::PlayerExhaustEvent::CAUSE_ATTACK);
 
-    if (hurt) {
-        // The red flash already reached every spawned player in the
-        // victim's world through Living::broadcastHurtFlash (fired by the
-        // victim's onHealthChanged); only the instant SetHealthPacket
-        // correction for the victim's own hearts is needed here.
-        auto sh = std::make_shared<network::protocol::SetHealthPacket>();
-        sh->health = std::max(0, (int32_t)target->health());
-        target->sendPacket(sh);
-    }
+    // The full hurt feedback (EntityEvent(HURT, real eid) to every viewer
+    // plus the victim's own SetHealth vignette) already went out from the
+    // victim's onHealthChanged — nothing extra to send here.
 
     // Death handling already sends the required packets; avoid duplicates.
     // Cancelled attacks produce no damage or knockback.

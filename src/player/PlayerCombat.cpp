@@ -122,6 +122,42 @@ entity::DamageApply Player::damageByEntity(float amount, entity::Entity* damager
     return applied;
 }
 
+// The era Mob::knockback from the victim's side (0.8.1 Mob.cpp): halve
+// the current motion, then push it away from the attacker at the era
+// 0.4 strength with the 0.4 vertical pop clamped at 0.4. The shove goes
+// through SetEntityMotion because the player body is client-actuated —
+// the victim's own client integrates the motion, and every other viewer
+// of the chunk sees the same lurch on the victim's body.
+void Player::applyKnockbackFrom(double source_x, double source_z) {
+    const double dx = pos_.x - source_x;
+    const double dz = pos_.z - source_z;
+    double f = std::sqrt(dx * dx + dz * dz);
+    if (f <= 1e-6)
+        return; // Zero-length shove: the era random-yaw branch is mob-only.
+    f = 1.0 / f;
+    constexpr double kBase = 0.4; // The era Mob::knockback strength.
+    double mx = velocityEstX() * 0.5 + dx * f * kBase;
+    double my = velocityEstY() * 0.5 + kBase;
+    double mz = velocityEstZ() * 0.5 + dz * f * kBase;
+    if (my > kBase)
+        my = kBase; // Clamp vertical motion.
+    setMotion(math::Vector3{mx, my, mz});
+
+    auto motion = std::make_shared<network::protocol::SetEntityMotionPacket>();
+    motion->entities.push_back({runtimeId(), (float)mx, (float)my, (float)mz});
+    const int32_t tcx = (int32_t)std::floor(pos_.x) >> 4;
+    const int32_t tcz = (int32_t)std::floor(pos_.z) >> 4;
+    for (auto& other : srv_->playersSnapshotRef()) {
+        if (!other || other->isPendingRemoval() || !other->spawned())
+            continue;
+        if (other->getWorld() != getWorld())
+            continue; // The victim's world owns the motion packet.
+        if (!other->canSeeBlock(tcx, tcz))
+            continue;
+        other->sendPacket(motion);
+    }
+}
+
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 // uses a maximum bow durability of 385.
@@ -568,17 +604,26 @@ void Player::releaseBow() {
     add->metadata.push_back(shooter);
 
     // Near-target spawn freeze (world::kArrowClientFreezeDist): when the
-    // arrow is born next to another player, the client would dead-reckon
-    // it from the launch velocity into that hitbox before the first
-    // server correction lands, and the touch renders a phantom hurt
-    // flash the server cannot mask on creative targets. Spawn with zero
-    // client velocity and let MoveEntity packets drive the flight.
-    bool nearPlayer = false;
+    // arrow is born next to a CREATIVE player, the client would
+    // dead-reckon it from the launch velocity into that hitbox before the
+    // first server correction lands, and the touch renders a hurt flash
+    // no server damage justifies there (creative bodies take no damage).
+    // Spawn with zero client velocity and let MoveEntity packets drive
+    // the flight in that case.
+    //
+    // Survival players are deliberately exempt: their own client renders
+    // the hurt sound + red flash from its arrow-touch prediction, which
+    // needs the real client velocity to carry the arrow across the
+    // hitbox. The server streams per-tick corrections, so the client's
+    // dead-reckoned trajectory stays glued to the server's flight.
+    bool nearCreative = false;
     double ex = pos_.x, ey = pos_.y + kEyeHeight, ez = pos_.z;
     for (auto& other : srv_->playersSnapshotRef()) {
         if (!other || !other->spawned() || other.get() == this)
             continue;
         if (other->isPendingRemoval() || other->isDead())
+            continue;
+        if (!other->isCreative())
             continue;
         if (other->getWorld() != lvl)
             continue;
@@ -589,16 +634,16 @@ void Player::releaseBow() {
             ey <= pp.y + 2.1 + world::kArrowClientFreezeDist &&
             ez >= pp.z - 0.6 - world::kArrowClientFreezeDist &&
             ez <= pp.z + 0.6 + world::kArrowClientFreezeDist) {
-            nearPlayer = true;
+            nearCreative = true;
             break;
         }
     }
-    if (nearPlayer)
+    if (nearCreative)
         add->speedX = add->speedY = add->speedZ = 0.0f;
 
     // Send motion separately so the client can animate the arrow.
     std::shared_ptr<network::protocol::SetEntityMotionPacket> motion;
-    if (!nearPlayer) {
+    if (!nearCreative) {
         motion = std::make_shared<network::protocol::SetEntityMotionPacket>();
         motion->entities.push_back({eid, (float)(dx * f), (float)(dy * f), (float)(dz * f)});
     }

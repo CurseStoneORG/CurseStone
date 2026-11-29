@@ -31,7 +31,9 @@
 #include <unordered_set>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <mutex>
+#include <utility>
 #include "math/Vector3.h"
 #include "physics/Physics.h"
 #include "world/ChunkManager.h"
@@ -65,10 +67,14 @@ class Particle;
 
 // Distance beyond a player's grown hitbox where an arrow's client-known
 // velocity is frozen to zero. Clients dead-reckon projectiles between
-// packet bursts; near a player that drift can carry the arrow model into
-// the hitbox and render a phantom hurt flash on creative targets. The
-// radius guarantees at least one full client step of clearance at the
-// moment the freeze takes effect.
+// packet bursts; near a CREATIVE player that drift can carry the arrow
+// model into the hitbox and render a hurt flash the server never
+// authorised (creative bodies take no damage, so nothing can mask it).
+// Near a survival player the drift is WANTED: the 0.15.10 client only
+// produces the local player's own hurt sound + red flash from its own
+// arrow-touch prediction (the server-driven SetHealth path stamps the
+// vignette but never plays a sound, and no packet carries a hurt-sound
+// event), so the arrow must keep its real client velocity there.
 constexpr double kArrowClientFreezeDist = 5.0;
 
 // Represents a flying or stuck arrow and tracks its server-side physics.
@@ -89,7 +95,13 @@ struct ArrowEntity {
     bool critical = false;     // True for fully charged shots.
     bool stuck = false;        // True after hitting a block.
     bool taken = false;        // True after being claimed for pickup.
-    bool client_hold = false;  // Near a player: client velocity frozen to zero.
+    bool client_hold = false;  // Near a CREATIVE player: client velocity frozen to zero.
+    // Ticks the removal broadcast stays in flight after a survival hit.
+    // The victim's own client needs its arrow to cross the hitbox while
+    // the entity is still alive on the client: that local touch is the
+    // only channel that renders the hurt sound + red flash on the body
+    // the player controls. Two ticks cover the packet gap at real RTTs.
+    uint8_t remove_delay = 0;
 };
 
 // Server-side record of a thrown splash potion (entity type 86).
@@ -852,11 +864,14 @@ class World {
         return (ux << 32) | uz;
     }
 
-    // Toggles the FLAGS metadata sprint bit (bit 3) of one mob for its
-    // chunk viewers — the pose and faster leg cycle the 0.15.10 client
-    // renders for sprinting entities. The AI drives it for fleeing
-    // passives; false clears the bit. False for unknown mobs.
-    bool setMobSprinting(int64_t id, int32_t cx, int32_t cz, bool sprinting);
+    // Sends one or more BYTE entity-data entries for one mob to its chunk
+    // viewers in a single SetEntityDataPacket — the channel the 0.15.10
+    // client reads mob poses from (the skeleton bow-draw charging flag is
+    // key 5, the creeper swell keys are 16/17/18; see docs/MOB_AI.md for
+    // the binary mapping). No-op for unknown mobs.
+    bool setMobDataBytes(int64_t id, int32_t cx, int32_t cz,
+                         std::initializer_list<std::pair<uint8_t, int8_t>>
+                             entries);
 
     // Returns a non-owning pointer to a mob, or nullptr.
     MobEntity* mob(int64_t eid);

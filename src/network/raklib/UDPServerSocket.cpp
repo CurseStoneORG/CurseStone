@@ -161,5 +161,16 @@ ssize_t mcp_udp_socket_send(mcp_udp_socket_t* s, const void* buf, size_t len, co
     to.sin_family = AF_INET;
     to.sin_port = htons(dst_port);
     memcpy(&to.sin_addr.s_addr, dst_ip, 4);
-    return sendto(s->fd, (const char*)buf, (int)len, 0, (struct sockaddr*)&to, sizeof(to));
+    // MSG_DONTWAIT: the RakNet thread multiplexes every session's reads,
+    // ACKs, retransmits and the timeout sweep. A blocking sendto here —
+    // e.g. one whose peer's receive queue is momentarily full during the
+    // login chunk burst — froze that whole thread for seconds at a time,
+    // starved every OTHER session's receive clock past the 5s sweep and
+    // got healthy players reaped with "stopped answering" while a single
+    // player's world streamed in. With DONTWAIT the send returns EAGAIN
+    // instead; reliable frames keep their recovery slot and the existing
+    // retransmit timer delivers them, so nothing is lost — the thread just
+    // stays responsive.
+    return sendto(s->fd, (const char*)buf, (int)len, MSG_DONTWAIT,
+                  (struct sockaddr*)&to, sizeof(to));
 }

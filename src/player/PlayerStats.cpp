@@ -26,8 +26,8 @@
 #include "block/BlockIds.h"
 #include "network/protocol/UpdateAttributesPacket.h"
 #include "network/protocol/MobEffectPacket.h"
-#include "network/protocol/EntityEventPacket.h"
 #include "network/protocol/SetEntityDataPacket.h"
+#include "network/protocol/SetHealthPacket.h"
 #include "event/entity/EntityDamageEvent.h"
 #include "event/EventManager.h"
 #include "event/player/PlayerExhaustEvent.h"
@@ -128,9 +128,28 @@ void Player::sendAllAttributes() {
     sendPacket(pk);
 }
 
-// Apply the hurt animation and synchronize health after non-fatal damage.
-// Creative players never show the hurt animation (they take no damage
-// outside VOID / CUSTOM causes anyway).
+// The single damage-feedback point for the local player body: every
+// damage cause (mob melee, arrows, environment, plugins) funnels through
+// Living::applyDamage -> onHealthChanged, so one packet sequence covers
+// them all. Verified against the 0.15.10 client:
+//   - EntityEvent(HURT) with the REAL eid: every client that holds the
+//     victim in its entity registry resolves the body and runs
+//     Mob::handleEntityEvent(2), which stamps the hurt timers and plays
+//     the body's hurt sound (game.player.hurt for players). The client's
+//     registry keys entities by the server-assigned runtime id — the
+//     era's eid-0 self alias is a 0.8.x relic that resolves to nothing
+//     (the pickup Take RE proved Level::getPlayer(0) is null) — so no
+//     alias packet goes out.
+//   - SetHealthPacket: the client's LegacyClientNetworkHandler funnels it
+//     into LocalPlayer::hurtTo, which stamps the hurt-time fields (10
+//     ticks) the red vignette renders. It carries NO sound — that rides
+//     the entity event above (or the client's own arrow-touch
+//     prediction, which World::tickArrows keeps alive for survival
+//     bodies).
+//   - UpdateAttributesPacket keeps the hearts bar authoritative.
+// All three go out immediately (unordered flush right after the send):
+// hurt feedback is perceived-latency-critical, and an end-of-tick batch
+// flush puts it a full phase behind the strike on heavy ticks.
 void Player::onHealthChanged() {
     if (!spawned_.load(std::memory_order_relaxed))
         return;
@@ -138,17 +157,17 @@ void Player::onHealthChanged() {
         return;
 
     if (!isCreative()) {
-        // Viewer broadcast: every spawned player in this world — the victim
-        // included, through the real entity id — renders the red flash from
-        // one shared packet (Living::broadcastHurtFlash).
+        // Every spawned player in this world — the victim included,
+        // through the real entity id — resolves the red flash + hurt
+        // sound from one shared packet (Living::broadcastHurtFlash).
         broadcastHurtFlash();
 
-        // Self alias: the 0.15.10 local player also resolves eid 0 for its
-        // own events, like the death animation does.
-        auto alias = std::make_shared<network::protocol::EntityEventPacket>();
-        alias->eid = 0;
-        alias->event = network::protocol::EntityEventPacket::HURT_ANIMATION;
-        sendPacket(alias);
+        // Self hearts: vignette flash + health bar on the victim's own
+        // client.
+        auto sh = std::make_shared<network::protocol::SetHealthPacket>();
+        sh->health = std::max(0, (int32_t)health());
+        sendPacket(sh);
+        flushUnorderedNow();
     }
 
     sendHealthAttribute();
