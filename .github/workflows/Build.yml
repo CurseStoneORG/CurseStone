@@ -318,12 +318,23 @@ jobs:
              build/windows-release/shipped/
           echo stop | (cd build/windows-release/shipped && ./CurseStone.exe --data shipped-data)
 
+      - name: Staged boot isolation (native vs Lua vs legacy load path)
+        # The full suite boots every plugin at once; when loadAll aborts
+        # the log only says SIGABRT. This boots four narrowing stages and
+        # names the first one that crashes, printing log tail + dump.
+        run: |
+          cmake --build build/windows-release --target plugin_api_suite --parallel
+          python build/windows-release/../../test/plugin_api/isolate_boot.py \
+            build/windows-release/CurseStone.exe \
+            build/windows-release/test/plugin_api/TestBase.dll \
+            build/windows-release/test/plugin_api/TestDep.dll \
+            test/plugin_api/lua/TestLuaDep
+
       - name: Run the plugin API test suite (ctest -R plugin_api)
         # Builds the in-tree test plugins, the external EntityProbe
         # against the INSTALLED SDK (no src/ access) and boots the whole
         # plugin surface twice — the same gate the Linux job runs.
         run: |
-          cmake --build build/windows-release --target plugin_api_suite --parallel
           ctest --test-dir build/windows-release -R plugin_api --output-on-failure
 
       - name: Build the external EntityProbe against the installed SDK
