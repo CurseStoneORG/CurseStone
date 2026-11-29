@@ -22,7 +22,7 @@ add_custom_target(plugin_api_suite
 # ---- native test plugins (class-based CS_PLUGIN backend) ----
 # Real shared libraries built exactly like a third-party plugin: against
 # the public SDK headers, linked to cursestone::sdk, no "lib" prefix.
-foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents TestWrongHash)
+foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents TestWrongHash TestThrow)
     add_library(${name} SHARED plugins/${name}.cpp)
     set_target_properties(${name} PROPERTIES
         PREFIX ""
@@ -83,6 +83,15 @@ add_custom_target(entity_probe
             -B ${CS_PROBE_BUILD_DIR}
             -DCMAKE_PREFIX_PATH=${CS_SDK_INSTALL_DIR}
             -DCMAKE_CONFIGURATION_TYPES=Release
+            # F15: the ARM64 job builds the suite as a cross build; the
+            # probe must receive this build's toolchain or its external
+            # configure would produce a host-architecture library that no
+            # guest boot can load. On native builds these values are the
+            # host's own — a no-op.
+            -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
+            -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR}
+            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
     COMMAND ${CMAKE_COMMAND} --build ${CS_PROBE_BUILD_DIR} --config Release
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     COMMENT "Building the F10 external EntityProbe against the installed SDK"
@@ -104,6 +113,7 @@ add_test(
         ${CMAKE_SOURCE_DIR}/test/plugin_api/lua
         ${CS_PROBE_BUILD_DIR}
         $<TARGET_FILE:cursestone-legacy-shell>
+        $<TARGET_FILE:TestThrow>
 )
 set_tests_properties(plugin_api PROPERTIES
     # Two full boots (packet-hooks OFF/ON) with generous marker waits;

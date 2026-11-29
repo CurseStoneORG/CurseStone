@@ -19,7 +19,7 @@ observable behavior in the server log:
 Usage:
   run_tests.py <server-binary> <TestBase.so> <TestDep.so> \
                <TestMissingDep.so> <TestEvents.so> <TestWrongHash.so> <lua-plugins-dir>
-               [EntityProbe.so] [LegacyShell.so]
+               [EntityProbe.so] [LegacyShell.so] [TestThrow.so]
 """
 import os
 import shutil
@@ -112,16 +112,20 @@ def main(argv):
         sys.stdout.reconfigure(line_buffering=True)
     except (AttributeError, OSError):
         pass
-    # Optional 9th argument: the external EntityProbe .so built as a
-    # standalone CMake project against the INSTALLED SDK (F10). When
-    # present it rides every boot and the F10 stages run.
-    if len(argv) not in (8, 9, 10):
+    # Optional trailing arguments (F10/F2/F15.3):
+    #   9th:  the external EntityProbe .so built as a standalone CMake
+    #         project against the INSTALLED SDK — rides every boot and
+    #         the F10 stages run.
+    #   10th: the bare legacy C ABI shell library (code-1008 refusal).
+    #   11th: TestThrow — the F15.3 cross-boundary exception plugin.
+    if len(argv) not in (8, 9, 10, 11):
         print(__doc__)
         return 2
     server_bin, test_base, test_dep, test_missing, test_events, test_wrong_hash, lua_dir = \
         argv[1:8]
     probe_so = argv[8] if len(argv) >= 9 else None
-    legacy_shell = argv[9] if len(argv) == 10 else None
+    legacy_shell = argv[9] if len(argv) >= 10 else None
+    test_throw = argv[10] if len(argv) >= 11 else None
     # The probe argument may be the LIBRARY FILE or its BUILD DIRECTORY
     # (multi-config generators nest it under <config>/): locate it either
     # way so the suite is generator-proof.
@@ -149,6 +153,9 @@ def main(argv):
         if not os.path.isfile(so):
             print(f"FAIL: test plugin not found: {so}")
             return 2
+    if test_throw and not os.path.isfile(test_throw):
+        print(f"FAIL: TestThrow plugin not found: {test_throw}")
+        return 2
     if not os.path.isdir(lua_dir):
         print(f"FAIL: lua plugins dir not found: {lua_dir}")
         return 2
@@ -167,6 +174,10 @@ def main(argv):
     # lua dir (each subdirectory is one Lua plugin, copied by name).
     for so in (test_base, test_dep, test_missing, test_events, test_wrong_hash):
         shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
+    # F15.3: the cross-boundary exception plugin rides every boot too —
+    # it is refused at enable (hook throw) but its listeners run first.
+    if test_throw:
+        shutil.copy(test_throw, os.path.join(runtime, "plugins", os.path.basename(test_throw)))
     # The shipped examples ride every boot (HelloCpp = class-based SDK,
     # NpcDemo = entity factory surface).
     for so in (hello_cpp, npc_demo):
@@ -401,6 +412,26 @@ def main(argv):
                 failures.append(f"F11 benchmark regression: generated={gen}ms manual={man}ms")
         else:
             failures.append("F11 benchmark numbers missing")
+
+        # --- 2l. F15.3 cross-boundary exceptions: a plugin listener
+        # throws std::runtime_error; the CORE's dispatch (inside the
+        # executable in monolithic mode) catches it and keeps the rest of
+        # the chain alive; then the hook throw is caught by the server's
+        # SdkPlugin::enable and the plugin is discarded. The cancellable
+        # marker proves plugin-side RTTI against a core class.
+        if test_throw:
+            if not wait_for(log_path, [
+                    "[TestThrow] throw-listener before-boom ran cancellable=1",
+                    "[Events] Un listener lanzo una excepcion durante ThrowEvent: "
+                    "cross-boundary-boom",
+                    "[TestThrow] throw-listener after-boom ran",
+                    "[TestThrow] plugin saw dispatch return",
+                    "[TestThrow] onEnable threw an exception: hook-boom"], 10):
+                failures.append("F15.3 cross-boundary exception markers incomplete")
+            late = open(log_path, errors="replace").read()
+            if "Plugin enabled: TestThrow" in late:
+                failures.append("TestThrow enabled despite the hook throw "
+                                "(the server must discard it)")
 
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:
