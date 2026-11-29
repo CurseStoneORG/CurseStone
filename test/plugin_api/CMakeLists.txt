@@ -64,17 +64,26 @@ add_dependencies(plugin_api_suite cursestone-legacy-shell)
 # mirror) is complete enough to subclass the real entity classes.
 set(CS_SDK_INSTALL_DIR ${CMAKE_BINARY_DIR}/sdk-install)
 set(CS_PROBE_BUILD_DIR ${CMAKE_BINARY_DIR}/external/entity-probe)
-# MSBuild is multi-config: the DLL lands under <config>/ (the workflow's
-# plain --build defaults to Debug). The driver receives the probe BUILD
-# DIRECTORY and locates the library itself — config-dir-proof on every
-# generator.
+# The probe MUST match the server's configuration. MSBuild is
+# multi-config and a plain --build defaults to Debug: a Debug-built DLL
+# linked against a Release server aborts the loader at descriptor read
+# (std::vector<std::string> layout flips with _ITERATOR_DEBUG_LEVEL —
+# MSVC C2280-class failure that Linux cannot see, where libstdc++ keeps
+# one layout). Pin the probe configure to Release-only and build
+# --config Release so every generator lands on the matching DLL; the
+# driver receives the probe BUILD DIRECTORY and locates the library
+# itself — config-dir-proof on every generator.
 add_custom_target(entity_probe
+    # The install step ships the SDK shared library, so the target needs
+    # the library edge — without it a suite-only build races the install
+    # against the SDK link (full-tree builds never saw it).
+    DEPENDS cursestone-sdk
     COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR} --prefix ${CS_SDK_INSTALL_DIR}
     COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/external/EntityProbe
             -B ${CS_PROBE_BUILD_DIR}
             -DCMAKE_PREFIX_PATH=${CS_SDK_INSTALL_DIR}
-    COMMAND ${CMAKE_COMMAND} --build ${CS_PROBE_BUILD_DIR}
-    BYPRODUCTS ${CS_PROBE_SO}
+            -DCMAKE_CONFIGURATION_TYPES=Release
+    COMMAND ${CMAKE_COMMAND} --build ${CS_PROBE_BUILD_DIR} --config Release
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     COMMENT "Building the F10 external EntityProbe against the installed SDK"
     VERBATIM
