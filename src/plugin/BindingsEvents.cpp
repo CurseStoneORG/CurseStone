@@ -95,6 +95,7 @@
 #include "event/world/WorldLoadEvent.h"
 #include "event/world/WorldUnloadEvent.h"
 #include "world/World.h"
+#include <cctype>
 #include <functional>
 #include <string>
 #include <type_traits>
@@ -114,6 +115,8 @@ int l_cancel(lua_State* L) {
 template <typename EventT>
 void hook(LuaPlugin* pl, int fnRef, std::function<void(lua_State*, int /*eIdx*/, EventT&)> fill,
           std::function<void(lua_State*, int /*eIdx*/, EventT&)> readBack) {
+    // Priority + ignoreCancelled come from events.on's optional arguments
+    // (parsed into the plugin's registration context by l_events_on).
     event::EventManager::get().listen<EventT>(
         pl, // The plugin owns the listener.
         [pl, fnRef, fill, readBack](EventT& ev) {
@@ -148,7 +151,8 @@ void hook(LuaPlugin* pl, int fnRef, std::function<void(lua_State*, int /*eIdx*/,
                     readBack(L, eIdx, ev);
             }
             lua_settop(L, base); // Restore the Lua stack.
-        });
+        },
+        pl->pendingPriority_, pl->pendingIgnoreCancelled_);
 }
 
 // Sets the player name, using an empty string for null players.
@@ -304,11 +308,39 @@ void fillDamageByEntity(lua_State* L, int eIdx, event::entity::EntityDamageByEnt
     fillEntityField(L, eIdx, "damager", ev.damager);
 }
 
+// Parses events.on's optional arguments: priority name (arg 3) and
+// ignoreCancelled (arg 4). Defaults keep the historic NORMAL semantics.
+void parseRegistrationArgs(LuaPlugin* pl, lua_State* L) {
+    pl->pendingPriority_ = event::EventPriority::NORMAL;
+    pl->pendingIgnoreCancelled_ = false;
+    if (lua_gettop(L) >= 3 && !lua_isnil(L, 3)) {
+        const char* p = luaL_checkstring(L, 3);
+        std::string key = p;
+        for (char& c : key)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (key == "LOWEST")
+            pl->pendingPriority_ = event::EventPriority::LOWEST;
+        else if (key == "LOW")
+            pl->pendingPriority_ = event::EventPriority::LOW;
+        else if (key == "HIGH")
+            pl->pendingPriority_ = event::EventPriority::HIGH;
+        else if (key == "HIGHEST")
+            pl->pendingPriority_ = event::EventPriority::HIGHEST;
+        else if (key == "MONITOR")
+            pl->pendingPriority_ = event::EventPriority::MONITOR;
+        else if (key != "NORMAL")
+            luaL_error(L, "unknown priority: %s (LOWEST..MONITOR)", p);
+    }
+    if (lua_gettop(L) >= 4 && !lua_isnil(L, 4))
+        pl->pendingIgnoreCancelled_ = lua_toboolean(L, 4);
+}
+
 // Registers a Lua event listener.
 int l_events_on(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     std::string name = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
+    parseRegistrationArgs(pl, L);
     lua_pushvalue(L, 2);
     int ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
@@ -678,16 +710,66 @@ int l_events_on(lua_State* L) {
         };
         hook<event::world::WorldUnloadEvent>(pl, ref, f, {});
     } else {
+        // Unknown name: a PLUGIN-DEFINED custom event (F8). Handlers live
+        // in a VM-local table and fire through events.fire(name, table) —
+        // same VM, same ordering guarantees as the core bus.
         luaL_unref(L, LUA_REGISTRYINDEX, ref);
-        return luaL_error(L, "unknown event: %s", name.c_str());
+        lua_pushvalue(L, 2); // the handler function
+        lua_getfield(L, LUA_REGISTRYINDEX, "cursestone.customEvents");
+        if (!lua_istable(L, -1)) {
+            lua_pop(L, 1);
+            lua_newtable(L);
+            lua_pushvalue(L, -1);
+            lua_setfield(L, LUA_REGISTRYINDEX, "cursestone.customEvents");
+        }
+        lua_getfield(L, -1, name.c_str());
+        if (!lua_istable(L, -1)) {
+            lua_pop(L, 1);
+            lua_newtable(L);
+            lua_pushvalue(L, -1);
+            lua_setfield(L, -3, name.c_str());
+        }
+        int len = (int)luaL_len(L, -1);
+        lua_pushvalue(L, -3); // handler
+        lua_seti(L, -2, len + 1);
+        lua_pop(L, 3); // list, table, handler
+        return 0;
     }
+    return 0;
+}
+
+// events.fire(name, table) — dispatches a plugin-defined custom event to
+// every handler registered through events.on for that name. The table is
+// passed by reference, so handler mutations are visible down the chain.
+int l_events_fire(lua_State* L) {
+    LuaPlugin* pl = LuaPlugin::from(L);
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    lua_getfield(L, LUA_REGISTRYINDEX, "cursestone.customEvents");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return 0;
+    }
+    lua_getfield(L, -1, name);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 2);
+        return 0;
+    }
+    int len = (int)luaL_len(L, -1);
+    for (int i = 1; i <= len; ++i) {
+        lua_rawgeti(L, -1, i);      // handler
+        lua_pushvalue(L, 2);        // the same event table
+        if (!pl->pcall(1, 0))
+            break; // the breaker tripped: stop dispatching
+    }
+    lua_pop(L, 2);
     return 0;
 }
 
 } // namespace
 
 void bindEvents(lua_State* L) {
-    static const luaL_Reg evF[] = {{"on", l_events_on}, {nullptr, nullptr}};
+    static const luaL_Reg evF[] = {{"on", l_events_on}, {"fire", l_events_fire}, {nullptr, nullptr}};
     lua_newtable(L);
     luaL_setfuncs(L, evF, 0);
 

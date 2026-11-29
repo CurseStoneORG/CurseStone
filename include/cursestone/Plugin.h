@@ -164,7 +164,8 @@ class CS_API Plugin {
 #define CS_PLUGIN_INTERNAL(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)   \
     extern "C" CS_API const cs::PluginDescriptor* cursestone_plugin_desc(void) {           \
         static const cs::PluginDescriptor desc{                                            \
-            Name, Version, Author, CURSESTONE_API, Depend, SoftDepend, LoadBefore};        \
+            Name, Version, Author, CURSESTONE_API, Depend, SoftDepend, LoadBefore,         \
+            CURSESTONE_ABI_HASH};                                                          \
         return &desc;                                                                      \
     }                                                                                      \
     extern "C" CS_API cs::Plugin* cursestone_plugin_create(void) {                         \

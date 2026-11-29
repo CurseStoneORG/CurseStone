@@ -23,6 +23,7 @@
 
 // LuaPlugin implementation. See LuaPlugin.h for lifecycle details.
 #include "LuaPlugin.h"
+#include "registry/PluginRegistries.h"
 #include "LuaBindings.h"
 #include "PathSafe.h"
 #include "MiniYaml.h"
@@ -187,6 +188,13 @@ bool LuaPlugin::loadManifest() {
     lua_getfield(L_, -1, "version");
     if (lua_isstring(L_, -1))
         version_ = lua_tostring(L_, -1);
+    lua_pop(L_, 1);
+
+    // Read the optional trusted flag (F8): an operator-declared plugin
+    // runs WITHOUT the VM sandbox (io/os/package/debug open, no
+    // instruction/time limits). Default is sandboxed.
+    lua_getfield(L_, -1, "trusted");
+    trusted_ = lua_isboolean(L_, -1) && lua_toboolean(L_, -1);
     lua_pop(L_, 1);
 
     // The entry script must be inside src/.
@@ -417,27 +425,58 @@ bool LuaPlugin::load() {
         return false;
     }
 
+    // The manifest is parsed BEFORE the sandbox decision: `trusted` decides
+    // which libraries open and whether the limit hook is installed.
+    if (!loadManifest())
+        return false;
     installLimitHook();
 
-    // Open only safe libraries; never expose io, os, package, or debug.
-    luaL_requiref(L_, "_G", luaopen_base, 1);
-    lua_pop(L_, 1);
-    luaL_requiref(L_, LUA_STRLIBNAME, luaopen_string, 1);
-    lua_pop(L_, 1);
-    luaL_requiref(L_, LUA_TABLIBNAME, luaopen_table, 1);
-    lua_pop(L_, 1);
-    luaL_requiref(L_, LUA_MATHLIBNAME, luaopen_math, 1);
-    lua_pop(L_, 1);
-    luaL_requiref(L_, LUA_UTF8LIBNAME, luaopen_utf8, 1);
-    lua_pop(L_, 1);
+    if (trusted_) {
+        // Trusted (operator-declared via plugin.yml): FULL standard
+        // library, unrestricted load. The operator explicitly opted in;
+        // the log says so once so the trust level is visible.
+        luaL_requiref(L_, "_G", luaopen_base, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_STRLIBNAME, luaopen_string, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_TABLIBNAME, luaopen_table, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_MATHLIBNAME, luaopen_math, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_UTF8LIBNAME, luaopen_utf8, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_OSLIBNAME, luaopen_os, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_IOLIBNAME, luaopen_io, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_LOADLIBNAME, luaopen_package, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_DBLIBNAME, luaopen_debug, 1);
+        lua_pop(L_, 1);
+        utils::MainLogger::get().warn("[Lua] " + name_ + " runs TRUSTED "
+                                       "(plugin.yml trusted: true) — io/os/package/debug are open");
+    } else {
+        // Sandbox (default): only safe libraries; never io, os, package,
+        // or debug.
+        luaL_requiref(L_, "_G", luaopen_base, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_STRLIBNAME, luaopen_string, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_TABLIBNAME, luaopen_table, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_MATHLIBNAME, luaopen_math, 1);
+        lua_pop(L_, 1);
+        luaL_requiref(L_, LUA_UTF8LIBNAME, luaopen_utf8, 1);
+        lua_pop(L_, 1);
 
-    // Disable unrestricted file loading; use sanitized plugin APIs instead.
-    lua_pushnil(L_);
-    lua_setglobal(L_, "dofile");
-    lua_pushnil(L_);
-    lua_setglobal(L_, "loadfile");
-    lua_pushnil(L_);
-    lua_setglobal(L_, "load");
+        // Disable unrestricted file loading; use sanitized plugin APIs instead.
+        lua_pushnil(L_);
+        lua_setglobal(L_, "dofile");
+        lua_pushnil(L_);
+        lua_setglobal(L_, "loadfile");
+        lua_pushnil(L_);
+        lua_setglobal(L_, "load");
+    }
 
     // print() goes through the logger (DEBUG level), not raw stdout — see
     // l_plugin_print above.
@@ -450,10 +489,6 @@ bool LuaPlugin::load() {
 
     // Set the initial name to the plugin directory.
     name_ = folderName_;
-
-    // Read the manifest and validate the plugin API.
-    if (!loadManifest())
-        return false;
 
     // Create the plugin data directory.
     if (!ensureDataDir())
@@ -577,6 +612,10 @@ void LuaPlugin::disable() {
 
     inDisable_ = false;
 
+    // Drop this plugin's registry registrations (entity types, items,
+    // effects, services...): the core consults them by owner.
+    registry::PluginRegistries::get().removeOwner(this);
+
     // Remove all event listeners owned by this plugin.
     event::EventManager::get().unlistenAll(this);
 
@@ -608,7 +647,8 @@ const PluginLimits& LuaPlugin::limits() {
 }
 
 void LuaPlugin::installLimitHook() {
-    if (g_limits.instructions <= 0 && g_limits.timeMs <= 0) {
+    // Trusted plugins run WITHOUT the instruction/time circuit breaker.
+    if (trusted_ || (g_limits.instructions <= 0 && g_limits.timeMs <= 0)) {
         lua_sethook(L_, nullptr, 0, 0);
         return;
     }

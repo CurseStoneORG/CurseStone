@@ -32,6 +32,7 @@
 #include "diagnostics/DiagnosticEngine.h"
 #include "utils/MainLogger.hpp"
 #include <filesystem>
+#include <string_view>
 #include <vector>
 
 #if defined(_WIN32)
@@ -250,6 +251,29 @@ bool SdkPlugin::load() {
             log().debug("[" + name_ + "] declares plugin API " + apiClaim +
                         " while the server provides " + CURSESTONE_API +
                         " (compatible, but not exact)");
+    }
+
+    // ABI hash validation (F8): the CS_PLUGIN macro stamps the hash of
+    // the SDK headers the plugin was compiled against. An empty claim is
+    // accepted (older descriptors); a mismatch refuses the load with a
+    // message that names both hashes.
+    {
+        const char* claim = desc_->abiHash ? desc_->abiHash : "";
+        const char* mine = CURSESTONE_ABI_HASH;
+        if (*claim && *mine && std::string_view(claim) != std::string_view(mine)) {
+            diagnostics::Diagnostic d;
+            d.code = 1010;
+            d.severity = diagnostics::DiagSeverity::Error;
+            d.title = "Failed to load native plugin '" + name_ + "'";
+            d.file = libPath_;
+            d.notes.push_back(std::string("ABI hash mismatch: the plugin was built against "
+                                          "SDK headers with hash ") +
+                              claim + ", but this server's SDK hash is " + mine);
+            d.help.push_back("Rebuild the plugin against THIS server's SDK headers "
+                             "(the installed cursestone::sdk package).");
+            diagnostics::DiagEngine::emit(d);
+            return false;
+        }
     }
 
     // Build the plugin object and inject its context BEFORE onLoad so the

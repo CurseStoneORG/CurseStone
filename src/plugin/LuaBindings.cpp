@@ -109,7 +109,8 @@ void registerApi(lua_State* L) {
     bindWorld(L);    // server.worlds/getWorld/loadWorld/defaultWorld + object world
     bindData(L);     // data.read/write/exists/delete/list + loadYml/saveYml/loadJson/saveJson
     bindCommands(L); // commands.register / commands.reply
-    bindEvents(L);   // events.on
+    bindEvents(L);   // events.on / events.fire
+    bindRegistries(L); // registries.registerEntity/registerItem/registerEffect
 }
 
 } // namespace cursestone::plugin

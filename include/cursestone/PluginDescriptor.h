@@ -57,6 +57,12 @@ struct PluginDescriptor {
     std::vector<std::string> softdepend;
     /** @brief Plugins that must load AFTER this one, when they exist. */
     std::vector<std::string> loadBefore;
+
+    /** @brief MD5 of the SDK headers the plugin was built against
+     *  (CURSESTONE_ABI_HASH). NULL/"" = no claim (accepted without the
+     *  extra validation); a mismatch refuses the load with a clear
+     *  message. Appended LAST so older descriptors stay a prefix. */
+    const char* abiHash;
 };
 
 } // namespace cs

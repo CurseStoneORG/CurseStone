@@ -18,7 +18,7 @@ observable behavior in the server log:
 
 Usage:
   run_tests.py <server-binary> <TestBase.so> <TestDep.so> \
-               <TestMissingDep.so> <TestEvents.so> <lua-plugins-dir>
+               <TestMissingDep.so> <TestEvents.so> <TestWrongHash.so> <lua-plugins-dir>
 """
 import os
 import shutil
@@ -64,10 +64,10 @@ def wait_for(log_path, needles, timeout, all_of=True):
 
 
 def main(argv):
-    if len(argv) != 7:
+    if len(argv) != 8:
         print(__doc__)
         return 2
-    server_bin, test_base, test_dep, test_missing, test_events, lua_dir = argv[1:]
+    server_bin, test_base, test_dep, test_missing, test_events, test_wrong_hash, lua_dir = argv[1:]
     global PACKET_HOOKS
     PACKET_HOOKS = os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") == "1"
     label = "packet-hooks ON" if PACKET_HOOKS else "packet-hooks OFF"
@@ -76,7 +76,7 @@ def main(argv):
     if not os.path.isfile(server_bin):
         print(f"FAIL: server binary not found: {server_bin}")
         return 2
-    for so in (test_base, test_dep, test_missing, test_events):
+    for so in (test_base, test_dep, test_missing, test_events, test_wrong_hash):
         if not os.path.isfile(so):
             print(f"FAIL: test plugin not found: {so}")
             return 2
@@ -96,7 +96,7 @@ def main(argv):
 
     # Plugins: the three class-based natives + every folder under the
     # lua dir (each subdirectory is one Lua plugin, copied by name).
-    for so in (test_base, test_dep, test_missing, test_events):
+    for so in (test_base, test_dep, test_missing, test_events, test_wrong_hash):
         shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
     for entry in os.listdir(lua_dir):
         src = os.path.join(lua_dir, entry)
@@ -202,6 +202,27 @@ def main(argv):
         if not wait_for(log_path, [
                 "plugtest: getPlugin=TestDep enabled=1 service=42"], 10):
             failures.append("F7 inter-plugin markers missing (getPlugin/service)")
+
+        # --- 2g. F8 Lua: trusted mode, shared registries, custom events ---
+        if not wait_for(log_path, [
+                "[TestLuaRegistries] trusted io ok (os.time=",
+                "[TestLuaRegistries] lua custom event fired=1",
+                "[TestLuaRegistries] lua entity: registered=1 spawnEid=",
+                "[TestLuaRegistries] lua priority registration ok"], 10):
+            failures.append("F8 Lua trusted/registry/custom-event markers missing")
+
+        # The sandboxed plugin's infinite loop must trip the circuit
+        # breaker: it never enables, and a diagnostic explains why.
+        if "TestLuaSandbox v1.0.0 Enabled" in text:
+            failures.append("sandbox breaker failed: TestLuaSandbox enabled anyway")
+        if "limit exceeded" not in text and "instruction limit" not in text:
+            failures.append("sandbox breaker diagnostic missing")
+
+        # --- 2h. wrong ABI hash refused, no hooks ran ---
+        if "ABI hash mismatch" not in text:
+            failures.append("wrong-ABI-hash diagnostic (code 1010) not reported")
+        if "MUST NOT HAPPEN" in text:
+            failures.append("TestWrongHash hooks ran despite the hash mismatch")
 
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:

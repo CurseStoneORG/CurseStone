@@ -231,6 +231,40 @@ if(ANDROID)
     target_link_libraries(cursestone-sdk PRIVATE log android)
 endif()
 
+# ---- ABI hash (F8) ----
+# MD5 over the sorted public headers + the legacy C ABI contract header:
+# ANY header change (a new function, a re-ordered field) changes the hash,
+# and plugins stamped by the CS_PLUGIN macro refuse to load against a
+# server whose SDK differs. In-tree targets get the define here; external
+# plugin projects read the same value from the installed
+# CurseStoneConfig.cmake (CurseStone_ABI_HASH).
+set(CS_ABI_HEADER_FILES
+    ${CMAKE_SOURCE_DIR}/include/cursestone/Config.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/CsExport.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/Forward.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/Logger.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/Plugin.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/PluginDescriptor.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/Registries.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/Server.h
+    ${CMAKE_SOURCE_DIR}/include/cursestone/Version.h
+    ${CMAKE_SOURCE_DIR}/src/plugin/NativeAPI.h
+)
+set(CS_ABI_BLOB "")
+foreach(_h IN LISTS CS_ABI_HEADER_FILES)
+    if(EXISTS "${_h}")
+        file(READ "${_h}" _blob)
+        string(APPEND CS_ABI_BLOB "${_blob}")
+    endif()
+endforeach()
+string(MD5 CURSESTONE_ABI_HASH "${CS_ABI_BLOB}")
+message(STATUS "CurseStone ABI hash: ${CURSESTONE_ABI_HASH}")
+
+target_compile_definitions(cursestone-sdk PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}")
+# (the in-tree test plugins stamp themselves from ${CURSESTONE_ABI_HASH}
+# inside test/plugin_api/CMakeLists.txt)
+
 # ---- SDK package (find_package(CurseStone)) ----
 # Installs libcursestone-sdk plus include/cursestone/ and a CMake package
 # so external plugin projects do:
@@ -260,6 +294,16 @@ configure_package_config_file(
     ${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake
     INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CurseStone
 )
+
+# configure_package_config_file does not substitute arbitrary @VAR@:
+# post-process the generated config so the installed package carries the
+# hash external plugin projects must stamp their descriptors with.
+file(READ "${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake" _cfg_text)
+string(REPLACE "@CURSESTONE_ABI_HASH@" "${CURSESTONE_ABI_HASH}" _cfg_text "${_cfg_text}")
+file(WRITE "${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake" "${_cfg_text}")
+
+# Any public header edit must re-run the hash computation.
+set_property(DIRECTORY PROPERTY CMAKE_CONFIGURE_DEPENDS ${CS_ABI_HEADER_FILES})
 
 write_basic_package_version_file(
     ${CMAKE_BINARY_DIR}/cmake/CurseStoneConfigVersion.cmake
@@ -318,6 +362,10 @@ add_library(cursestone-example-plugin SHARED EXCLUDE_FROM_ALL
 
 target_include_directories(cursestone-example-plugin PRIVATE
     ${CMAKE_SOURCE_DIR}/src
+)
+
+target_compile_definitions(cursestone-example-plugin PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
 )
 
 # HelloNative.so / HelloNative.dll — no "lib" prefix, matching the bare

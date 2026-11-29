@@ -70,6 +70,7 @@ void bindCommands(lua_State* L);
 
 // API of eventos.
 void bindEvents(lua_State* L);
+void bindRegistries(lua_State* L);
 
 // API of worlds: server.worlds/getWorld/loadWorld/defaultWorld and the
 // methods of the object world (getBlock, setBlock, getPlayers, ...).

@@ -426,3 +426,72 @@ Decisions:
 
 What is next: F8 — Lua surface generated from the same registry,
 sandbox vs trusted, and the native ABI hash validation.
+
+---
+
+## F8 — Lua from the same registry, sandbox vs trusted, ABI hash — DONE
+
+What was done:
+
+- ABI hash (native class API): CMake computes an MD5 over the sorted
+  public headers + NativeAPI.h (`CurseStone ABI hash:` at configure),
+  stamps the SDK and every in-tree plugin with
+  `CURSESTONE_ABI_HASH`, and injects the value into the installed
+  CurseStoneConfig.cmake (`CurseStone_ABI_HASH`) so external plugin
+  projects stamp their own descriptors. `cs::PluginDescriptor` grew the
+  `abiHash` field APPENDED LAST (older descriptors stay a prefix; the
+  CS_PLUGIN macro emits it from Version.h's guarded define). SdkPlugin
+  refuses a non-empty claim that differs from the server's hash with
+  the code-1010 diagnostic naming both hashes; NULL/"" claims are
+  accepted (compat with pre-F8 descriptors). The legacy C ABI v1 keeps
+  its CURSESTONE_API-only validation (its descriptor has no size guard,
+  so a trailing field there would read past v1 structs).
+- Lua `trusted: true` (plugin.yml): the manifest parses BEFORE the
+  sandbox decision — trusted plugins open io/os/package/debug with no
+  instruction/time circuit breaker and a one-line log says so; the
+  default stays fully sandboxed.
+- Lua events: `events.on(name, fn, priority, ignoreCancelled)` — the
+  optional arguments flow into the SAME core bus registration the
+  native surface uses (LOWEST..MONITOR strings, default NORMAL).
+- Plugin-defined custom events: unknown event names register handlers
+  into a VM-local table; `events.fire(name, table)` dispatches to them
+  (table by reference, mutations visible down the chain, breaker-aware).
+- Lua `registries` table writing into the SAME PluginRegistries store
+  the native surface uses: registerEntity(id, name, aliases, health),
+  registerItem(id), registerEffect(id, name), enablePacketHooks() —
+  all owner-tracked by the LuaPlugin, retired on reload (LuaPlugin::
+  disable now drops its registry entries like SdkPlugin does).
+- Generators/recipes stay native-only (a Generator needs a C++ factory,
+  recipes need ItemStack construction) — documented.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%), now with:
+  - `TestWrongHash.so`: a plugin stamped with a deliberately wrong ABI
+    hash is refused (E1010 in the log, zero hooks run).
+  - `TestLuaRegistries` (trusted: true): os.time() works (trusted io),
+    a plugin-defined custom event round-trips via events.on/fire, a
+    custom entity "lua_bot" (id 91, health 25) registers in the shared
+    registry and spawns BY NAME through world:spawnEntity, and the
+    priority argument registers cleanly.
+  - `TestLuaSandbox` (not trusted): the infinite-loop onEnable trips
+    the instruction circuit breaker — the plugin never enables and the
+    diagnostic explains it.
+  - All F2..F7 assertions re-run in both packet-hook boots.
+- Regression: 4 pre-existing plugins load/shutdown cleanly (exit 0).
+
+Decisions:
+
+- Custom Lua events are VM-local (no cross-VM dispatch): the honest
+  minimal contract; native custom events already cross plugins through
+  the real bus.
+- The sandbox decision moved after manifest parsing so `trusted` can
+  gate both the library set and the limit hook in one place.
+
+Risks / notes:
+
+- The ABI hash is configure-time: editing a public header re-runs
+  CMake through CMAKE_CONFIGURE_DEPENDS.
+
+What is next: F9 — migrate the four shipped plugins to the new API,
+deprecate the C ABI v1, and the docs/plugin-api/ documentation set.

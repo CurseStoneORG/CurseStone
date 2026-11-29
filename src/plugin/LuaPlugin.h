@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "event/EventPriority.h"
 #include "PluginBase.h"
 #include <lua.hpp>
 #include <string>
@@ -140,6 +141,17 @@ class LuaPlugin : public PluginBase {
     int64_t instructionsUsed_ = 0;
     std::chrono::steady_clock::time_point callStart_;
     bool limitTripped_ = false;   // A limit was exceeded during the current outermost call.
+    bool trusted_ = false;        // plugin.yml trusted: true (no sandbox, no limits)
+
+public:
+    // Registration context for events.on(name, fn, priority, ignoreCancelled):
+    // l_events_on parses the optional arguments once and the hook<T> calls
+    // read them. Single-threaded by contract (every Lua callback runs on
+    // the main thread), so members are safe here.
+    cursestone::event::EventPriority pendingPriority_ = cursestone::event::EventPriority::NORMAL;
+    bool pendingIgnoreCancelled_ = false;
+
+private:
     bool breakerTripped_ = false; // Too many consecutive errors; calls are blocked.
     bool inDisable_ = false;
 
