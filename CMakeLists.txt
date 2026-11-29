@@ -59,12 +59,39 @@ elseif(WIN32)
     include(${CMAKE_SOURCE_DIR}/cmake/Windows.cmake)
 endif()
 
+# ---- F15: monolithic mode ----
+# ONE self-contained executable per platform: the whole core is linked
+# INSIDE the CurseStone executable and its CS_API surface stays exported
+# (ENABLE_EXPORTS + --export-dynamic), so dlopen'd plugins resolve every
+# SDK symbol — functions, public-class vtables and typeinfo — against
+# the executable itself at load time. No libcursestone-sdk travels with
+# the build, and plugins are still plain external .so files.
+#
+#   Linux x86_64 / Linux ARM64 / Android ARM64: ON by default — single
+#     file deploys, plugins load against the executable.
+#   Windows: OFF — the exe + cursestone-sdk.dll pair stays the layout;
+#     MSVC import libs and the DLL search path are the native plugin
+#     story there. Monolithic mode must not activate in the Windows CI.
+#
+# CURSESTONE_MONOLITHIC=OFF keeps the shared-library layout on every
+# platform (the F9c split: launcher + SDK side by side, $ORIGIN RPATH).
+if(WIN32)
+    set(CS_MONOLITHIC_DEFAULT OFF)
+else()
+    set(CS_MONOLITHIC_DEFAULT ON)
+endif()
+option(CURSESTONE_MONOLITHIC
+    "F15: link the whole core into the CurseStone executable; plugins resolve SDK symbols against it (ON on Linux/Android, OFF on Windows)"
+    ${CS_MONOLITHIC_DEFAULT})
+
 # ---- Sources ----
-# The whole core lives in the cursestone-sdk SHARED library; the
-# CurseStone executable is the thin launcher (signal wiring + main TU)
-# linked on top of it. Native class-based plugins (include/cursestone/)
-# link libcursestone-sdk too, so a plugin and the server share one copy
-# of every singleton.
+# The whole core lives in the cursestone-sdk library — SHARED (the F9c
+# split, CURSESTONE_MONOLITHIC=OFF) or OBJECT (F15 monolithic, linked
+# into the CurseStone executable); the CurseStone executable is the thin
+# launcher (signal wiring + main TU) on top of it. Native class-based
+# plugins (include/cursestone/) are built against the SDK headers, so a
+# plugin and the server share one copy of every singleton: through the
+# shared library in split mode, through the executable in monolithic mode.
 file(GLOB_RECURSE SOURCES_C CONFIGURE_DEPENDS
     src/**/*.c
     src/*.c
@@ -102,9 +129,41 @@ add_custom_command(
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CS_DESCRIPTOR_FILE})
 
-add_library(cursestone-sdk SHARED ${SOURCES_C} ${SOURCES_CXX}
-    ${CS_GEN_DIR}/CsGeneratedBindings.cpp)
-add_library(cursestone::sdk ALIAS cursestone-sdk)
+if(CURSESTONE_MONOLITHIC)
+    # F15: OBJECT, not STATIC. Every object file of an OBJECT library
+    # reaches the consumer's link line unconditionally; a static archive
+    # would let the linker DROP every unreferenced CS_API member (and
+    # with it the vtables/typeinfo plugins need), and whole-archive flag
+    # juggling is per-linker. Objects cannot be dropped — the exported
+    # surface is exactly what the core defines.
+    add_library(cursestone-sdk OBJECT ${SOURCES_C} ${SOURCES_CXX}
+        ${CS_GEN_DIR}/CsGeneratedBindings.cpp)
+else()
+    add_library(cursestone-sdk SHARED ${SOURCES_C} ${SOURCES_CXX}
+        ${CS_GEN_DIR}/CsGeneratedBindings.cpp)
+endif()
+
+if(CURSESTONE_MONOLITHIC)
+    # F15: with no libcursestone-sdk on disk, every in-tree plugin target
+    # (test plugins, examples) must consume HEADERS ONLY. Linking the
+    # OBJECT library into a plugin would embed a second copy of the whole
+    # core into each .so — exactly what monolithic mode removes. The
+    # CS_API symbols a plugin references stay undefined at link time (no
+    # -Wl,--no-undefined here) and resolve against the CurseStone
+    # executable the moment the plugin is dlopen'd. The installed
+    # cursestone::sdk package mirrors this shape
+    # (cmake/CurseStoneConfig.cmake.in).
+    add_library(cursestone-sdk-headers INTERFACE)
+    target_include_directories(cursestone-sdk-headers INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/include/cursestone/core>
+    )
+    target_compile_features(cursestone-sdk-headers INTERFACE cxx_std_20)
+    add_library(cursestone::sdk ALIAS cursestone-sdk-headers)
+else()
+    add_library(cursestone::sdk ALIAS cursestone-sdk)
+endif()
 
 # CURSESTONE_SDK_BUILD flips CS_API (include/cursestone/CsExport.h) into
 # its exporting form while the core itself is compiled.
@@ -171,22 +230,29 @@ set_target_properties(cursestone-sdk PROPERTIES
     C_VISIBILITY_PRESET hidden
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
-    VERSION ${PROJECT_VERSION}
-    SOVERSION 1
     EXPORT_NAME sdk
 )
 
-# F9c: the launcher and the SDK ship side by side (same directory), so
-# the shared library must be findable WITHOUT an install step. $ORIGIN
-# resolves against the loading binary's directory on Linux and Android;
-# on Windows the loader already searches the executable's directory for
-# cursestone-sdk.dll.
-if(UNIX)
+if(NOT CURSESTONE_MONOLITHIC)
+    # SONAME bookkeeping and the side-by-side RPATH only exist for the
+    # shared-library layout; an OBJECT library has no file of its own.
     set_target_properties(cursestone-sdk PROPERTIES
-        BUILD_RPATH "$ORIGIN"
-        INSTALL_RPATH "$ORIGIN"
-        BUILD_WITH_INSTALL_RPATH ON
+        VERSION ${PROJECT_VERSION}
+        SOVERSION 1
     )
+
+    # F9c: the launcher and the SDK ship side by side (same directory), so
+    # the shared library must be findable WITHOUT an install step. $ORIGIN
+    # resolves against the loading binary's directory on Linux and Android;
+    # on Windows the loader already searches the executable's directory for
+    # cursestone-sdk.dll.
+    if(UNIX)
+        set_target_properties(cursestone-sdk PROPERTIES
+            BUILD_RPATH "$ORIGIN"
+            INSTALL_RPATH "$ORIGIN"
+            BUILD_WITH_INSTALL_RPATH ON
+        )
+    endif()
 endif()
 
 add_executable(CurseStone src/CurseStone.cpp)
@@ -197,13 +263,26 @@ target_include_directories(CurseStone PRIVATE
 )
 
 # F9c: find libcursestone-sdk next to the executable (build tree AND
-# install tree) — the packaging ships them together.
-if(UNIX)
+# install tree) — the packaging ships them together. Monolithic mode
+# needs no RPATH: the executable has no external SDK library to find.
+if(UNIX AND NOT CURSESTONE_MONOLITHIC)
     set_target_properties(CurseStone PROPERTIES
         BUILD_RPATH "$ORIGIN"
         INSTALL_RPATH "$ORIGIN"
         BUILD_WITH_INSTALL_RPATH ON
     )
+endif()
+
+# F15: in monolithic mode the whole core (cursestone-sdk OBJECT) is
+# linked into this executable through target_link_libraries below; the
+# CS_API-marked surface must survive in the executable's dynamic symbol
+# table so dlopen'd plugins resolve it there. ENABLE_EXPORTS (kept ON
+# below) plus an explicit --export-dynamic keep every global symbol —
+# CS_API functions, the public classes' vtables and their typeinfo —
+# visible to plugins. The core stays -fvisibility=hidden (preset on the
+# OBJECT library): only what is marked CS_API escapes.
+if(CURSESTONE_MONOLITHIC AND UNIX)
+    target_link_options(CurseStone PRIVATE -Wl,--export-dynamic)
 endif()
 
 # ---- AVX2 noise kernels ----
@@ -367,12 +446,18 @@ target_compile_definitions(cursestone-sdk PRIVATE
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-install(TARGETS cursestone-sdk
-    EXPORT CurseStoneTargets
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
+# F15: the SDK library artifact exists only in split mode. In monolithic
+# mode there is no libcursestone-sdk to install — the executable IS the
+# SDK — and the installed package defines cursestone::sdk as INTERFACE
+# (cmake/CurseStoneConfig.cmake.in).
+if(NOT CURSESTONE_MONOLITHIC)
+    install(TARGETS cursestone-sdk
+        EXPORT CurseStoneTargets
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
 
 install(DIRECTORY include/cursestone
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
@@ -400,10 +485,12 @@ install(DIRECTORY src/
     PATTERN "*.hpp"
 )
 
-install(EXPORT CurseStoneTargets
-    NAMESPACE cursestone::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CurseStone
-)
+if(NOT CURSESTONE_MONOLITHIC)
+    install(EXPORT CurseStoneTargets
+        NAMESPACE cursestone::
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CurseStone
+    )
+endif()
 
 configure_package_config_file(
     ${CMAKE_SOURCE_DIR}/cmake/CurseStoneConfig.cmake.in
@@ -413,9 +500,13 @@ configure_package_config_file(
 
 # configure_package_config_file does not substitute arbitrary @VAR@:
 # post-process the generated config so the installed package carries the
-# hash external plugin projects must stamp their descriptors with.
+# hash external plugin projects must stamp their descriptors with, and
+# the packaging mode this package was generated from (F15: monolithic
+# installs ship an INTERFACE cursestone::sdk, split installs an imported
+# library target).
 file(READ "${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake" _cfg_text)
 string(REPLACE "@CURSESTONE_ABI_HASH@" "${CURSESTONE_ABI_HASH}" _cfg_text "${_cfg_text}")
+string(REPLACE "@CURSESTONE_MONOLITHIC@" "${CURSESTONE_MONOLITHIC}" _cfg_text "${_cfg_text}")
 file(WRITE "${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake" "${_cfg_text}")
 
 # Any public header edit must re-run the hash computation.
