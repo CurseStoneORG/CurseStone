@@ -25,9 +25,10 @@
 //
 // The loader's marker lines make its lifecycle observable from the
 // server log (the test driver greps them). Exercises the base class
-// surface that exists from F2: logger, config (set -> save -> reload ->
-// read back), data folder.
+// surface from F2 (logger, config, data folder) and the F3 facade
+// (real world object, manager pointers).
 #include "cursestone/Plugin.h"
+#include "world/World.h" // deep access: World::name() on the real object
 
 namespace {
 class TestBasePlugin : public cs::Plugin {
@@ -50,6 +51,15 @@ class TestBasePlugin : public cs::Plugin {
                          getConfig().get("greeting", "?").c_str(),
                          getConfig().getInt("answer", -1),
                          getConfig().getBool("flag", false) ? 1 : 0);
+        // F3 surface: the facade hands out REAL objects. The default
+        // world pointer proves world access without strings; the manager
+        // pointers prove the manager surface resolves.
+        if (auto* w = getServer()->getDefaultWorld())
+            getLogger().info("f3: defaultWorld=%s worlds=%zu",
+                             w->name().c_str(), getServer()->getWorlds().size());
+        getLogger().info("f3: tps=%d tick=%llu players=%zu",
+                         getServer()->getTps(), getServer()->getCurrentTick(),
+                         getServer()->getOnlinePlayers().size());
         return true;
     }
 

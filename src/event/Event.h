@@ -24,9 +24,10 @@
 // senders and plugins listen on HandlerLists. Mirrors the reference server
 // /event/Event. (No plugin API yet — handler dispatch is internal.)
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 namespace cursestone::event {
-class Event {
+class CS_API Event {
   public:
     virtual ~Event() = default;
     virtual const std::string& eventName() const = 0;

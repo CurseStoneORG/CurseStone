@@ -24,6 +24,7 @@
 // projectile). Holds the unique runtime id, position, motion, AABB
 // and the level reference. Mirrors entity/Entity.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CurseStone.h" // brings in the `using World = world::World;` alias
 #include <cstdint>
 #include <memory>
@@ -32,7 +33,7 @@
 #include "world/Position.h"
 namespace cursestone {
 namespace entity {
-class Entity {
+class CS_API Entity {
   public:
     Entity(int64_t runtime_id, std::shared_ptr<World> lvl);
     virtual ~Entity() = default;

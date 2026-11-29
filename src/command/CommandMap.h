@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Command.h"
 #include <string>
 #include <vector>
 namespace cursestone {
-class CommandMap {
+class CS_API CommandMap {
   public:
     virtual ~CommandMap() = default;
     virtual bool registerCommand(std::unique_ptr<Command> cmd) = 0;

@@ -46,6 +46,7 @@
 // Singleton: server::start flame loadAll() and server::runTickLoop flame
 // disableAll() tras leaving of the tick loop.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PluginBase.h"
 #include <memory>
 #include <vector>
@@ -53,7 +54,7 @@
 
 namespace cursestone::plugin {
 
-class PluginManager {
+class CS_API PluginManager {
   public:
     static PluginManager& get();
 

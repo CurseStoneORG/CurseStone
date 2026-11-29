@@ -50,6 +50,7 @@
 
 #include "Config.h"
 #include "PluginDescriptor.h"
+#include "Server.h"
 #include "CsExport.h"
 #include "Forward.h"
 #include "Logger.h"
@@ -84,8 +85,9 @@ class CS_API Plugin {
     /** @brief Called on disable (/plugins reload, shutdown). */
     virtual void onDisable() {}
 
-    /** @brief The live server object; valid for the whole plugin lifetime. */
-    cursestone::Server* getServer() const {
+    /** @brief The live server facade (real managers/worlds/players inside);
+     *  valid for the whole plugin lifetime. */
+    Server* getServer() const {
         return server_;
     }
     /** @brief The plugin's own "[Name]"-prefixed logger. */
@@ -122,7 +124,7 @@ class CS_API Plugin {
   private:
     friend class ::cursestone::plugin::SdkPlugin;
 
-    cursestone::Server* server_ = nullptr;
+    Server* server_ = nullptr;
     Logger* logger_ = nullptr;
     Config* config_ = nullptr;
     std::string dataFolder_;

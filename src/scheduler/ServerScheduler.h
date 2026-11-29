@@ -47,6 +47,7 @@
 //     warning instead of growing the queue (and memory) without
 //     bound.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "TaskHandler.h"
 #include <vector>
 #include <memory>
@@ -57,7 +58,7 @@
 #include <cstdint>
 namespace cursestone::scheduler {
 class AsyncTask;
-class ServerScheduler {
+class CS_API ServerScheduler {
   public:
     static ServerScheduler& get();
     uint64_t scheduleSync(std::shared_ptr<Task> task, int delay_ticks = 0, int period_ticks = 0);

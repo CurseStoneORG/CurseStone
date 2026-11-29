@@ -142,3 +142,59 @@ Risks / notes:
 What is next: F3 — public `cs::Server` surface (getPluginManager /
 getScheduler / getCommandMap / getEventManager, worlds and players as
 objects).
+
+---
+
+## F3 — public Server facade, real objects — DONE
+
+What was done:
+
+- Core classes marked CS_API (exported from the hidden-visibility SDK):
+  `PluginManager`, `event::EventManager`, `event::HandlerList`,
+  `event::Event` (custom event subclasses need the vtable/typeinfo),
+  `scheduler::ServerScheduler`, `CommandMap`, `Command`, `world::
+  World`, `Player`, `entity::Entity`. The launcher boundary was
+  already exported in F1.
+- New public header `include/cursestone/Server.h`: the `cs::Server`
+  facade — getPluginManager/getScheduler/getCommandMap/
+  getEventManager plus worlds and players as REAL objects
+  (getDefaultWorld/getWorlds/getWorld returning `World*`,
+  getPlayer/getOnlinePlayers returning `Player*`), loadWorld/
+  unloadWorld, broadcast, dispatchCommand (as console), motd/
+  maxPlayers/tps/mspt/currentTick. Implemented in
+  `src/plugin/api/ServerApi.cpp` as one-delegation-per-method over the
+  real `cursestone::Server` singleton — nothing cached, nothing
+  string-keyed.
+- `cs::Plugin::getServer()` now returns the facade (`cs::Server*`);
+  SdkPlugin injects one shared, stateless facade instance.
+- Design contract (documented in the facade header): the facade hands
+  out real core objects; a plugin wanting deeper access includes the
+  real class header (supported "no limits" path) — the test plugin
+  does exactly that for `World::name()`.
+- Test plugin TestBase extended: logs the default world NAME via the
+  real `World*`, world count, TPS and tick through the facade.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%): now also asserts
+  `f3: defaultWorld=world worlds=1` and `f3: tps=20` — proof the
+  facade resolves real objects, not strings.
+- Regression: the 4 pre-existing plugins still load (0 errors on boot).
+
+Decisions:
+
+- Facade over the singleton instead of exposing `cursestone::Server*`
+  directly from getServer(): the facade is the documented, stable
+  entry; the real Server remains reachable through the same exported
+  surface for plugin authors who include src/Server.h.
+- getOnlinePlayers() uses the thread-safe playersSnapshot() (a hook is
+  not guaranteed to sit on the fast path).
+
+Risks / notes:
+
+- Exporting Player/World widens the ABI surface: their headers now
+  effectively public (already true for in-tree builds).
+
+What is next: F4 — event registration with priority + ignoreCancelled,
+plugin-defined custom events, and the missing event families (entity,
+chunk, weather, blocks, inventory, plugin lifecycle).

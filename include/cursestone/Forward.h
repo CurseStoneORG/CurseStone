@@ -33,6 +33,9 @@ namespace cursestone {
 class Server;
 class Player;
 class IPlayer;
+class Command;
+class CommandMap;
+class CommandSender;
 
 namespace world {
 class World;
@@ -50,11 +53,8 @@ namespace item {
 class Item;
 }
 
-namespace command {
-class Command;
-class CommandMap;
-class CommandSender;
-}
+// CommandMap / Command / CommandSender live directly in cursestone
+// (see src/command/CommandMap.h), not in a command sub-namespace.
 
 namespace event {
 class Event;

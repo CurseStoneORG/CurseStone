@@ -151,6 +151,11 @@ def main(argv):
                 "enabled: config.greeting=hello from the base plugin answer=42 flag=1"], 10):
             failures.append("TestBase config round-trip values missing from log")
 
+        # --- 2b. F3 facade: real world object + manager pointers ---
+        if not wait_for(log_path, ["[TestBase] f3: defaultWorld=world worlds=1",
+                                   "[TestBase] f3: tps=20"], 10):
+            failures.append("cs::Server facade (world object / manager surface) not proven")
+
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:
             failures.append("missing-dependency diagnostic (code 1009) not reported")

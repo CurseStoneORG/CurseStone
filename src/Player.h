@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CurseStone.h" // Defines math::Vector3.
 #include "IPlayer.h"
 #include "entity/Human.h"
@@ -95,7 +96,7 @@ struct PlayerConfig {
     int64_t runtime_eid = 1; // Server-allocated entity ID.
 };
 
-class Player : public IPlayer,
+class CS_API Player : public IPlayer,
                public entity::Human,
                public permission::PermissibleBase,
                public std::enable_shared_from_this<Player> {

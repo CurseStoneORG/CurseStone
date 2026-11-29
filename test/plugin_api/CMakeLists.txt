@@ -28,6 +28,10 @@ foreach(name IN ITEMS TestBase TestDep TestMissingDep)
         PREFIX ""
         CXX_VISIBILITY_PRESET hidden
     )
+    # The public SDK headers (cursestone::) cover the common path; deep
+    # access to a real class (World::name() here) includes its core
+    # header — the supported "no limits" path for in-tree plugins.
+    target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(${name} PRIVATE cursestone::sdk)
     add_dependencies(plugin_api_suite ${name})
 endforeach()

@@ -23,6 +23,7 @@
 
 // Represents a world and manages its settings, provider, chunks, and persistence.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <memory>
 #include <vector>
@@ -302,7 +303,7 @@ struct WorldConfig {
     std::string dataPath; // Absolute server data directory.
 };
 
-class World {
+class CS_API World {
   public:
     explicit World(WorldConfig cfg);
     ~World();

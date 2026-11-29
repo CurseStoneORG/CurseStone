@@ -269,7 +269,10 @@ bool SdkPlugin::load() {
     logger_ = std::make_unique<cs::Logger>(name_.c_str());
     config_ = std::make_unique<cs::Config>((fs::path(dataDir_) / "config.yml").string());
 
-    instance_->server_ = &Server::getInstance();
+    // One shared facade instance for every plugin: it is a stateless
+    // view over the real singleton, so sharing costs nothing.
+    static cs::Server apiServer(&Server::getInstance());
+    instance_->server_ = &apiServer;
     instance_->logger_ = logger_.get();
     instance_->config_ = config_.get();
     instance_->dataFolder_ = dataDir_;
