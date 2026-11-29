@@ -97,5 +97,8 @@ add_test(
         $<TARGET_FILE:cursestone-legacy-shell>
 )
 set_tests_properties(plugin_api PROPERTIES
-    TIMEOUT 300
+    # Two full boots (packet-hooks OFF/ON) with generous marker waits;
+    # Windows runners boot far slower than the sandbox, and a kill at
+    # the ceiling loses the driver's diagnostics.
+    TIMEOUT 900
 )

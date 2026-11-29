@@ -76,6 +76,13 @@ def wait_for(log_path, needles, timeout, all_of=True):
 
 
 def main(argv):
+    # Diagnostics must SURVIVE a ctest kill: stdout is block-buffered
+    # under a pipe, and the 300s ceiling discards buffered output. Line
+    # buffering keeps every print visible as it happens.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except (AttributeError, OSError):
+        pass
     # Optional 9th argument: the external EntityProbe .so built as a
     # standalone CMake project against the INSTALLED SDK (F10). When
     # present it rides every boot and the F10 stages run.
