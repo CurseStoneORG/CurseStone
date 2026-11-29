@@ -171,6 +171,14 @@ ssize_t mcp_udp_socket_send(mcp_udp_socket_t* s, const void* buf, size_t len, co
     // instead; reliable frames keep their recovery slot and the existing
     // retransmit timer delivers them, so nothing is lost — the thread just
     // stays responsive.
-    return sendto(s->fd, (const char*)buf, (int)len, MSG_DONTWAIT,
+    // Windows has no MSG_DONTWAIT; SessionManager already flips the socket
+    // non-blocking with ioctlsocket(FIONBIO) before the first send, so a
+    // plain flag-0 sendto returns WSAEWOULDBLOCK (the EAGAIN twin) there.
+#ifdef _WIN32
+    const int send_flags = 0;
+#else
+    const int send_flags = MSG_DONTWAIT;
+#endif
+    return sendto(s->fd, (const char*)buf, (int)len, send_flags,
                   (struct sockaddr*)&to, sizeof(to));
 }

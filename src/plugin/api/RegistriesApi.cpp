@@ -29,7 +29,7 @@
 #include "block/Block.h"
 #include "command/CommandMap.h"
 #include "command/CommandSender.h"
-#include "plugin/PluginBase.h"
+#include "plugin/core/PluginBase.h"
 #include "inventory/Recipe.h"
 #include "item/Item.h"
 #include "plugin/core/PluginRegistries.h"

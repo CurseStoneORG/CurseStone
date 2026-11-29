@@ -32,7 +32,7 @@
 #include "command/ConsoleCommandSender.h"
 #include "event/EventManager.h"
 #include "plugin/PluginManager.h"
-#include "plugin/SdkPlugin.h"
+#include "plugin/backends/sdk/SdkPlugin.h"
 #include "scheduler/ServerScheduler.h"
 #include "world/World.h"
 

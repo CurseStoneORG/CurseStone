@@ -40,6 +40,15 @@ class CS_API CraftingManager {
   public:
     CraftingManager();
 
+    // dllexport classes must special-member-instantiate cleanly on MSVC;
+    // the unique_ptr recipe vector would make the implicit copy-assign
+    // ill-formed (C2280). The manager is owned by Server as a shared_ptr:
+    // copying was never meaningful — spell that out explicitly.
+    CraftingManager(const CraftingManager&) = delete;
+    CraftingManager& operator=(const CraftingManager&) = delete;
+    CraftingManager(CraftingManager&&) = delete;
+    CraftingManager& operator=(CraftingManager&&) = delete;
+
     // Registra TODAS las recetas de MCPE 0.15.10 (protocolo 84)
     // llamando shaped()/shapeless()/furnace() desde
     // registerBuiltinRecipes(), en el .cpp. Devuelve cuantas quedaron.

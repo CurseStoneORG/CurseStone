@@ -58,6 +58,15 @@ class CS_API PluginManager {
   public:
     static PluginManager& get();
 
+    // MSVC must be able to special-member-instantiate every dllexport
+    // class it compiles; the unique_ptr vector would make the implicit
+    // copy-assign ill-formed (C2280). The manager is a process singleton:
+    // copying was never meaningful — spell that out explicitly.
+    PluginManager(const PluginManager&) = delete;
+    PluginManager& operator=(const PluginManager&) = delete;
+    PluginManager(PluginManager&&) = delete;
+    PluginManager& operator=(PluginManager&&) = delete;
+
     /**
      * @brief Scans pluginsDir, then loads and enables every plugin.
      *

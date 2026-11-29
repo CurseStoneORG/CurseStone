@@ -852,6 +852,41 @@ Risks / notes:
 
 ---
 
+## Paso 0 — CI baseline (Build.yml dispatched on the branch) — DONE
+
+Why: `Build.yml` push/pull_request triggers do not list
+`refactor-plugin-api`, so CI had NEVER run on this branch — every
+previous "build-windows green" statement was a local-only claim. The
+workflow was dispatched manually via the Actions API on e3ad44e; all
+four platform jobs failed. Causes found and fixed (this is the first
+time the branch is verified under CI-equal conditions):
+
+1. Two stale includes survived the F12 move, masked locally by a stale
+   pre-F12 copy of the SDK core mirror in the build dir (a fresh CI
+   clone has no such copy):
+   - `src/plugin/api/RegistriesApi.cpp` included `plugin/PluginBase.h`
+     → now `plugin/core/PluginBase.h`.
+   - `src/plugin/api/ServerApi.cpp` included `plugin/SdkPlugin.h`
+     → now `plugin/backends/sdk/SdkPlugin.h`.
+   Verified with a from-scratch configure+build in a clean build dir
+   (reproduces CI: the old paths no longer resolve).
+2. MSVC C2280 (dllexport class special-member instantiation):
+   `class CS_API PluginManager` and `class CS_API CraftingManager` hold
+   `std::vector<std::unique_ptr<...>>` members; MSVC must define the
+   implicitly-declared copy-assign of every dllexport class, and those
+   would be ill-formed. Both are process/server-owned singletons, so
+   copy/move is now explicitly deleted (GCC/Clang unaffected).
+3. `UDPServerSocket.cpp` used the POSIX `MSG_DONTWAIT` sendto flag
+   unguarded — the same C2065 that currently breaks stable's Windows
+   job (e81d1bf). Windows now passes flag 0: SessionManager already
+   flips the socket non-blocking with ioctlsocket(FIONBIO) before the
+   first send, so sendto returns WSAEWOULDBLOCK (the EAGAIN twin).
+
+Tests run: clean-dir full build (all targets) + `plugin_api` suite PASS
+on the fresh build; CI re-dispatched to confirm all four platforms.
+
+---
+
 ## FINAL STATUS (all phases DONE)
 
 | Phase | Commit | Tests |
