@@ -43,6 +43,34 @@ SERVER_PROPERTIES = (
 LOG_CANDIDATES = ("server.log", "logs/server.log")
 
 
+def dump_crashdumps(log_path):
+    """Prints every crashdump the boot wrote next to the log — the
+    SIGABRT frame list is the only diagnostic the sandbox cannot
+    reproduce for platform-specific crashes."""
+    import glob as _glob
+    import json as _json
+    root = os.path.dirname(os.path.abspath(log_path))
+    for dump in sorted(_glob.glob(os.path.join(root, "crashdumps", "*.json"))):
+        try:
+            with open(dump, "r", errors="replace") as f:
+                text = f.read()
+            print(f"--- crashdump {os.path.basename(dump)} ---")
+            try:
+                parsed = _json.loads(text)
+                for key in ("signal", "crashReason", "thread", "stack",
+                            "frames", "callstack", "modules"):
+                    if key in parsed:
+                        print(f"    {key}: {json.dumps(parsed[key])[:2000]}")
+                if not any(k in parsed for k in
+                           ("signal", "crashReason", "thread", "stack",
+                            "frames", "callstack", "modules")):
+                    print("    " + text[:2000])
+            except ValueError:
+                print("    " + text[:2000])
+        except OSError as exc:
+            print(f"    crashdump unreadable: {exc}")
+
+
 def wait_for(log_path, needles, timeout, all_of=True):
     """Poll the log until every (all_of) or any needle appears.
 
@@ -72,6 +100,7 @@ def wait_for(log_path, needles, timeout, all_of=True):
             print(f"    {line}")
     except OSError as exc:
         print(f"    server.log tail unavailable: {exc}")
+    dump_crashdumps(log_path)
     return False
 
 
@@ -426,6 +455,7 @@ def main(argv):
                     print(line)
             except OSError as exc:
                 print(f"server.log tail unavailable: {exc}")
+            dump_crashdumps(log_path)
         else:
             shutil.rmtree(runtime, ignore_errors=True)
 
