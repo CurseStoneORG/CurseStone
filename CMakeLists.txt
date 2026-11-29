@@ -460,6 +460,24 @@ target_compile_definitions(cursestone-example-cpp PRIVATE
 )
 target_link_libraries(cursestone-example-cpp PRIVATE cursestone::sdk)
 
+# ---- F10 NPC example plugin (opt-in build) ----
+# The NpcDemo example exercises the entity factory (a Human subclass with
+# skin + nametag riding the HumanNpc wire face), the floating-text API and
+# the per-viewer look-at loop — all through <cursestone/...> only.
+add_library(cursestone-example-npc SHARED EXCLUDE_FROM_ALL
+    plugins/NpcDemo/src/NpcDemo.cpp
+)
+
+set_target_properties(cursestone-example-npc PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "NpcDemo"
+    CXX_VISIBILITY_PRESET hidden
+)
+target_compile_definitions(cursestone-example-npc PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
+)
+target_link_libraries(cursestone-example-npc PRIVATE cursestone::sdk)
+
 # HelloNative.so / HelloNative.dll — no "lib" prefix, matching the bare
 # file name operators drop directly into plugins/.
 set_target_properties(cursestone-example-plugin PROPERTIES PREFIX "")

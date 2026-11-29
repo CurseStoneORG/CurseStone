@@ -90,6 +90,8 @@ class CS_API Block {
     static void registerBlock(std::unique_ptr<Block> b);
 
   private:
-    static std::vector<std::unique_ptr<Block>>& registry();
+    // Non-owning flyweight table (see registry() in Block.cpp: bodies
+    // deliberately outlive their unique_ptr and are never deleted).
+    static std::vector<Block*>& registry();
 };
 } // namespace

@@ -98,12 +98,19 @@ cursestone::math::AxisAlignedBB Block::getBoundingBox() const {
 // a single branch-free array read that never returns null.
 // register_all_blocks() overwrites the known ids on top; every id it
 // misses keeps a usable instance instead of a crash.
-std::vector<std::unique_ptr<Block>>& Block::registry() {
-    static std::vector<std::unique_ptr<Block>> r = [] {
-        std::vector<std::unique_ptr<Block>> v;
+std::vector<Block*>& Block::registry() {
+    // NON-OWNING storage, deliberately: the flyweight outlives every
+    // plugin's dlclose (it has no unregister path — first match wins on
+    // reload), so destroying a plugin-authored body at static exit would
+    // call a destructor inside unmapped memory (SIGSEGV after
+    // "Shutdown complete"). The 256 vanilla flyweights and every
+    // plugin-registered body leak at exit instead — the OS reclaims
+    // them, and Block::get() never deletes through this table.
+    static std::vector<Block*> r = [] {
+        std::vector<Block*> v;
         v.reserve(256);
         for (uint32_t id = 0; id < 256; ++id)
-            v.push_back(std::make_unique<BlockUnknown>(static_cast<uint8_t>(id)));
+            v.push_back(new BlockUnknown(static_cast<uint8_t>(id)));
         return v;
     }();
     return r;
@@ -112,7 +119,9 @@ void Block::registerBlock(std::unique_ptr<Block> b) {
     uint8_t id = b->id();
     const bool transparent = b->isTransparent();
     const uint8_t level = b->getLightLevel();
-    registry()[id] = std::move(b);
+    // Same non-owning contract: drop the unique_ptr's delete, keep the
+    // body alive for the process lifetime.
+    registry()[id] = b.release();
     // Keep the flat light tables in sync with the registry (they are
     // rebuilt on registration — see the LightTables note above).
     s_tables.opacity[id] = transparent ? 0 : 15;
@@ -120,6 +129,6 @@ void Block::registerBlock(std::unique_ptr<Block> b) {
 }
 Block* Block::get(uint8_t id) {
     auto& r = registry();
-    return r[id].get();
+    return r[id];
 }
 } // namespace

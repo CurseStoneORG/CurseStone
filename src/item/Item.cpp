@@ -23,20 +23,24 @@
 #include "Item.h"
 #include <vector>
 namespace cursestone::item {
-std::vector<std::unique_ptr<Item>>& Item::registry() {
-    static std::vector<std::unique_ptr<Item>> r;
+// NON-OWNING storage, deliberately (same contract as Block::registry()):
+// the flyweight outlives every plugin's dlclose, so a plugin-authored
+// item body must never be deleted at static exit — that would call a
+// destructor inside unmapped memory. Bodies leak at exit instead.
+std::vector<Item*>& Item::registry() {
+    static std::vector<Item*> r;
     if (r.empty())
-        r.resize(65536);
+        r.resize(65536, nullptr);
     return r;
 }
 void Item::registerItem(std::unique_ptr<Item> b) {
     uint16_t id = b->id();
-    registry()[id] = std::move(b);
+    registry()[id] = b.release();
 }
 Item* Item::get(uint16_t id) {
     auto& r = registry();
     if (id >= r.size())
         return nullptr;
-    return r[id].get();
+    return r[id];
 }
 } // namespace

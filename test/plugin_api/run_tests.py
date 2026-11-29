@@ -64,14 +64,20 @@ def wait_for(log_path, needles, timeout, all_of=True):
 
 
 def main(argv):
-    if len(argv) != 8:
+    # Optional 9th argument: the external EntityProbe .so built as a
+    # standalone CMake project against the INSTALLED SDK (F10). When
+    # present it rides every boot and the F10 stages run.
+    if len(argv) not in (8, 9):
         print(__doc__)
         return 2
-    server_bin, test_base, test_dep, test_missing, test_events, test_wrong_hash, lua_dir = argv[1:]
+    server_bin, test_base, test_dep, test_missing, test_events, test_wrong_hash, lua_dir = \
+        argv[1:8]
+    probe_so = argv[8] if len(argv) == 9 else None
 
     build_root = os.path.dirname(os.path.abspath(server_bin))
     hello_cpp = os.path.join(build_root, "cursestone-example-cpp.so")
     hello_native = os.path.join(build_root, "cursestone-example-plugin.so")
+    npc_demo = os.path.join(build_root, "NpcDemo.so")
     global PACKET_HOOKS
     PACKET_HOOKS = os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") == "1"
     label = "packet-hooks ON" if PACKET_HOOKS else "packet-hooks OFF"
@@ -105,7 +111,7 @@ def main(argv):
     # The two shipped examples ride every boot: HelloCpp proves the
     # class-based migration path, HelloNative proves the deprecated
     # legacy ABI still loads.
-    for so in (hello_cpp, hello_native):
+    for so in (hello_cpp, hello_native, npc_demo):
         if os.path.isfile(so):
             shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
         else:
@@ -114,6 +120,12 @@ def main(argv):
         src = os.path.join(lua_dir, entry)
         if os.path.isdir(src):
             shutil.copytree(src, os.path.join(runtime, "plugins", entry))
+    # The F10 external probe: built against the installed SDK, no src/.
+    if probe_so:
+        if not os.path.isfile(probe_so):
+            print(f"FAIL: external probe plugin not found: {probe_so}")
+            return 2
+        shutil.copy(probe_so, os.path.join(runtime, "plugins", os.path.basename(probe_so)))
 
     failures = []
     proc = None
@@ -245,6 +257,37 @@ def main(argv):
             failures.append("F9 migration markers missing (HelloCpp enabled / "
                             "HelloNative deprecation + load)")
 
+        # --- 2j. F10 entity API: external probe + NPC demo ---
+        # The external EntityProbe (built against the installed SDK)
+        # subclasses Entity/Living/Human/Item/Block, registers them
+        # through the factory registry and exercises the object layer
+        # through the console command.
+        if probe_so:
+            for action, needles in (
+                ("spawn", ["[EntityProbe] spawn: Entity=", " Living=",
+                           " subclass: Entity=1 Living=1 Human=1 skin=1 Item=1 Block=1"]),
+                ("damage", ["[EntityProbe] damage: result=1 objectHealth=20.0 byEntity=1"]),
+                ("interact", ["[EntityProbe] interact: seen=1 cancelled=0"]),
+                ("nofactory", ["[EntityProbe] nofactory: rejected=1"]),
+            ):
+                try:
+                    proc.stdin.write(f"plugent {action}\n".encode())
+                    proc.stdin.flush()
+                except BrokenPipeError:
+                    failures.append(f"console stdin closed before 'plugent {action}'")
+                if not wait_for(log_path, needles, 30):
+                    failures.append(f"F10 EntityProbe stage '{action}' markers missing")
+
+        # The NpcDemo example: the Human subclass spawns through its
+        # factory, casts back across the boundary, floats its text and
+        # shuts down with every live body despawned.
+        if os.path.isfile(npc_demo):
+            if not wait_for(log_path, [
+                    "[NpcDemo] NPC spawned eid=",
+                    "[NpcDemo] subclass ok: NpcDemoGreeter health=30.0",
+                    "[NpcDemo] floating text id="], 10):
+                failures.append("F10 NpcDemo spawn/subclass/floating-text markers missing")
+
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:
             failures.append("missing-dependency diagnostic (code 1009) not reported")
@@ -260,6 +303,22 @@ def main(argv):
         rc = proc.wait(timeout=60)
         if rc != 0:
             failures.append(f"server exited with code {rc} on console 'stop'")
+        # F10 teardown: the registry removed every factory type and the
+        # worlds despawned the bodies (removeOwner runs after the plugin's
+        # own onDisable, so the onDisable counters are expected non-zero —
+        # the despawn + unregister lines are the teardown contract).
+        if probe_so:
+            text2 = open(log_path, errors="replace").read()
+            if "[Registry] despawned " not in text2:
+                failures.append("F10 EntityProbe teardown missing (no despawn line)")
+            if "entity type 'probe_npc' unregistered" not in text2:
+                failures.append("F10 EntityProbe teardown missing (types survived)")
+        if os.path.isfile(npc_demo):
+            text2 = open(log_path, errors="replace").read()
+            if "entity type 'npcdemo_greeter' unregistered" not in text2:
+                failures.append("F10 NpcDemo teardown missing (type survived)")
+            if "[Registry] despawned " not in text2:
+                failures.append("F10 NpcDemo teardown missing (no despawn line)")
     finally:
         if proc is not None and proc.poll() is None:
             proc.kill()

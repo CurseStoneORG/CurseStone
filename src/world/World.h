@@ -316,7 +316,7 @@ struct WorldConfig {
     std::string dataPath; // Absolute server data directory.
 };
 
-class CS_API World {
+class CS_API World : public std::enable_shared_from_this<World> {
   public:
     explicit World(WorldConfig cfg);
     ~World();

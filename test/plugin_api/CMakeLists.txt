@@ -39,10 +39,33 @@ foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents TestWrongHash)
     add_dependencies(plugin_api_suite ${name})
 endforeach()
 
+# The F10 external probe rides the suite: building the suite builds it.
+add_dependencies(plugin_api_suite entity_probe)
+
 # ---- the integration test ----
 # run_tests.py boots the real server against a throwaway data dir that
 # contains the test plugins, drives the console through stdin, and
 # asserts the ordering/refusal markers in the server log.
+# ---- F10 external SDK consumer (EntityProbe) ----
+# A standalone CMake project built against the INSTALLED SDK (its own
+# find_package(CurseStone) run, zero access to the source tree): the
+# proof that the installed surface (facades + <cursestone/core/...>
+# mirror) is complete enough to subclass the real entity classes.
+set(CS_SDK_INSTALL_DIR ${CMAKE_BINARY_DIR}/sdk-install)
+set(CS_PROBE_BUILD_DIR ${CMAKE_BINARY_DIR}/external/entity-probe)
+set(CS_PROBE_SO ${CS_PROBE_BUILD_DIR}/EntityProbe${CMAKE_SHARED_LIBRARY_SUFFIX})
+add_custom_target(entity_probe
+    COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR} --prefix ${CS_SDK_INSTALL_DIR}
+    COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/external/EntityProbe
+            -B ${CS_PROBE_BUILD_DIR}
+            -DCMAKE_PREFIX_PATH=${CS_SDK_INSTALL_DIR}
+    COMMAND ${CMAKE_COMMAND} --build ${CS_PROBE_BUILD_DIR}
+    BYPRODUCTS ${CS_PROBE_SO}
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMENT "Building the F10 external EntityProbe against the installed SDK"
+    VERBATIM
+)
+
 add_test(
     NAME plugin_api
     COMMAND
@@ -54,7 +77,8 @@ add_test(
         $<TARGET_FILE:TestEvents>
         $<TARGET_FILE:TestWrongHash>
         ${CMAKE_SOURCE_DIR}/test/plugin_api/lua
+        ${CS_PROBE_SO}
 )
 set_tests_properties(plugin_api PROPERTIES
-    TIMEOUT 180
+    TIMEOUT 300
 )

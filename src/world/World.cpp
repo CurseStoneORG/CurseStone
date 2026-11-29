@@ -1970,6 +1970,15 @@ buildEntityAddFace(const world::MobEntity& m,
         add->yaw = m.yaw;
         add->headYaw = m.head_yaw;
         add->pitch = m.pitch;
+        // Held item rides the spawn packet's own slot fields (F10: the
+        // Human-level held-item API reads the same stack back). Filled
+        // BEFORE the packet moves into the face below.
+        if (h) {
+            const item::ItemStack held = h->heldItem();
+            add->itemId = (int16_t)held.id;
+            add->itemCount = held.isEmpty() ? 0 : (uint8_t)held.count;
+            add->itemDamage = (int16_t)held.meta;
+        }
         face.push_back(std::move(add));
 
         // AddPlayerPacket carries no metadata blob on protocol 84: the
@@ -1979,14 +1988,8 @@ buildEntityAddFace(const world::MobEntity& m,
         meta->eid = m.eid;
         meta->entries = buildPluginEntityMetadata(*obj);
         face.push_back(std::move(meta));
-        // Held item rides the spawn packet's own slot fields (F10: the
-        // Human-level held-item API reads the same stack back).
+        // Armor rides one equipment packet after the metadata.
         if (h) {
-            const item::ItemStack held = h->heldItem();
-            add->itemId = (int16_t)held.id;
-            add->itemCount = held.isEmpty() ? 0 : (uint8_t)held.count;
-            add->itemDamage = (int16_t)held.meta;
-            // Armor rides one equipment packet after the metadata.
             const item::ItemStack helm = h->armorAt(0);
             const item::ItemStack chest = h->armorAt(1);
             const item::ItemStack legs = h->armorAt(2);
@@ -2544,6 +2547,10 @@ void World::despawnEntitiesOfTypes(const std::vector<int32_t>& types) {
     }
     for (int64_t eid : doomed)
         removeMob(eid, "plugin-unload");
+    if (!doomed.empty())
+        utils::MainLogger::get().info("[Registry] despawned " +
+                                      std::to_string(doomed.size()) +
+                                      " plugin entities in world '" + name() + "'");
 }
 
 void World::tickPluginEntities(uint64_t current_tick) {

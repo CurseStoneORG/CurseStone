@@ -124,6 +124,8 @@ class CS_API Item {
     uint16_t id_;
     uint8_t meta_;
     int count_;
-    static std::vector<std::unique_ptr<Item>>& registry();
+    // Non-owning flyweight table (bodies deliberately outlive their
+    // unique_ptr and are never deleted — see Item.cpp registry()).
+    static std::vector<Item*>& registry();
 };
 } // namespace cursestone::item
