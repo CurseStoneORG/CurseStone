@@ -1118,8 +1118,9 @@ diagnostic all unchanged); the same gate re-dispatched on Windows.
 
 Tests run: fresh `plugin_api_suite` build + `ctest -R plugin_api`
 PASS (1.8s); EntityProbe builds from the installed SDK with the new
-macro (external-consumer proof); CI dispatched for the four-platform
-verdict.
+macro (external-consumer proof). CI verdict on 6de12a3 (run
+46321106071): **Windows x86_64, Linux x86_64, Linux ARM64, Android
+ARM64 — ALL GREEN** — the branch's first fully green Windows build.
 
 ---
 
@@ -1142,9 +1143,9 @@ verdict.
 | F13 single-descriptor migration | G1 7c05e84 → G5 6bba4d5 | plugin_api (parity 132/0, caps, stale diag, E1008) |
 | Paso 0 CI baseline (dispatched) | d5961a0 + d831d44 + 6cf1735 | Build.yml: Linux/Android/ARM64 green; Windows green pending the 6cf1735 gate |
 | F14 linguist-vendored hygiene | 2e6b96c | .gitattributes (no build effect) |
-| Paso 0b Windows gate | this commit pair | Build.yml: probe built Release + pure C-ABI descriptor; suite PASS, four-platform dispatch |
+| Paso 0b Windows gate | 6e554b2 + 6de12a3 | Build.yml run 46321106071: all four platform jobs GREEN (Windows first time) |
 
 `ctest -R plugin_api` is green end to end; the legacy plugin set and the
-examples all boot and shut down with exit 0. The Windows gate (core lib
-+ exe + probe + suite) is closed by the Paso 0 fixes and 0b — the final
-verdict rides the dispatched Build.yml run.
+examples all boot and shut down with exit 0. The Windows gate is CLOSED:
+Build.yml dispatched on 6de12a3 reports Windows x86_64, Linux x86_64,
+Linux ARM64 and Android ARM64 all green (run 46321106071).
