@@ -56,6 +56,7 @@
 #include "Logger.h"
 #include "Version.h"
 
+#include <initializer_list>
 #include <string>
 
 namespace cursestone {
@@ -151,20 +152,38 @@ class CS_API Plugin {
 //   The plugin has no dependencies.
 //
 // CS_PLUGIN_DEPENDS(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)
-//   Full form: the three dependency arguments are braced initializer
-//   lists of plugin names (may be {}):
+//   Full form: the three dependency arguments are PARENTHESIZED lists of
+//   plugin names (may be ()). The parentheses are what lets one argument
+//   carry several names — a macro argument splits on top-level commas
+//   only, and parens protect them (braces do NOT, which is why the old
+//   braced form could only ever carry one name):
 //
 //     CS_PLUGIN_DEPENDS(Economy, "Economy", "2.1.0", "You",
-//                       {"Teleport"},            // hard: refuse without it
-//                       {"ChatChannels"},        // soft: order when present
-//                       {"Motd"})                // Motd loads after Economy
+//                       ("Teleport", "Bank"),    // hard: refuse without them
+//                       ("ChatChannels"),        // soft: order when present
+//                       ("Motd"))                // Motd loads after Economy
+//
+//   Each list becomes a cs::PluginStringList whose backing array has
+//   static storage duration: the initializer_list binds to a static
+//   object, which extends the backing array's lifetime exactly like a
+//   bound reference ([dcl.init.list]) — the pointers the descriptor
+//   stores stay valid for the program's lifetime, on every compiler
+//   and every CRT configuration.
 //
 // Both macros export the two CS_API entry symbols the server looks up
 // after dlopen (cursestone_plugin_desc / cursestone_plugin_create).
+#define CS_DESC_LIST(LIT) CS_DESC_LIST_UNWRAP LIT
+#define CS_DESC_LIST_UNWRAP(...)                                                           \
+    [] {                                                                                   \
+        static const std::initializer_list<const char*> cs_list_ = {__VA_ARGS__};          \
+        return cs::PluginStringList{cs_list_.begin(), (uint32_t)cs_list_.size()};          \
+    }()
+
 #define CS_PLUGIN_INTERNAL(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)   \
     extern "C" CS_PLUGIN_EXPORT const cs::PluginDescriptor* cursestone_plugin_desc(void) { \
         static const cs::PluginDescriptor desc{                                            \
-            Name, Version, Author, CURSESTONE_API, Depend, SoftDepend, LoadBefore,         \
+            Name, Version, Author, CURSESTONE_API, CS_DESC_LIST(Depend),                   \
+            CS_DESC_LIST(SoftDepend), CS_DESC_LIST(LoadBefore),                            \
             CURSESTONE_ABI_HASH};                                                          \
         return &desc;                                                                      \
     }                                                                                      \
@@ -173,7 +192,7 @@ class CS_API Plugin {
     }
 
 #define CS_PLUGIN(Class, Name, Version, Author)                                            \
-    CS_PLUGIN_INTERNAL(Class, Name, Version, Author, {}, {}, {})
+    CS_PLUGIN_INTERNAL(Class, Name, Version, Author, (), (), ())
 
 #define CS_PLUGIN_DEPENDS(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)    \
     CS_PLUGIN_INTERNAL(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)

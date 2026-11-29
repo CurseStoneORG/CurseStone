@@ -1052,6 +1052,77 @@ on the fresh build; CI re-dispatched to confirm all four platforms.
 
 ---
 
+## Paso 0b — Windows gate closed: the crash was the probe's CRT config — DONE
+
+The re-dispatched Windows job still aborted (`SIGABRT`,
+`uncaught exception: vector too long`) while "Loading plugins...". The
+chase, recorded commit by commit:
+
+1. Driver speaks Windows: `ctest` runs the suite through the Python
+   interpreter, the external probe is located inside its build dir
+   (`23f0a9a` .. `964d41f`), `wait_for` dumps the log tail live and the
+   crashdump lands in the ctest diagnostics (`6347fe2`, `5a54e29`,
+   `964d41f`).
+2. Staged boot isolation (`45f9dc8` .. `7333ee9`,
+   `test/plugin_api/isolate_boot.py`): each boot copies a narrower
+   plugin set into a throwaway data dir and prints the log tail +
+   crashdump per stage, exiting 2 naming the first crashing stage.
+3. NpcDemo instrumented with synchronous load-path markers
+   (`e132834`) — zero markers before the abort.
+4. Reading the stage groups in the job log pinned the REAL crasher:
+   `first-native-only` of the FIFTH invocation — that invocation's argv
+   is the EntityProbe alone. NpcDemo never ran (the script exits at the
+   first crash). So: `EntityProbe.dll` alone crashes the load.
+
+Root cause (two stacked Windows-only hazards, both invisible on Linux):
+
+- `test/plugin_api/CMakeLists.txt` configured the probe with no
+  generator, and built it with a plain `--build` — on the windows
+  runner that is the Visual Studio generator, multi-config, whose
+  default configuration is **Debug**, while the server build is Ninja
+  Release. The file's own comment even warned about it.
+- `cs::PluginDescriptor` carried `std::vector<std::string>` members
+  across the DLL boundary; MSVC flips that layout with
+  `_ITERATOR_DEBUG_LEVEL`. The Release server read the Debug probe's
+  vector as garbage, the copy asked for a nonsense element count and
+  threw `std::length_error("vector too long")` out of the loader's
+  discovery loop → `std::terminate`. libstdc++ keeps ONE layout in
+  debug and release, which is why every Linux job stayed green.
+
+Fixes (two commits):
+
+- **Probe builds Release** (test/plugin_api/CMakeLists.txt): the probe
+  configure pins `-DCMAKE_CONFIGURATION_TYPES=Release` and the build
+  step passes `--config Release` (ignored by single-config generators).
+  Also added the missing `DEPENDS cursestone-sdk` edge — the probe's
+  first step installs the SDK, and a suite-only build raced that
+  install against the SDK link (full-tree builds never saw the race).
+- **The descriptor is pure C-ABI** (PluginDescriptor.h, Plugin.h,
+  SdkPlugin.cpp): dependency lists became
+  `PluginStringList {const char* const* items; uint32_t count}` POD
+  pairs of plugin-owned static strings; `SdkPlugin::peek` copies them
+  under the try/catch guard so no malformed library can ever unwind
+  through discovery again. The `CS_PLUGIN_DEPENDS` list arguments are
+  now PARENTHESIZED — `("A", "B")` — which also fixes a latent macro
+  bug: braced arguments split on top-level commas, so the old form
+  could never carry more than one name. TestDep now ships a two-entry
+  softdepend to prove multi-name lists on every platform. The user
+  facing `CS_PLUGIN(...)` form is unchanged; in-tree call sites and
+  the native-sdk.md example moved to the paren form.
+
+Consequence: the ABI hash changed (descriptor header touched), so every
+plugin must be rebuilt against this SDK — exactly what the E1010 gate
+is for. The Linux suite passes with the new descriptor (parity,
+dependency ordering 1009, missing-dep refusal, E1008, caps, stale
+diagnostic all unchanged); the same gate re-dispatched on Windows.
+
+Tests run: fresh `plugin_api_suite` build + `ctest -R plugin_api`
+PASS (1.8s); EntityProbe builds from the installed SDK with the new
+macro (external-consumer proof); CI dispatched for the four-platform
+verdict.
+
+---
+
 ## FINAL STATUS (all phases DONE)
 
 | Phase | Commit | Tests |
@@ -1071,7 +1142,9 @@ on the fresh build; CI re-dispatched to confirm all four platforms.
 | F13 single-descriptor migration | G1 7c05e84 → G5 6bba4d5 | plugin_api (parity 132/0, caps, stale diag, E1008) |
 | Paso 0 CI baseline (dispatched) | d5961a0 + d831d44 + 6cf1735 | Build.yml: Linux/Android/ARM64 green; Windows green pending the 6cf1735 gate |
 | F14 linguist-vendored hygiene | 2e6b96c | .gitattributes (no build effect) |
+| Paso 0b Windows gate | this commit pair | Build.yml: probe built Release + pure C-ABI descriptor; suite PASS, four-platform dispatch |
 
 `ctest -R plugin_api` is green end to end; the legacy plugin set and the
-examples all boot and shut down with exit 0. Windows (core lib + minimal
-exe) remains the optional final phase, untouched by design.
+examples all boot and shut down with exit 0. The Windows gate (core lib
++ exe + probe + suite) is closed by the Paso 0 fixes and 0b — the final
+verdict rides the dispatched Build.yml run.

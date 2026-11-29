@@ -22,11 +22,12 @@ class Teleport : public cs::Plugin {
 };
 CS_PLUGIN(Teleport, "Teleport", "1.0.0", "YourName")
 
-// with dependencies:
+// with dependencies — the three list arguments are PARENTHESIZED name
+// lists (may be ()); parens let one argument carry several names:
 CS_PLUGIN_DEPENDS(Economy, "Economy", "2.1.0", "You",
-                  {"Teleport"},      // hard: refuse without it
-                  {"ChatChannels"},  // soft: order when present
-                  {"Motd"})          // Motd loads after Economy
+                  ("Teleport"),       // hard: refuse without it
+                  ("ChatChannels"),   // soft: order when present
+                  ("Motd"))           // Motd loads after Economy
 ```
 
 The macro exports the two entry symbols the loader looks up
@@ -177,3 +178,14 @@ plugin (diagnostic code 1009) and hard cycles refuse the whole cycle.
 Ties break alphabetically by path, so the order is reproducible across
 boots. Dependencies always finish `onEnable` before the dependent's
 `onLoad` runs.
+
+The descriptor (`cs::PluginDescriptor`) is a pure C-ABI exchange: every
+field is a pointer or a `{const char* const* items; uint32_t count}`
+pair, so the server reads it identically no matter which compiler or CRT
+configuration built the plugin — a mismatched library can never corrupt
+the loader's discovery pass. The `CS_PLUGIN` macros assemble the lists —
+plugin code never touches `PluginStringList` by hand. On Windows, build
+the plugin with the SAME configuration as the server (the shipped SDK is
+Release): the SDK's C++ classes carry MSVC-configuration-dependent
+layouts, so a Debug-built plugin against a Release server is unsupported
+and will misbehave inside its own object code.

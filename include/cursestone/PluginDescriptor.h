@@ -26,6 +26,14 @@
 // native plugins); the server reads it right after dlopen, before any
 // plugin object exists.
 //
+// The struct is a pure C-ABI data exchange: it crosses the DLL boundary
+// from a plugin built by ANY compiler into the server. Every member is
+// a pointer or a POD pair — no C++ STL type, because std::vector and
+// std::string layouts flip with CRT configuration and vendor (MSVC
+// Debug vs Release, libstdc++ vs libc++), which turned one Debug-built
+// Windows plugin into a loader abort. The CS_PLUGIN macro builds the
+// PluginStringList payloads; plugin code never assembles them by hand.
+//
 // Load order: `depend` entries are hard requirements — a plugin whose
 // dependency is missing is refused with a diagnostic, and dependencies
 // always load first (cycles are refused). `softdepend` and `loadBefore`
@@ -36,10 +44,17 @@
 // rest of the plugin system.
 #pragma once
 
-#include <string>
-#include <vector>
+#include <cstdint>
 
 namespace cs {
+
+/** @brief A NULL-terminated-by-count list of C strings owned by the
+ *  plugin's static storage. @p items is NULL when @p count is 0; the
+ *  server never mutates or frees it. */
+struct PluginStringList {
+    const char* const* items;
+    uint32_t count;
+};
 
 struct PluginDescriptor {
     /** @brief Unique plugin name; NULL/"" falls back to the file stem. */
@@ -52,11 +67,11 @@ struct PluginDescriptor {
     const char* api;
 
     /** @brief Hard dependencies: must exist and load before this plugin. */
-    std::vector<std::string> depend;
+    PluginStringList depend;
     /** @brief Soft dependencies: load before this plugin when present. */
-    std::vector<std::string> softdepend;
+    PluginStringList softdepend;
     /** @brief Plugins that must load AFTER this one, when they exist. */
-    std::vector<std::string> loadBefore;
+    PluginStringList loadBefore;
 
     /** @brief MD5 of the SDK headers the plugin was built against
      *  (CURSESTONE_ABI_HASH). NULL/"" = no claim (accepted without the

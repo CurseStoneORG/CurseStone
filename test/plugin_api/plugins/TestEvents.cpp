@@ -136,4 +136,4 @@ class TestEventsPlugin : public cs::Plugin {
 
 } // namespace
 
-CS_PLUGIN_DEPENDS(TestEventsPlugin, "TestEvents", "1.0.0", "CurseStoneCI", {}, {}, {"TestDep"})
+CS_PLUGIN_DEPENDS(TestEventsPlugin, "TestEvents", "1.0.0", "CurseStoneCI", (), (), ("TestDep"))

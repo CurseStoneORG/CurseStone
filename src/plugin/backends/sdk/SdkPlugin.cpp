@@ -124,9 +124,30 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
         if (desc) {
             out.ok = true;
             out.name = desc->name ? desc->name : "";
-            out.depend = desc->depend;
-            out.softdepend = desc->softdepend;
-            out.loadBefore = desc->loadBefore;
+            // The descriptor lists are POD {items, count} pairs of plugin-
+            // owned static strings (pure C-ABI — see PluginDescriptor.h).
+            // Copy them under the same guard as the hook call: the whole
+            // peek must NEVER let an exception escape into the loader's
+            // discovery loop, where one malformed library used to abort
+            // the boot before any diagnostic could print.
+            auto copyList = [](const cs::PluginStringList& l) {
+                std::vector<std::string> v;
+                v.reserve(l.count);
+                for (uint32_t i = 0; i < l.count; ++i)
+                    v.emplace_back(l.items && l.items[i] ? l.items[i] : "");
+                return v;
+            };
+            try {
+                out.depend = copyList(desc->depend);
+                out.softdepend = copyList(desc->softdepend);
+                out.loadBefore = copyList(desc->loadBefore);
+            } catch (...) {
+                out.ok = false;
+                out.depend.clear();
+                out.softdepend.clear();
+                out.loadBefore.clear();
+                out.name.clear();
+            }
         }
     }
     // No descriptor symbol = not a CurseStone SDK plugin. The legacy C

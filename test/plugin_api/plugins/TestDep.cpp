@@ -56,4 +56,7 @@ class TestDepPlugin : public cs::Plugin {
 };
 } // namespace
 
-CS_PLUGIN_DEPENDS(TestDepPlugin, "TestDep", "1.0.0", "CurseStoneCI", {"TestBase"}, {}, {})
+// Multi-entry softdepend proves the paren-list form carries several
+// names in one argument; neither plugin exists, so ordering is a no-op.
+CS_PLUGIN_DEPENDS(TestDepPlugin, "TestDep", "1.0.0", "CurseStoneCI", ("TestBase"),
+                  ("NoSuchPlugin", "AlsoMissing"), ())

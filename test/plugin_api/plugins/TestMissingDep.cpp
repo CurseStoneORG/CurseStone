@@ -39,4 +39,4 @@ class TestMissingDepPlugin : public cs::Plugin {
 } // namespace
 
 CS_PLUGIN_DEPENDS(TestMissingDepPlugin, "TestMissingDep", "1.0.0", "CurseStoneCI",
-                  {"NoSuchPlugin"}, {}, {})
+                  ("NoSuchPlugin"), (), ())
