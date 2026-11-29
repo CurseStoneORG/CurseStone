@@ -49,6 +49,9 @@ namespace cursestone {
 namespace block {
 class Block;
 }
+namespace entity {
+class Entity;
+}
 namespace inventory {
 class Recipe;
 }
@@ -56,6 +59,7 @@ namespace item {
 class Item;
 }
 namespace world {
+class World;
 namespace generator {
 class Generator;
 }
@@ -68,11 +72,38 @@ namespace registries {
 /** @brief Builds a fresh generator instance for a registered name. */
 using GeneratorFactory = std::function<std::shared_ptr<cursestone::world::generator::Generator>()>;
 
+/** @brief How the wire presents a plugin entity type when it spawns.
+ *  Mob rides the plain AddEntityPacket (vanilla mob shape),
+ *  HumanNpc rides the player-list + AddPlayerPacket face (a nametagged
+ *  human body with the skin the plugin chose), Item rides the
+ *  item-entity packet (EntityItemDrop payloads). */
+enum class EntityWireKind : uint8_t {
+    Mob = 0,
+    HumanNpc = 1,
+    Item = 2,
+};
+
+/** @brief Builds one fresh entity object for a registered type. The
+ *  world calls this on every spawn-by-type (SDK world->spawnEntity,
+ *  Lua world.spawnEntity, egg / natural paths) — the plugin owns the
+ *  subclass, the core owns the spawn, move, damage and despawn flow. */
+using EntityFactory = std::function<std::shared_ptr<cursestone::entity::Entity>(
+    cursestone::world::World*)>;
+
 /** @brief Registers a mob type (id + name + aliases + era health).
  *  @return false when the id, name or an alias collides with a built-in
  *  or another plugin's registration. */
 bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
                         const std::vector<std::string>& aliases, float maxHealth);
+
+/** @brief F10 overload: registers a plugin-built entity type. Every
+ *  spawn of @p id constructs through @p factory and the world presents
+ *  the body with @p kind on the wire. Factory-bearing types despawn all
+ *  their live entities when the plugin disables or reloads. */
+bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
+                        const std::vector<std::string>& aliases, float maxHealth,
+                        EntityFactory factory,
+                        EntityWireKind kind = EntityWireKind::Mob);
 
 /** @brief Registers a custom item; Item::get(id) answers immediately. */
 bool registerItem(Plugin* plugin, std::unique_ptr<cursestone::item::Item> item);

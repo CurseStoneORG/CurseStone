@@ -49,6 +49,11 @@ class Entity;
 namespace entity::ai {
 class MobAIManager;
 }
+namespace registry {
+// Opaque: the plugin-entity wire kind used by the F10 object layer
+// (full definition lives in registry/PluginRegistries.h).
+enum class EntityWireKind : uint8_t;
+}
 namespace block {
 class LiquidFlow;
 }
@@ -244,6 +249,14 @@ struct MobEntity {
     // server tick the record must be removed at (death animation plays
     // for ~one second first). Zero means alive.
     uint64_t death_tick = 0;
+    // F10: plugin-owned object body (a registry factory built this
+    // record). Transient records are never persisted and never
+    // resurrected from disk — the object layer below owns their life,
+    // and the plugin disable/reload path despawns them.
+    bool transient = false;
+    // F10: how the wire presents this body (a registry::EntityWireKind
+    // value; 0 = vanilla mob shape). Only meaningful while transient.
+    uint8_t wire_kind = 0;
 };
 
 // Defines the vanilla dropped-item pickup volume for MCPE 0.15.10.
@@ -809,6 +822,41 @@ class CS_API World {
     // Despawns a mob and forgets it. Unknown ids fail.
     bool removeMob(int64_t id, const char* despawnCause = "removed");
 
+    // ----- Plugin entity objects (F10) -----
+    // Registry factories hand the world REAL entity::Entity subclasses
+    // (plugin-built, cs::registries::registerEntityType overload). The
+    // record carries identity + wire index; the object carries the
+    // plugin's game logic. The same eid addresses both.
+    // The live object for @p eid, or null when the id is a vanilla mob
+    // record (or unknown). The shared_ptr keeps the body alive across
+    // the plugin's own tick callbacks.
+    std::shared_ptr<entity::Entity> entityObject(int64_t eid);
+    // Snapshot of every live plugin entity object in this world.
+    std::vector<std::shared_ptr<entity::Entity>> entityObjects();
+    // Spawns the (already-built) plugin entity object: allocates the
+    // record + object slot, fires EntitySpawnEvent and shows the body
+    // to the current chunk viewers. Returns the eid, or -1 when the
+    // event was cancelled / the cap is hit.
+    int64_t spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wireType,
+                              registry::EntityWireKind kind, double x, double y, double z,
+                              float yaw = 0.0f, float pitch = 0.0f);
+    // Core-provided NPC (a named, skinned Human with NoAI): the Lua and
+    // SDK path for "plugin NPC" without a C++ subclass.
+    int64_t spawnHuman(double x, double y, double z, const std::string& name,
+                       const std::string& skinId = "", const std::string& skinData = "",
+                       bool noAi = true);
+    // Per-viewer spawn/despawn (PMMP spawnTo/despawnFrom): (re-)sends
+    // the entity's add face to exactly one viewer (with the knowsMob
+    // dedup), or removes the client copy for one viewer.
+    bool spawnEntityTo(int64_t eid, Player* viewer);
+    bool despawnEntityFrom(int64_t eid, Player* viewer);
+    // Updates the wire nametag of a plugin entity (object field + one
+    // SetEntityDataPacket to the current viewers).
+    bool setEntityNameTag(int64_t eid, const std::string& tag);
+    // Registry teardown: despawns every entity whose record type is in
+    // @p types (the plugin disable/reload path).
+    void despawnEntitiesOfTypes(const std::vector<int32_t>& types);
+
     // ----- Mob combat -----
     // The vanilla-shaped damage pipeline for world mobs (records, not
     // entity::Living objects). Fires the cancellable EntityDamage
@@ -838,6 +886,9 @@ class CS_API World {
     // Removes mobs whose death-animation window elapsed. Driven from
     // tick(); an empty death window costs one counter read.
     void tickMobDeaths(uint64_t current_tick);
+    // F10: one plugin-entity object tick pass (snapshot, tick outside
+    // the object lock). Runs after effects, before the mob AI pass.
+    void tickPluginEntities(uint64_t current_tick);
 
     // INTERNAL (entity/ai actuation only): the mutex guarding the mob
     // records. The AI consumes the cross-thread knockback fields under
@@ -1156,6 +1207,14 @@ class CS_API World {
     // the max-mobs property), not a compile-time constant.
     std::unordered_map<int64_t, std::unique_ptr<MobEntity>> mobs_;
     mutable std::mutex mobs_mtx_;
+
+    // F10 plugin entity objects: the registry factories' live bodies,
+    // keyed by the same runtime eid the record uses. Snapshot-ticked;
+    // the map mutex never overlaps mobs_mtx_ in a nested hold (spawn
+    // and remove fill/drain both sides under mobs_mtx_ first, then
+    // mirror into this one — lock order mobs_mtx_ > objs).
+    std::unordered_map<int64_t, std::shared_ptr<entity::Entity>> plugin_objects_;
+    mutable std::mutex plugin_objs_mtx_;
 
     // Mobs inside the death-animation window (death_tick != 0). Kept
     // under mobs_mtx_ so tickMobDeaths early-outs on the common empty

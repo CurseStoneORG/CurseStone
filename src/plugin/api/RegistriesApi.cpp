@@ -47,6 +47,18 @@ CS_API bool registerEntityType(Plugin* plugin, int32_t id, const std::string& na
                                                                 maxHealth);
 }
 
+CS_API bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
+                        const std::vector<std::string>& aliases, float maxHealth,
+                        EntityFactory factory, EntityWireKind kind) {
+    if (!plugin)
+        return false;
+    if (!factory)
+        return false; // a factory overload without a factory body is a caller bug
+    return ::cursestone::registry::PluginRegistries::get().registerEntityType(
+        plugin, id, name, aliases, maxHealth, std::move(factory),
+        static_cast<::cursestone::registry::EntityWireKind>(kind));
+}
+
 CS_API bool registerItem(Plugin* plugin, std::unique_ptr<cursestone::item::Item> item) {
     if (!plugin)
         return false;

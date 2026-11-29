@@ -54,6 +54,9 @@ namespace cursestone {
 namespace block {
 class Block;
 }
+namespace entity {
+class Entity;
+}
 namespace inventory {
 class Recipe;
 }
@@ -61,6 +64,7 @@ namespace item {
 class Item;
 }
 namespace world {
+class World;
 namespace generator {
 class Generator;
 }
@@ -69,12 +73,24 @@ class Generator;
 
 namespace cursestone::registry {
 
+// How the wire presents one plugin entity type (mirrors the public
+// cs::registries::EntityWireKind).
+enum class EntityWireKind : uint8_t { Mob = 0, HumanNpc = 1, Item = 2 };
+
+/** @brief Builds one fresh entity object for the type (F10 factory). */
+using EntityFactory = std::function<std::shared_ptr<entity::Entity>(world::World*)>;
+
 struct EntityTypeInfo {
     int32_t id = 0;
     std::string name;                  // canonical lowercase name
     std::vector<std::string> aliases;  // extra accepted spellings
     float maxHealth = 20.0f;
     void* owner = nullptr;
+    // F10: when set, every spawn-by-type of this id constructs through
+    // the factory and the world tracks the object (see World's plugin
+    // object layer). Null = data-only registration (health/egg lookups).
+    EntityFactory factory;
+    EntityWireKind kind = EntityWireKind::Mob;
 };
 
 class PluginRegistries {
@@ -88,6 +104,11 @@ class PluginRegistries {
     /** @brief Registers a mob type; false when the id or a name/alias collides. */
     bool registerEntityType(void* owner, int32_t id, std::string name,
                             std::vector<std::string> aliases, float maxHealth);
+    /** @brief F10 overload with a factory: the core constructs plugin
+     *  subclasses at spawn-by-type. */
+    bool registerEntityType(void* owner, int32_t id, std::string name,
+                            std::vector<std::string> aliases, float maxHealth,
+                            EntityFactory factory, EntityWireKind kind);
     /** @brief Registry fall-through for EntityTypes lookups; null when unknown. */
     const EntityTypeInfo* findEntityType(int32_t id) const;
     /** @brief Name/alias resolution (case-insensitive); null when unknown. */

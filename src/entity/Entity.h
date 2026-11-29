@@ -126,6 +126,12 @@ class CS_API Entity {
     bool lookAt(const cursestone::math::Vector3& target);
     // Turns the entity to face another entity's position.
     bool lookAt(const Entity& other);
+    // Re-stamps the runtime id. World-internal: spawnEntityObject stamps
+    // the record's eid onto the object after allocating it, so the object
+    // and its wire record share one identity (plugins never call this).
+    void setRuntimeId(int64_t id) {
+        runtime_id_ = id;
+    }
     // Returns true if this entity should be removed at next sweep.
     bool isClosed() const {
         return closed_;

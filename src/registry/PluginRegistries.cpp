@@ -26,6 +26,7 @@
 #include "Server.h"
 #include "block/Block.h"
 #include "entity/EntityTypes.h"
+#include "world/World.h"
 #include "inventory/CraftingManager.h"
 #include "inventory/Recipe.h"
 #include "item/Item.h"
@@ -69,6 +70,13 @@ PluginRegistries& PluginRegistries::get() {
 
 bool PluginRegistries::registerEntityType(void* owner, int32_t id, std::string name,
                                           std::vector<std::string> aliases, float maxHealth) {
+    return registerEntityType(owner, id, std::move(name), std::move(aliases), maxHealth, nullptr,
+                              EntityWireKind::Mob);
+}
+
+bool PluginRegistries::registerEntityType(void* owner, int32_t id, std::string name,
+                                          std::vector<std::string> aliases, float maxHealth,
+                                          EntityFactory factory, EntityWireKind kind) {
     if (id <= 0 || maxHealth <= 0.0f)
         return false;
     std::string key = lowerAscii(name);
@@ -96,7 +104,8 @@ bool PluginRegistries::registerEntityType(void* owner, int32_t id, std::string n
                 return false;
     }
     entityTypes_.push_back(
-        EntityTypeInfo{id, key, std::move(aliases), maxHealth, owner});
+        EntityTypeInfo{id, key, std::move(aliases), maxHealth, owner,
+                       std::move(factory), kind});
     std::string line = "[Registry] entity type '" + key + "' (id " + std::to_string(id) +
                        ") registered";
     log().info(line);
@@ -274,6 +283,22 @@ bool PluginRegistries::enablePacketHooks(void* owner) {
 
 size_t PluginRegistries::removeOwner(void* owner) {
     size_t removed = 0;
+    // F10: factory-bearing types first collect the ids of their live
+    // entities so the worlds can despawn the objects BEFORE the type
+    // (and its factory) vanishes — otherwise a plugin entity would
+    // outlive its own class past the dlclose.
+    std::vector<int32_t> factoryTypeIds;
+    {
+        std::lock_guard<std::mutex> lk(mtx_);
+        for (const auto& t : entityTypes_)
+            if (t.owner == owner && t.factory)
+                factoryTypeIds.push_back(t.id);
+    }
+    if (!factoryTypeIds.empty()) {
+        for (World* w : Server::getInstance().getWorlds())
+            if (w)
+                w->despawnEntitiesOfTypes(factoryTypeIds);
+    }
     std::lock_guard<std::mutex> lk(mtx_);
     auto it = entityTypes_.begin();
     while (it != entityTypes_.end()) {
