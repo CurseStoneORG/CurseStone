@@ -47,7 +47,7 @@ log.info(string.format("[TestLuaSurface] benchmark: generated=%.2fms manual=%.2f
 
 -- 3. Stale handles: spawn a real NPC body through the factory path
 --    (spawnHuman), take the entity object handle, despawn it, and
---    confirm the handle refuses to work.
+--    confirm the handle refuses to work WITH the stale error.
 -- NpcDemo registered the greeter factory type (id 95) in this boot: the
 -- spawn builds a REAL entity object, so the handle below is live.
 local eid = w:spawnEntity(95, 8.5, 64.0, 8.5)
@@ -58,8 +58,9 @@ local ok, err = pcall(function()
     return ent:runtimeId()
 end)
 local staleErr = tostring(err):find("stale") ~= nil
-log.info(string.format("[TestLuaSurface] stale entity handle refused=%d liveId=%s errStale=%d",
-                       ok == false and 1 or 0, tostring(gotId), staleErr and 1 or 0))
+log.info(string.format("[TestLuaSurface] stale entity handle refused=%d liveId=%s errStale=%d err=%s",
+                       ok == false and 1 or 0, tostring(gotId), staleErr and 1 or 0,
+                       tostring(err)))
 
 -- 4. Callback bridge (hand-written special ergonomics, manual world
 --    handle): one repeating callback; the fired marker shows the

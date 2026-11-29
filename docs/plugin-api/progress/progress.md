@@ -852,7 +852,7 @@ Risks / notes:
 
 ---
 
-## F13 — finish the single-descriptor migration — IN PROGRESS
+## F13 — finish the single-descriptor migration — DONE
 
 ### 1. Inventory of the hand-written `Bindings*.cpp` surface and its destination
 
@@ -940,24 +940,80 @@ server.broadcast) are Trusted. The F11 handle-class capability gate is
 untouched (damageEntity/entityObject stay Trusted+hidden in sandbox —
 asserted by TestLuaCaps).
 
-### 2–7. Migration groups (one commit each)
+### 2–7. Migration groups — DONE (one commit each)
 
-G1 descriptor v2: XB rows + global classes + legacy-alias chain +
-csApiMethodKeys; generator + BindRuntime; parity walk goes generic
-(pairs(csApiDescriptor) → csApiMethodKeys[class]).
-G2 core globals: log/server/player/scheduler/plugin.
-G3 world: all 56 methods + server.world* via CS.World alias.
-G4 events/commands/data/registries.
-G5 tests (parity generic, capability checks, stale/cleanup for new
-groups, E1008 regression re-armed — add_test never passed
-LegacyShell to the driver), LuaLS/api-surface regenerated from build,
-docs + progress close.
+- G1 `7c05e84`: descriptor v2 — XB rows, CS_DESC_GLOBAL/CS_DESC_ALIAS,
+  BindRuntime::registerGlobalApiTable / registerMethodKey /
+  linkLegacyAlias, Bridges.h, generator comment-stripping, generic
+  parity walk (csApiMethodKeys). Proof rows: log.*.
+- G2 `c9faba2`: log/server/player/scheduler/plugin as descriptor
+  globals; CS.Player mirror + plugin fields + import stay manual
+  (justified); bindPluginFields stamps after bindGenerated.
+- G3 `7d3d82b`: the whole World surface (57 methods) + server.world*
+  (6) as bridges; CS.World alias chain gives both handle kinds one
+  behavior per method; the F11 X rows that overlapped manual names
+  were replaced by the bridge rows.
+- G4 `05c645f`: data (9), commands (4), registries (4), events (2) as
+  descriptor globals; events.CAUSE stays hand-stamped constants.
+- G5 (this commit): tests extended + stale diagnostic bug fixed +
+  E1008 regression re-armed + suite dependencies + docs.
 
-### Benchmark
+### G5 — tests, a real bug, suite hygiene
 
-Before (this machine, e3ad44e): generated=0.20ms manual=0.18ms per
-1000 Lua→C++ block reads (parity present=21 missing=0). After-G5
-numbers land below.
+- **Bug found and fixed** (`src/plugin/api/BindRuntime.h`): the stale-
+  handle diagnostic itself crashed — `lua_pushfstring` has no `%ll`
+  length modifier, so `luaL_error("...%llu...")` threw "invalid option
+  '%l'" and the Lua error NEVER mentioned "stale" (the handle was
+  refused, but with the wrong message). The counters are composed as
+  strings now; TestLuaSurface logs the error and run_tests asserts
+  `errStale=1` (message: "stale cs.entity handle: ... (handle
+  generation 1, live 2)").
+- **E1008 regression re-armed**: `add_test` never passed the built
+  `cursestone-legacy-shell.so` to run_tests.py, so the C-ABI-removal
+  rejection has been silently skipped under ctest. The 10th argument is
+  wired; the E1008 diagnostic ("this .so is not a CurseStone SDK
+  plugin: rebuild it against cursestone::sdk") is asserted again.
+- **Suite dependencies**: `cursestone-example-npc` joined
+  `plugin_api_suite` — a stale EXCLUDE_FROM_ALL .so failed its E1010
+  stamp check mid-suite (every public-header edit bumps the ABI hash)
+  and the driver waited out its marker timeouts.
+- **Capability tests for the migrated globals** (TestLuaCaps, sandbox
+  VM): Sandbox rows present (log/tip/data/events/scheduler/unloadWorld),
+  Trusted rows HIDDEN (kick/broadcast/registries) — asserted by
+  run_tests markers `globals log=1 ... registries=1 ... broadcast=1`.
+- **Stale handle** (TestLuaSurface): spawn-by-factory → handle →
+  despawn → refused with the stale diagnostic (errStale=1).
+- **Callback cleanup**: afterTicks fires while enabled, refs dropped at
+  disable (existing F11 path, still asserted).
+
+### LuaLS / docs from the build
+
+`build-api/generated/cursestone-luals.lua` + `api-surface.md` now carry
+every migrated global (dot form, `[trusted only]` notes, bridge
+annotations). Verified: emitted by the build step, git-ignored (never
+committed). `docs/plugin-api/descriptor.md` documents the v2 grammar
+(XB / GLOBAL / ALIAS), the bridge-vs-member rule and the full
+hand-written remainder table with its tests.
+
+### Benchmark (this machine)
+
+- Before (e3ad44e, F11 rows only): generated=0.20ms manual=0.18ms per
+  1000 Lua→C++ block reads (parity present=21 missing=0).
+- After (F13 complete, 132 descriptor rows): generated=0.16ms
+  manual=0.16ms (parity present=132 missing=0). The manual path now
+  runs through the SAME bridge rows as the generated path — the old
+  name-keyed lookup vanished, the two numbers converged, and both sit
+  ~0.16 µs per call, far below any budget. No string lookups and no
+  allocations were added to the hot path (block reads stay one
+  luaL_testudata + typed fetches; THREADING.md unchanged — main thread
+  only).
+
+Tests run (final G5 state): `ctest -R plugin_api` → Passed, both boots:
+dependency order, config round-trip, E1009/E1010/E1008 diagnostics,
+priority ladder, custom events, registries, parity present=132
+missing=0, benchmark, stale handles with the real diagnostic, global
+capability split, callback fired + cleanup, external EntityProbe
+stages, NpcDemo markers, clean shutdown exit 0.
 
 ---
 
@@ -1010,6 +1066,9 @@ on the fresh build; CI re-dispatched to confirm all four platforms.
 | F8 Lua + ABI hash | 9b6b9d4 | plugin_api (trusted/sandbox/custom, E1010) |
 | F9 migration + docs | 41d2edf | plugin_api (examples boot, deprecation) |
 | F10 entities/items/blocks | 710f959 | plugin_api (external probe, NPC demo, factory, interaction) |
+| F11 descriptor spike | ae4fb46 | plugin_api (parity, benchmark, stale, caps) |
+| F12 src/plugin reorg | e3ad44e | plugin_api (whole surface after moves) |
+| F13 single-descriptor migration | (G1 7c05e84 → G5 this commit) | plugin_api (parity 132/0, caps, stale diag, E1008) |
 
 `ctest -R plugin_api` is green end to end; the legacy plugin set and the
 examples all boot and shut down with exit 0. Windows (core lib + minimal

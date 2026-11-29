@@ -40,7 +40,10 @@ foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents TestWrongHash)
 endforeach()
 
 # The F10 external probe rides the suite: building the suite builds it.
-add_dependencies(plugin_api_suite entity_probe)
+# The NPC example rides too: a stale EXCLUDE_FROM_ALL .so would otherwise
+# fail its E1010 stamp check mid-suite (every public-header edit bumps the
+# ABI hash) and the driver would wait out its marker timeouts.
+add_dependencies(plugin_api_suite entity_probe cursestone-example-npc)
 
 # ---- the integration test ----
 # run_tests.py boots the real server against a throwaway data dir that
@@ -86,6 +89,7 @@ add_test(
         $<TARGET_FILE:TestWrongHash>
         ${CMAKE_SOURCE_DIR}/test/plugin_api/lua
         ${CS_PROBE_SO}
+        $<TARGET_FILE:cursestone-legacy-shell>
 )
 set_tests_properties(plugin_api PROPERTIES
     TIMEOUT 300

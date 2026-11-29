@@ -145,10 +145,13 @@ T* checkHandle(lua_State* L, int idx, const char* meta) {
         luaL_error(L, "bad argument #%d: expected a %s handle", idx, meta);
     const uint64_t now = Handles<T>::get().generation(box->obj.get());
     if (box->generation != now)
+        // lua_pushfstring has no "ll" length modifier (the same reason
+        // BindingsEvents composes eid strings by hand) — compose the
+        // counters as strings or the diagnostic itself would throw.
         luaL_error(L, "stale %s handle: the object was despawned, unloaded or "
-                      "the player quit (handle generation %llu, live %llu)",
-                   meta, (unsigned long long)box->generation,
-                   (unsigned long long)now);
+                      "the player quit (handle generation %s, live %s)",
+                   meta, std::to_string(box->generation).c_str(),
+                   std::to_string(now).c_str());
     if (!box->obj)
         luaL_error(L, "stale %s handle: the object is gone", meta);
     return box->obj.get();

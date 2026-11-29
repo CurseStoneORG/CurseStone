@@ -308,6 +308,19 @@ def main(argv):
             failures.append("F11 descriptor surface markers missing (parity/benchmark/"
                             "stale/caps)")
 
+        # The stale handle must be refused WITH the stale diagnostic (the
+        # %llu pushfstring bug used to replace it with a format error).
+        if "errStale=1" not in text:
+            failures.append("F13 stale-handle diagnostic missing (errStale=1 expected)")
+
+        # G2/G4 global capability split for a sandboxed VM: Sandbox rows
+        # present, Trusted rows hidden.
+        if not wait_for(log_path, [
+                "[TestLuaCaps] globals log=1 tip=1 kick=1 data=1 registries=1 "
+                "events=1 sched=1 unloadWorld=1 broadcast=1"], 10):
+            failures.append("F13 global capability markers missing "
+                            "(sandbox: Sandbox rows present, Trusted hidden)")
+
         # The generic parity walk must end with zero missing rows — any
         # descriptor entry the generated binder forgot to register is a
         # hard failure (F13-G1).

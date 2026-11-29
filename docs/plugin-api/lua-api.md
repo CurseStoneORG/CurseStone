@@ -18,6 +18,17 @@ loadBefore: [Motd]          # ordering hint
 
 The entry script returns a table with optional `onEnable` / `onDisable`.
 
+## Where the surface comes from (F13)
+
+Every method you call below — the `log`/`server`/`player`/`scheduler`/
+`plugin`/`data`/`commands`/`registries`/`events` globals and the world /
+player / entity handles — is generated from ONE descriptor
+(`src/plugin/api/Descriptor.h`): the build turns each row into the Lua
+binding, the LuaLS stub, the API docs and the parity test input.
+`Trusted` rows are HIDDEN from sandboxed VMs (absent, not stubbed); see
+[descriptor.md](descriptor.md) for the grammar and the short list of
+deliberately hand-written pieces.
+
 ## Sandbox vs trusted
 
 DEFAULT (sandboxed): only the safe libraries open (`base`, `string`,
