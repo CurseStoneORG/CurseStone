@@ -176,6 +176,11 @@
 #include "world/particle/ParticleNames.h"
 #include "entity/EntityTypes.h"
 #include "registry/PluginRegistries.h"
+#include "descriptor/BindRuntime.h"
+#include "descriptor/TypeTraits.h"
+#include "LuaPlugin.h"
+#include "scheduler/ServerScheduler.h"
+#include "scheduler/CallbackTask.h"
 #include "entity/Human.h"
 #include "event/entity/EntityDamageEvent.h"
 #include "utils/Utils.hpp"
@@ -934,6 +939,25 @@ int l_world_despawnentityfrom(lua_State* L) {
     return 1;
 }
 
+// F11: the one hand-written surface (special ergonomics): a repeating
+// scheduler task whose callback is a Lua function owned by THIS plugin.
+// makeCallback stores the ref in the plugin's registry; the closure
+// refuses to fire after disable, and clearCallbacks (LuaPlugin::disable)
+// drops the refs — no Lua reference outlives the plugin.
+int l_world_afterticks(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer ticks = luaL_optinteger(L, 2, 1);
+    if (ticks < 1)
+        return luaL_error(L, "afterTicks: ticks must be >= 1");
+    LuaPlugin* pl = LuaPlugin::from(L);
+    auto task = std::make_shared<scheduler::CallbackTask>(
+        plugin::makeCallback(L, pl, 3));
+    const uint64_t id = scheduler::ServerScheduler::get().scheduleSync(
+        std::move(task), (uint64_t)ticks, (uint64_t)ticks);
+    lua_pushinteger(L, (lua_Integer)id);
+    return 1;
+}
+
 int l_world_spawnentity(lua_State* L) {
     WORLD_OR_NIL();
     int type = resolveEntityType(L, 2);
@@ -1205,6 +1229,7 @@ const luaL_Reg kWorldMethods[] = {
     {"setEntityHealth", l_world_setentityhealth},
     {"setEntityMaxHealth", l_world_setentitymaxhealth},
     {"damageEntity", l_world_damageentity},
+    {"afterTicks", l_world_afterticks},
     {"unload", l_world_unload},
     {nullptr, nullptr},
 };

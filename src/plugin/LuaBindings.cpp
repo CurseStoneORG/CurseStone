@@ -25,6 +25,8 @@
 // the allowed standard libraries and before running main.lua,
 // modo that the script already finds everything the entorno montado.
 #include "LuaBindings.h"
+#include "LuaPlugin.h"
+#include "descriptor/BindRuntime.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -104,13 +106,17 @@ bool apiCompatible(const std::string& pluginApi, bool* exact) {
     return true;
 }
 
-void registerApi(lua_State* L) {
+void registerApi(lua_State* L, LuaPlugin* pl) {
     bindCore(L);     // log, server, player, scheduler + tabla plugin
     bindWorld(L);    // server.worlds/getWorld/loadWorld/defaultWorld + object world
     bindData(L);     // data.read/write/exists/delete/list + loadYml/saveYml/loadJson/saveJson
     bindCommands(L); // commands.register / commands.reply
     bindEvents(L);   // events.on / events.fire
     bindRegistries(L); // registries.registerEntity/registerItem/registerEffect
+    // F11: the descriptor-generated surface (World + Player methods,
+    // csApi handles, capability split by trusted). Runs LAST: it merges
+    // into the metatables the manual binders just created.
+    bindGenerated(L, pl ? pl->isTrusted() : false);
 }
 
 } // namespace cursestone::plugin

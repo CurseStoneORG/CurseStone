@@ -25,6 +25,7 @@
 #include "LuaPlugin.h"
 #include "registry/PluginRegistries.h"
 #include "LuaBindings.h"
+#include "descriptor/BindRuntime.h"
 #include "PathSafe.h"
 #include "MiniYaml.h"
 #include "PluginManager.h"
@@ -495,7 +496,7 @@ bool LuaPlugin::load() {
         return false;
 
     // Register the API after loading the manifest.
-    registerApi(L_);
+    registerApi(L_, this);
 
     // Execute the entry script and retrieve its returned table.
     const std::string chunkPath = dir_ + "/" + entry_;
@@ -618,6 +619,10 @@ void LuaPlugin::disable() {
 
     // Remove all event listeners owned by this plugin.
     event::EventManager::get().unlistenAll(this);
+
+    // F11: drop every generated-callback Lua ref this plugin created
+    // (a scheduled task holding one refuses to fire after disable).
+    clearCallbacks(this);
 
     // Cancel all pending scheduled tasks.
     cancelAllTasks();

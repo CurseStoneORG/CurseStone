@@ -40,6 +40,10 @@ struct PluginLimits {
 
 class LuaPlugin : public PluginBase {
   public:
+    /** @brief plugin.yml trusted: true (no sandbox, no limits). */
+    bool isTrusted() const {
+        return trusted_;
+    }
     /// @brief Sets limits for subsequently loaded plugins.
     /// @note Main-thread only; call before PluginManager::loadAll().
     static void setLimits(const PluginLimits& limits);

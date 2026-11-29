@@ -80,7 +80,30 @@ list(REMOVE_ITEM SOURCES_CXX
     ${CMAKE_SOURCE_DIR}/src/CurseStone.cpp
 )
 
-add_library(cursestone-sdk SHARED ${SOURCES_C} ${SOURCES_CXX})
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+# ---- F11 generated Lua bindings (descriptor -> build dir) ----
+# The descriptor X-macros are the single export surface; this build step
+# turns them into the Lua trampolines, the LuaLS stub and the API docs.
+# Everything generated lands in the build directory (never committed);
+# the trampolines reference the real C++ members, so a member that
+# disappears breaks the build (SDK parity at compile time).
+set(CS_DESCRIPTOR_FILE ${CMAKE_SOURCE_DIR}/src/plugin/descriptor/ApiDescriptor.h)
+set(CS_GEN_DIR ${CMAKE_BINARY_DIR}/generated)
+add_custom_command(
+    OUTPUT ${CS_GEN_DIR}/CsGeneratedBindings.cpp
+           ${CS_GEN_DIR}/cursestone-luals.lua
+           ${CS_GEN_DIR}/api-surface.md
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_lua_bindings.py
+            ${CS_DESCRIPTOR_FILE} ${CS_GEN_DIR}
+    DEPENDS ${CS_DESCRIPTOR_FILE} ${CMAKE_SOURCE_DIR}/tools/gen_lua_bindings.py
+    COMMENT "F11: generating Lua bindings + LuaLS stubs from the API descriptor"
+    VERBATIM
+)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CS_DESCRIPTOR_FILE})
+
+add_library(cursestone-sdk SHARED ${SOURCES_C} ${SOURCES_CXX}
+    ${CS_GEN_DIR}/CsGeneratedBindings.cpp)
 add_library(cursestone::sdk ALIAS cursestone-sdk)
 
 # CURSESTONE_SDK_BUILD flips CS_API (include/cursestone/CsExport.h) into
@@ -94,6 +117,7 @@ target_include_directories(cursestone-sdk
     PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/world/generator
+        ${CMAKE_SOURCE_DIR}/src/plugin/descriptor
 )
 
 # F10: the real-class mirror. Plugins must never include the source tree,

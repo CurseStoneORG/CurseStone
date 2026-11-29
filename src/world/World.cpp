@@ -35,6 +35,7 @@
 #include "world/generator/Nether.h"
 #include "world/generator/EmptyGenerator.h"
 #include "registry/PluginRegistries.h"
+#include "plugin/descriptor/BindRuntime.h"
 #include "world/generator/vgen/VgenSource.h"
 #include "world/MobChunkCodec.h"
 #include "utils/CRaii.h"
@@ -325,6 +326,8 @@ World::World(WorldConfig cfg) : cfg_(std::move(cfg)), light_(*this) {
 }
 
 World::~World() {
+    // F11: every Lua handle to this world expires with it.
+    plugin::invalidateHandles<world::World>(this);
     if (provider_)
         provider_->shutdown();
 }
@@ -2327,6 +2330,8 @@ bool World::removeMob(int64_t id, const char* despawnCause) {
         if (oit != plugin_objects_.end()) {
             obj = std::move(oit->second);
             plugin_objects_.erase(oit);
+            // F11: Lua handles to this entity expire now.
+            plugin::invalidateHandles<entity::Entity>(obj.get());
         }
     }
     // Observers-only despawn notice (F4), dispatched OUTSIDE mobs_mtx_
@@ -2739,6 +2744,9 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
                 if (oit != plugin_objects_.end()) {
                     evicted_objects.push_back(std::move(oit->second));
                     plugin_objects_.erase(oit);
+                    // F11: Lua handles to this entity expire now.
+                    plugin::invalidateHandles<entity::Entity>(
+                        evicted_objects.back().get());
                 }
             } else if (it->second->death_tick == 0) {
                 const MobEntity& m = *it->second;

@@ -21,6 +21,7 @@
  *
  */
 #include "Player.h"
+#include "plugin/descriptor/BindRuntime.h"
 #include "player/PlayerInternal.h"
 #include "utils/TextColor.h"
 #include "workbench/WorkbenchManager.h"
@@ -80,6 +81,8 @@ Player::Player(Server* srv, PlayerConfig cfg)
     }
 }
 Player::~Player() {
+    // F11: every Lua handle to this player expires with it.
+    plugin::invalidateHandles<Player>(this);
     // Never call close() here: shared_from_this() may throw during destruction.
     // close() normally saves data before the object is destroyed.
     // Perform a minimal save if shutdown bypassed close().

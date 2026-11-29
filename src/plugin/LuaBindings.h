@@ -57,7 +57,10 @@ bool apiCompatible(const std::string& pluginApi, bool* exact);
 std::string pluginLogText(const std::string& pluginName, const std::string& msg);
 
 // registers all the API in the state. the binds add its calls here.
-void registerApi(lua_State* L);
+// F11: takes the plugin so the generated surface binds with the right
+// capability set (trusted vs sandbox) and registers the callback store.
+class LuaPlugin;
+void registerApi(lua_State* L, LuaPlugin* pl);
 
 // API core: log, server, player, scheduler and the tabla `plugin`.
 void bindCore(lua_State* L);
