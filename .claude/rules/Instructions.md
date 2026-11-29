@@ -7,7 +7,7 @@ CurseStone is a lightweight server for Minecraft: Pocket Edition 0.15.x (protoco
 1. Read the file and its header, then its callers and callees. Use `grep -rn` for symbols; do not rely on file names.
 2. For anything touching a subsystem, read the matching section of `Architecture.md` and the related `tools/*_check.*` file if one exists.
 3. Read `CONTRIBUTING.md` ("Where things go") to pick the location. Examples: blocks in `src/block/`, items in `src/item/`, commands in `src/command/defaults/` plus registration in `src/command/Defaults.cpp`, packets in `src/network/protocol/`, generators in `src/world/generator/`.
-4. Before changing an interface, grep every use of it, including `src/plugin/Bindings*.cpp` (Lua API), `src/plugin/SdkPlugin.cpp` (native SDK loader) and `tools/`.
+4. Before changing an interface, grep every use of it, including `src/plugin/backends/lua/*.cpp` (Lua API), `src/plugin/backends/sdk/SdkPlugin.cpp` (native SDK loader) and `tools/`.
 5. Check whether an existing helper or abstraction already does the job before adding one.
 
 ## Making changes
@@ -18,7 +18,7 @@ CurseStone is a lightweight server for Minecraft: Pocket Edition 0.15.x (protoco
 - Do not touch `third_party/`.
 
 ## How to trace code (practical recipes)
-- Symbol uses: `grep -rn "Symbol" src tools`; include `src/plugin/Bindings*.cpp` and `src/plugin/SdkPlugin.cpp` when the symbol is user-visible.
+- Symbol uses: `grep -rn "Symbol" src tools`; include `src/plugin/backends/lua/*.cpp` and `src/plugin/backends/sdk/SdkPlugin.cpp` when the symbol is user-visible.
 - Packet flow: `network/Network.cpp` -> `PacketPool::create` -> `Player::handleDataPacket` (`player/PlayerNetwork.cpp`) -> the `handle*` method.
 - Tick flow: `Server::tick()` phases (see `Architecture.md`); find who calls your code and from which thread.
 - Registration: blocks `BlockRegistry.cpp`, items `ItemRegistry.cpp`, commands `command/Defaults.cpp`, tiles `TileFactory.cpp`. A new class that is not registered is dead code.

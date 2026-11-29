@@ -60,9 +60,9 @@
 // Nota: SimpleCommandMap busca el comando por nombre EXACTO, sin
 // normalize — that is why the name is lowercased here before
 // registrarlo.
-#include "LuaBindings.h"
-#include "LuaPlugin.h"
-#include "LuaCommand.h"
+#include "plugin/backends/lua/LuaBindings.h"
+#include "plugin/backends/lua/LuaPlugin.h"
+#include "plugin/backends/lua/LuaCommand.h"
 #include "Server.h"
 #include "command/SimpleCommandMap.h" // full CommandMap definition
 #include "Player.h"

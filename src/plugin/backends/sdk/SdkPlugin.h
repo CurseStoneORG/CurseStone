@@ -39,7 +39,7 @@
 // SAFETY: opened with RTLD_LOCAL (plugins stay
 // symbol-isolated from each other); every hook runs on the main thread.
 #pragma once
-#include "PluginBase.h"
+#include "plugin/core/PluginBase.h"
 #include "cursestone/Plugin.h"
 #include <memory>
 #include <string>

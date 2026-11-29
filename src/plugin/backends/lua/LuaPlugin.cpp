@@ -22,13 +22,13 @@
  */
 
 // LuaPlugin implementation. See LuaPlugin.h for lifecycle details.
-#include "LuaPlugin.h"
-#include "registry/PluginRegistries.h"
-#include "LuaBindings.h"
-#include "descriptor/BindRuntime.h"
-#include "PathSafe.h"
-#include "MiniYaml.h"
-#include "PluginManager.h"
+#include "plugin/backends/lua/LuaPlugin.h"
+#include "plugin/core/PluginRegistries.h"
+#include "plugin/backends/lua/LuaBindings.h"
+#include "plugin/api/BindRuntime.h"
+#include "plugin/support/PathSafe.h"
+#include "plugin/support/MiniYaml.h"
+#include "plugin/PluginManager.h"
 #include "Server.h"
 #include "command/CommandMap.h"
 #include "diagnostics/DiagnosticEngine.h"

@@ -88,7 +88,7 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 # Everything generated lands in the build directory (never committed);
 # the trampolines reference the real C++ members, so a member that
 # disappears breaks the build (SDK parity at compile time).
-set(CS_DESCRIPTOR_FILE ${CMAKE_SOURCE_DIR}/src/plugin/descriptor/ApiDescriptor.h)
+set(CS_DESCRIPTOR_FILE ${CMAKE_SOURCE_DIR}/src/plugin/api/Descriptor.h)
 set(CS_GEN_DIR ${CMAKE_BINARY_DIR}/generated)
 add_custom_command(
     OUTPUT ${CS_GEN_DIR}/CsGeneratedBindings.cpp
@@ -117,7 +117,6 @@ target_include_directories(cursestone-sdk
     PRIVATE
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/world/generator
-        ${CMAKE_SOURCE_DIR}/src/plugin/descriptor
 )
 
 # F10: the real-class mirror. Plugins must never include the source tree,

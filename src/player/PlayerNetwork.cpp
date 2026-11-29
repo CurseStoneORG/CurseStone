@@ -45,7 +45,7 @@
 #include "event/inventory/InventoryTransactionEvent.h"
 #include "event/network/PacketReceiveEvent.h"
 #include "event/network/PacketSendEvent.h"
-#include "registry/PluginRegistries.h"
+#include "plugin/core/PluginRegistries.h"
 #include "network/protocol/ContainerClosePacket.h"
 #include "network/protocol/CraftingEventPacket.h"
 #include "network/protocol/InteractPacket.h"

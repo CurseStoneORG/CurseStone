@@ -57,8 +57,8 @@
 // - Call e.cancel() to cancel cancellable events.
 //
 // Listeners use NORMAL priority and are removed when their plugin is disabled.
-#include "LuaBindings.h"
-#include "LuaPlugin.h"
+#include "plugin/backends/lua/LuaBindings.h"
+#include "plugin/backends/lua/LuaPlugin.h"
 #include "Player.h" // Complete Player definition.
 #include "event/EventManager.h"
 #include "event/player/PlayerJoinEvent.h"

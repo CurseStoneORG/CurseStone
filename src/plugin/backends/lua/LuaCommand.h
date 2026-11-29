@@ -39,7 +39,7 @@
 // and the callback runs next tick, on the main thread.
 #pragma once
 #include "command/Command.h"
-#include "LuaPlugin.h"
+#include "plugin/backends/lua/LuaPlugin.h"
 
 namespace cursestone::plugin {
 

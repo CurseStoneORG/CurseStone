@@ -47,7 +47,7 @@
 // disableAll() tras leaving of the tick loop.
 #pragma once
 #include "cursestone/CsExport.h"
-#include "PluginBase.h"
+#include "plugin/core/PluginBase.h"
 #include <memory>
 #include <vector>
 #include <string>

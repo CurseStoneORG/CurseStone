@@ -21,7 +21,7 @@
  *
  */
 #include "Player.h"
-#include "plugin/descriptor/BindRuntime.h"
+#include "plugin/api/BindRuntime.h"
 #include "player/PlayerInternal.h"
 #include "utils/TextColor.h"
 #include "workbench/WorkbenchManager.h"

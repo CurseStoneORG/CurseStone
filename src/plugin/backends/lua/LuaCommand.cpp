@@ -21,8 +21,8 @@
  *
  */
 // LuaCommand — implementation of the console-thread -> main-thread bridge.
-#include "LuaCommand.h"
-#include "PluginManager.h"
+#include "plugin/backends/lua/LuaCommand.h"
+#include "plugin/PluginManager.h"
 #include "scheduler/ServerScheduler.h"
 #include "scheduler/CallbackTask.h"
 #include <memory>

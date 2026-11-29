@@ -32,10 +32,10 @@
 //
 // Generators and recipes stay native-only: building a Generator needs a
 // C++ factory and recipes need ItemStack construction on the C++ side.
-#include "LuaBindings.h"
-#include "LuaPlugin.h"
+#include "plugin/backends/lua/LuaBindings.h"
+#include "plugin/backends/lua/LuaPlugin.h"
 #include "item/Item.h"
-#include "registry/PluginRegistries.h"
+#include "plugin/core/PluginRegistries.h"
 #include <memory>
 
 namespace cursestone::plugin {

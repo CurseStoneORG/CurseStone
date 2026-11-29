@@ -21,7 +21,7 @@
  *
  */
 // MiniYaml — implementation. See MiniYaml.h for the supported subset.
-#include "MiniYaml.h"
+#include "plugin/support/MiniYaml.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

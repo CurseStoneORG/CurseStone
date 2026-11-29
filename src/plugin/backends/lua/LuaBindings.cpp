@@ -24,9 +24,9 @@
 // registerApi() is flame from LuaPlugin::load() justo after abrir
 // the allowed standard libraries and before running main.lua,
 // modo that the script already finds everything the entorno montado.
-#include "LuaBindings.h"
-#include "LuaPlugin.h"
-#include "descriptor/BindRuntime.h"
+#include "plugin/backends/lua/LuaBindings.h"
+#include "plugin/backends/lua/LuaPlugin.h"
+#include "plugin/api/BindRuntime.h"
 #include <cstdio>
 #include <cstdlib>
 

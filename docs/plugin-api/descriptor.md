@@ -1,6 +1,6 @@
 # The API descriptor — one list feeds the SDK and Lua (F11)
 
-`src/plugin/descriptor/ApiDescriptor.h` is the SINGLE export surface:
+`src/plugin/api/Descriptor.h` is the SINGLE export surface:
 one X-macro line per exposed method. The build-time generator turns
 those lines into everything else, so adding a method to the descriptor
 exposes it to Lua without hand-written bindings:

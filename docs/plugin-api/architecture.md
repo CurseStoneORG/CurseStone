@@ -40,7 +40,7 @@ candidates:
 
 | Backend | Source | Identity | API surface |
 | ------- | ------ | -------- | ----------- |
-| `SdkPlugin` | bare `.so` exporting `cursestone_plugin_desc` / `cursestone_plugin_create` (the `CS_PLUGIN` macro) | descriptor = manifest | `cs::Plugin` subclass, real classes, registries |
+| `SdkPlugin` (`backends/sdk/`) | bare `.so` exporting `cursestone_plugin_desc` / `cursestone_plugin_create` (the `CS_PLUGIN` macro) | descriptor = manifest | `cs::Plugin` subclass, real classes, registries |
 | `SdkPlugin` | bare `.so`/`.dll` exporting the descriptor + create symbols | the `CS_PLUGIN`-stamped descriptor = manifest | the class-based SDK surface (the legacy C ABI v1 was removed; a library without the SDK entry is refused with diagnostic 1008) |
 | `LuaPlugin` | folder + `plugin.yml` | manifest | sandboxed Lua 5.4 VM; `trusted: true` removes the sandbox |
 

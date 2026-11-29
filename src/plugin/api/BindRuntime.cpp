@@ -4,7 +4,7 @@
 // capability table registration and the descriptor-surface registry the
 // parity test walks.
 #include "BindRuntime.h"
-#include "../LuaPlugin.h"
+#include "plugin/backends/lua/LuaPlugin.h"
 #include "event/EventManager.h"
 #include <unordered_map>
 #include <utility>

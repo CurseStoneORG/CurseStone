@@ -27,7 +27,7 @@
 // compile time, which keeps every registry query O(1) with zero runtime
 // initialization.
 #include "EntityTypes.h"
-#include "registry/PluginRegistries.h"
+#include "plugin/core/PluginRegistries.h"
 #include <algorithm>
 #include <array>
 #include <cctype>

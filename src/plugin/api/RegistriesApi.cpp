@@ -32,7 +32,7 @@
 #include "plugin/PluginBase.h"
 #include "inventory/Recipe.h"
 #include "item/Item.h"
-#include "registry/PluginRegistries.h"
+#include "plugin/core/PluginRegistries.h"
 #include "world/generator/Generator.h"
 #include <memory>
 

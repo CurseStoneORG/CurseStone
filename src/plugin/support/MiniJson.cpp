@@ -21,7 +21,7 @@
  *
  */
 // MiniJson — implementation. See MiniJson.h.
-#include "MiniJson.h"
+#include "plugin/support/MiniJson.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

@@ -22,7 +22,7 @@
  */
 #pragma once
 #include "event/EventPriority.h"
-#include "PluginBase.h"
+#include "plugin/core/PluginBase.h"
 #include <lua.hpp>
 #include <string>
 #include <unordered_map>

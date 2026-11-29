@@ -23,7 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Server singleton implementation.
 #include "Server.h"
-#include "registry/PluginRegistries.h"
+#include "plugin/core/PluginRegistries.h"
 #include "MemoryManager.h"
 #include "workbench/WorkbenchManager.h"
 #include "diagnostics/Diagnostics.h"
@@ -87,7 +87,7 @@
 #include "utils/BinaryStream.h"
 #include "permission/BanList.h"
 #include "plugin/PluginManager.h" // Lua + native plugin support
-#include "plugin/LuaPlugin.h"     // plugin::LuaPlugin::limits() in the startup log
+#include "plugin/backends/lua/LuaPlugin.h"     // plugin::LuaPlugin::limits() in the startup log
 #include "utils/Config.h"
 #include "utils/DefaultConfig.h"
 #include "utils/DebugFlag.h"

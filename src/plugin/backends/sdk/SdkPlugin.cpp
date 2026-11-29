@@ -22,11 +22,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // SdkPlugin — implementation of the class-based plugin backend.
-#include "SdkPlugin.h"
-#include "registry/PluginRegistries.h"
+#include "plugin/backends/sdk/SdkPlugin.h"
+#include "plugin/core/PluginRegistries.h"
 #include "event/EventManager.h"
-#include "LuaBindings.h" // apiCompatible() + CURSESTONE_API
-#include "PathSafe.h"
+#include "plugin/backends/lua/LuaBindings.h" // apiCompatible() + CURSESTONE_API
+#include "plugin/support/PathSafe.h"
 #include "Server.h"
 #include "diagnostics/DiagnosticEngine.h"
 #include "utils/MainLogger.hpp"

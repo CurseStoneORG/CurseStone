@@ -41,11 +41,11 @@
 // Con read/write se guardan .dat binarios (el string Lua 5.4 es binario-
 // seguro: puede contener \0). Con loadYml/saveYml/loadJson/saveJson se
 // store configs and structured data with any extension.
-#include "LuaBindings.h"
-#include "LuaPlugin.h"
-#include "PathSafe.h"
-#include "MiniYaml.h"
-#include "MiniJson.h"
+#include "plugin/backends/lua/LuaBindings.h"
+#include "plugin/backends/lua/LuaPlugin.h"
+#include "plugin/support/PathSafe.h"
+#include "plugin/support/MiniYaml.h"
+#include "plugin/support/MiniJson.h"
 #include <filesystem>
 #include <fstream>
 

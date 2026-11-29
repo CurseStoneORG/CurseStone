@@ -814,6 +814,44 @@ Risks / notes:
 
 ---
 
+## F12 — src/plugin/ reorganized — DONE
+
+What was done (git mv throughout, history preserved):
+
+- `PluginManager.{h,cpp}` stays at the `src/plugin/` root.
+- `core/`: PluginBase.h + the owner-tracked registries/capabilities/
+  services (`PluginRegistries.{h,cpp}`, moved from `src/registry/`).
+- `api/`: Descriptor.h (the F11 X-macros), BindRuntime.{h,cpp} +
+  TypeTraits.h (the generated trampolines' runtime), and the cs::
+  facade implementations (PluginApi/ServerApi/RegistriesApi).
+- `backends/sdk/`: SdkPlugin. `backends/lua/`: LuaPlugin, LuaBindings,
+  LuaCommand and the Bindings*.cpp surface.
+- `support/`: MiniJson, MiniYaml, PathSafe.
+
+Before/after greps: the old paths (`src/registry/`,
+`plugin/descriptor/`, the flat backend files) are gone from src/,
+CMakeLists.txt, tools/, .github/, .claude/ and test/plugin_api/ — the
+only remaining mentions are the historical entries in this file and
+docs/audits. Includes route through the src/-root relative form
+(`plugin/core/...`, `plugin/api/...`, `plugin/backends/...`,
+`plugin/support/...`); the generated bindings output and the generator
+argument follow the moved descriptor. Architecture docs updated
+(.claude/rules section 6 carries the layout map).
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%), both boots: the whole surface
+  (native SDK plugins, external EntityProbe, Lua trusted/sandbox,
+  capabilities, parity, benchmark, stale handles, C-ABI refusal)
+  re-runs green after the moves.
+
+Risks / notes:
+
+- The ABI hash covers the moved headers (their content is unchanged;
+  the hash covers content, not paths) — stamped plugins keep loading.
+
+---
+
 ## FINAL STATUS (all phases DONE)
 
 | Phase | Commit | Tests |

@@ -98,9 +98,9 @@
 //     the name (same shape as the world handles).
 //   - the scheduler runs in the thread main; the functions Lua is
 //     are stored as refs in the registry of the state of the plugin.
-#include "LuaBindings.h"
-#include "LuaPlugin.h"
-#include "PathSafe.h"
+#include "plugin/backends/lua/LuaBindings.h"
+#include "plugin/backends/lua/LuaPlugin.h"
+#include "plugin/support/PathSafe.h"
 #include "Server.h"
 #include "Player.h"
 #include "inventory/PlayerInventory.h"

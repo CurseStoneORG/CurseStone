@@ -21,11 +21,11 @@
  *
  */
 // PluginManager — implementation.
-#include "PluginManager.h"
-#include "LuaBindings.h" // CURSESTONE_API
-#include "LuaPlugin.h"
-#include "MiniYaml.h"    // leer the field `name` of plugin.yml
-#include "SdkPlugin.h"
+#include "plugin/PluginManager.h"
+#include "plugin/backends/lua/LuaBindings.h" // CURSESTONE_API
+#include "plugin/backends/lua/LuaPlugin.h"
+#include "plugin/support/MiniYaml.h"    // leer the field `name` of plugin.yml
+#include "plugin/backends/sdk/SdkPlugin.h"
 #include "event/EventManager.h"
 #include "event/plugin/PluginEnableEvent.h"
 #include "event/plugin/PluginDisableEvent.h"

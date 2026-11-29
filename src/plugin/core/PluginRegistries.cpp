@@ -22,7 +22,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // PluginRegistries — implementation.
-#include "registry/PluginRegistries.h"
+#include "plugin/core/PluginRegistries.h"
 #include "Server.h"
 #include "block/Block.h"
 #include "entity/EntityTypes.h"

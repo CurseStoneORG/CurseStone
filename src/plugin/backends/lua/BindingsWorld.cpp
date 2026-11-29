@@ -169,16 +169,16 @@
 // C++: the userdata only carries the name of the world and each call it
 // resolves contra server::getWorldByName(). if the world is unloaded,
 // the methods devuelven nil/false instead of break.
-#include "LuaBindings.h"
+#include "plugin/backends/lua/LuaBindings.h"
 #include "Server.h"
 #include "Player.h"
 #include "world/World.h"
 #include "world/particle/ParticleNames.h"
 #include "entity/EntityTypes.h"
-#include "registry/PluginRegistries.h"
-#include "descriptor/BindRuntime.h"
-#include "descriptor/TypeTraits.h"
-#include "LuaPlugin.h"
+#include "plugin/core/PluginRegistries.h"
+#include "plugin/api/BindRuntime.h"
+#include "plugin/api/TypeTraits.h"
+#include "plugin/backends/lua/LuaPlugin.h"
 #include "scheduler/ServerScheduler.h"
 #include "scheduler/CallbackTask.h"
 #include "entity/Human.h"
