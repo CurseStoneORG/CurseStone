@@ -68,6 +68,7 @@ class NpcDemoGreeter : public cursestone::entity::Human {
 class NpcDemoPlugin : public cs::Plugin {
   public:
     bool onLoad() override {
+        getLogger().info("[NpcDemo] step: onLoad enter");
         // The factory: the world builds one greeter per spawn-by-type.
         // Kind HumanNpc = the body rides the player-list + AddPlayerPacket
         // face with this skin and nametag.
@@ -79,6 +80,7 @@ class NpcDemoPlugin : public cs::Plugin {
             },
             cs::registries::EntityWireKind::HumanNpc);
         getLogger().info("[NpcDemo] registry: greeter type=%d", ok ? 1 : 0);
+        getLogger().info("[NpcDemo] step: onLoad done");
         return ok;
     }
 
@@ -90,7 +92,9 @@ class NpcDemoPlugin : public cs::Plugin {
         }
         // Spawn through the type: the core calls the factory and stamps
         // the real runtime id onto the body.
+        getLogger().info("[NpcDemo] step: spawn begin");
         const int64_t eid = w->spawnMob(kGreeterTypeId, 8.5, 64.0, 8.5);
+        getLogger().info("[NpcDemo] step: spawn returned");
         if (eid < 0) {
             getLogger().warn("[NpcDemo] greeter spawn refused (event cancelled or cap)");
             return true;
@@ -102,11 +106,13 @@ class NpcDemoPlugin : public cs::Plugin {
         auto* greeter = body ? dynamic_cast<NpcDemoGreeter*>(body.get()) : nullptr;
         getLogger().info("[NpcDemo] subclass ok: NpcDemoGreeter health=%.1f",
                          greeter ? greeter->health() : -1.0f);
+        getLogger().info("[NpcDemo] step: subclass checked");
 
         // The floating text hovers a block above the greeter's head.
         const int64_t ftid =
             w->spawnFloatingText(8.5, 65.9, 8.5, "Welcome to CurseStone\n(F10 NPC demo)", 0);
         getLogger().info("[NpcDemo] floating text id=%lld", (long long)ftid);
+        getLogger().info("[NpcDemo] step: floating text done");
 
         // The look-at task: every 10 ticks the greeter turns toward the
         // nearest online player (no players = nothing to do).
@@ -115,6 +121,8 @@ class NpcDemoPlugin : public cs::Plugin {
             std::make_shared<cursestone::scheduler::CallbackTask>(
                 [this] { lookAtTick(); }),
             10, 10);
+        getLogger().info("[NpcDemo] step: task scheduled (id=%lld)",
+                         (long long)task_id_);
         return true;
     }
 
