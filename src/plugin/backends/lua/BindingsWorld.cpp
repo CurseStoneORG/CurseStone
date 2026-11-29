@@ -191,8 +191,8 @@
 
 namespace cursestone::plugin {
 
-namespace {
-
+// ---- helpers shared by the manual handle assembly and the csbridge
+// surface ----
 // key of the metatable of the handles of world in the registry of Lua.
 static const char* kWorldMeta = "CS.World";
 
@@ -231,7 +231,19 @@ int pushWorld(lua_State* L, World* w) {
     return 1;
 }
 
+/// @brief resolves the self argument of a csbridge world method: the
+/// generated handle keeps the generation contract (stale = clean
+/// error), the legacy name handle keeps its historic nil/false
+/// semantics (resolveWorld -> nullptr answers nil/false).
+World* bridgeWorld(lua_State* L, int idx) {
+    if (luaL_testudata(L, idx, csbind::kWorldGenMeta))
+        return checkHandle<world::World>(L, idx, csbind::kWorldGenMeta);
+    return resolveWorld(L, idx);
+}
+
 // ---------- methods of the object world ----------
+
+namespace {
 
 int l_world_gc(lua_State* L) {
     if (auto* name = static_cast<std::string*>(lua_touserdata(L, 1))) {
@@ -245,36 +257,39 @@ int l_world_tostring(lua_State* L) {
     lua_pushfstring(L, "world(%s)", name ? name->c_str() : "?");
     return 1;
 }
+} // namespace
 
 #define WORLD_OR_NIL()                                                                             \
-    World* w = resolveWorld(L, 1);                                                                 \
+    World* w = bridgeWorld(L, 1);                                                                  \
     if (!w) {                                                                                      \
         lua_pushnil(L);                                                                            \
         return 1;                                                                                  \
     }
 
-int l_world_name(lua_State* L) {
+namespace csbridge {
+
+int world_name(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushstring(L, w->name().c_str());
     return 1;
 }
-int l_world_seed(lua_State* L) {
+int world_seed(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushinteger(L, (lua_Integer)w->seed());
     return 1;
 }
-int l_world_dimension(lua_State* L) {
+int world_dimension(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushinteger(L, w->dimension());
     return 1;
 }
-int l_world_gettime(lua_State* L) {
+int world_gettime(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushinteger(L, w->time());
     return 1;
 }
 
-int l_world_settime(lua_State* L) {
+int world_settime(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer t = luaL_checkinteger(L, 2);
     t = ((t % 24000) + 24000) % 24000;
@@ -306,7 +321,7 @@ static lua_Integer cellCoord(lua_State* L, int idx) {
     return (lua_Integer)std::floor(v);
 }
 
-int l_world_getblock(lua_State* L) {
+int world_getblock(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer x = cellCoord(L, 2);
     lua_Integer y = cellCoord(L, 3);
@@ -319,7 +334,7 @@ int l_world_getblock(lua_State* L) {
     return 1;
 }
 
-int l_world_getblockmeta(lua_State* L) {
+int world_getblockmeta(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer x = cellCoord(L, 2);
     lua_Integer y = cellCoord(L, 3);
@@ -332,7 +347,7 @@ int l_world_getblockmeta(lua_State* L) {
     return 1;
 }
 
-int l_world_setblock(lua_State* L) {
+int world_setblock(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer x = cellCoord(L, 2);
     lua_Integer y = cellCoord(L, 3);
@@ -357,7 +372,7 @@ int l_world_setblock(lua_State* L) {
     return 1;
 }
 
-int l_world_fill(lua_State* L) {
+int world_fill(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer x1 = cellCoord(L, 2);
     lua_Integer y1 = cellCoord(L, 3);
@@ -382,7 +397,7 @@ int l_world_fill(lua_State* L) {
 // the server groups it per chunk and refreshes every viewer once.
 // Returns the cells written, -1 over the 32768-cell cap, 0 when every
 // cell was a no-op or carried an invalid id/meta.
-int l_world_setblocks(lua_State* L) {
+int world_setblocks(lua_State* L) {
     WORLD_OR_NIL();
     luaL_checktype(L, 2, LUA_TTABLE);
     lua_Integer len = luaL_len(L, 2);
@@ -421,7 +436,7 @@ int l_world_setblocks(lua_State* L) {
 // region: {id, meta, id, meta, ...} in the same y -> x -> z order fill
 // writes, so a plugin can snapshot before overwriting and put the
 // original back with setBlocks. nil when the region exceeds the cap.
-int l_world_getblocks(lua_State* L) {
+int world_getblocks(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer x1 = cellCoord(L, 2);
     lua_Integer y1 = cellCoord(L, 3);
@@ -444,7 +459,7 @@ int l_world_getblocks(lua_State* L) {
     return 1;
 }
 
-int l_world_getspawn(lua_State* L) {
+int world_getspawn(lua_State* L) {
     WORLD_OR_NIL();
     auto sp = w->spawn();
     lua_pushnumber(L, (lua_Number)sp.x);
@@ -453,7 +468,7 @@ int l_world_getspawn(lua_State* L) {
     return 3;
 }
 
-int l_world_getplayers(lua_State* L) {
+int world_getplayers(lua_State* L) {
     WORLD_OR_NIL();
     auto list = Server::getInstance().playersSnapshot();
     lua_createtable(L, (int)list.size(), 0);
@@ -469,13 +484,13 @@ int l_world_getplayers(lua_State* L) {
 
 // ---- multiworld extension: cache, spawn, generator, default flag ----
 
-int l_world_save(lua_State* L) {
+int world_save(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushboolean(L, w->save() >= 0 ? 1 : 0);
     return 1;
 }
 
-int l_world_playercount(lua_State* L) {
+int world_playercount(lua_State* L) {
     WORLD_OR_NIL();
     int n = 0;
     for (const auto& p : Server::getInstance().playersSnapshotRef()) {
@@ -487,7 +502,7 @@ int l_world_playercount(lua_State* L) {
 }
 
 // Chunk coordinates (block >> 4), matching the native isChunkLoaded.
-int l_world_ischunkloaded(lua_State* L) {
+int world_ischunkloaded(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer cx = cellCoord(L, 2);
     lua_Integer cz = cellCoord(L, 3);
@@ -495,25 +510,25 @@ int l_world_ischunkloaded(lua_State* L) {
     return 1;
 }
 
-int l_world_chunkcount(lua_State* L) {
+int world_chunkcount(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushinteger(L, (lua_Integer)w->chunkCount());
     return 1;
 }
 
-int l_world_generator(lua_State* L) {
+int world_generator(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushstring(L, w->config().generator.c_str());
     return 1;
 }
 
-int l_world_isdefault(lua_State* L) {
+int world_isdefault(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushboolean(L, Server::getInstance().getDefaultWorld() == w ? 1 : 0);
     return 1;
 }
 
-int l_world_setspawn(lua_State* L) {
+int world_setspawn(lua_State* L) {
     WORLD_OR_NIL();
     lua_Number x = luaL_checknumber(L, 2);
     lua_Number y = luaL_checknumber(L, 3);
@@ -539,7 +554,7 @@ int resolveParticleType(lua_State* L, int idx) {
     return world::particle::isValidParticleType((int32_t)id) ? (int32_t)id : -1;
 }
 
-int l_world_spawnparticle(lua_State* L) {
+int world_spawnparticle(lua_State* L) {
     WORLD_OR_NIL();
     lua_Number x = luaL_checknumber(L, 2);
     lua_Number y = luaL_checknumber(L, 3);
@@ -553,7 +568,7 @@ int l_world_spawnparticle(lua_State* L) {
     return 1;
 }
 
-int l_world_spawnblockparticles(lua_State* L) {
+int world_spawnblockparticles(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer x = cellCoord(L, 2);
     lua_Integer y = cellCoord(L, 3);
@@ -569,7 +584,7 @@ int l_world_spawnblockparticles(lua_State* L) {
     return 1;
 }
 
-int l_world_splashparticles(lua_State* L) {
+int world_splashparticles(lua_State* L) {
     WORLD_OR_NIL();
     lua_Number x = luaL_checknumber(L, 2);
     lua_Number y = luaL_checknumber(L, 3);
@@ -582,7 +597,7 @@ int l_world_splashparticles(lua_State* L) {
     return 1;
 }
 
-int l_world_spawnfloatingtext(lua_State* L) {
+int world_spawnfloatingtext(lua_State* L) {
     WORLD_OR_NIL();
     lua_Number x = luaL_checknumber(L, 2);
     lua_Number y = luaL_checknumber(L, 3);
@@ -600,7 +615,7 @@ int l_world_spawnfloatingtext(lua_State* L) {
     return 1;
 }
 
-int l_world_movefloatingtext(lua_State* L) {
+int world_movefloatingtext(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Number x = luaL_checknumber(L, 3);
@@ -611,7 +626,7 @@ int l_world_movefloatingtext(lua_State* L) {
     return 1;
 }
 
-int l_world_setfloatingtext(lua_State* L) {
+int world_setfloatingtext(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     size_t len = 0;
@@ -624,7 +639,7 @@ int l_world_setfloatingtext(lua_State* L) {
 // Genisys-style single-field re-text helpers share the same lookup +
 // boolean reply shape; the class-level clamps (title 128, pair 512 chars)
 // apply inside.
-int l_world_setfloatingtexttitle(lua_State* L) {
+int world_setfloatingtexttitle(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     size_t len = 0;
@@ -634,7 +649,7 @@ int l_world_setfloatingtexttitle(lua_State* L) {
     return 1;
 }
 
-int l_world_setfloatingtextbody(lua_State* L) {
+int world_setfloatingtextbody(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     size_t len = 0;
@@ -644,7 +659,7 @@ int l_world_setfloatingtextbody(lua_State* L) {
     return 1;
 }
 
-int l_world_setfloatingtextvisible(lua_State* L) {
+int world_setfloatingtextvisible(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_pushboolean(L, w->setFloatingTextVisible((int64_t)id, lua_toboolean(L, 3) != 0)
@@ -653,7 +668,7 @@ int l_world_setfloatingtextvisible(lua_State* L) {
     return 1;
 }
 
-int l_world_setfloatingtextfollow(lua_State* L) {
+int world_setfloatingtextfollow(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Integer target = luaL_optinteger(L, 3, 0);
@@ -662,7 +677,7 @@ int l_world_setfloatingtextfollow(lua_State* L) {
     return 1;
 }
 
-int l_world_setfloatingtextfollowplayer(lua_State* L) {
+int world_setfloatingtextfollowplayer(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     const char* name = luaL_checkstring(L, 3);
@@ -673,7 +688,7 @@ int l_world_setfloatingtextfollowplayer(lua_State* L) {
 
 // setFloatingTextViewers(id, {"A", "B"}) arms the allow list; nil, an
 // empty table or a table with no string entries restores "everyone".
-int l_world_setfloatingtextviewers(lua_State* L) {
+int world_setfloatingtextviewers(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     std::vector<std::string> names;
@@ -694,7 +709,7 @@ int l_world_setfloatingtextviewers(lua_State* L) {
     return 1;
 }
 
-int l_world_getfloatingtexts(lua_State* L) {
+int world_getfloatingtexts(lua_State* L) {
     WORLD_OR_NIL();
     auto list = w->floatingTexts();
     lua_createtable(L, (int)list.size(), 0);
@@ -724,7 +739,7 @@ int l_world_getfloatingtexts(lua_State* L) {
     return 1;
 }
 
-int l_world_removefloatingtext(lua_State* L) {
+int world_removefloatingtext(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_pushboolean(L, w->removeFloatingText((int64_t)id) ? 1 : 0);
@@ -790,7 +805,7 @@ int pushMobTable(lua_State* L, const world::MobEntity* m) {
 
 // world.spawnHuman(x, y, z, name [, skinId [, skinData [, noAi]]]) -> eid | false
 // The core NPC: a named, skinned Human body with NoAI (overridable).
-int l_world_spawnhuman(lua_State* L) {
+int world_spawnhuman(lua_State* L) {
     WORLD_OR_NIL();
     lua_Number x = luaL_checknumber(L, 2);
     lua_Number y = luaL_checknumber(L, 3);
@@ -813,7 +828,7 @@ int l_world_spawnhuman(lua_State* L) {
 }
 
 // world.setEntityNameTag(eid, tag) -> bool — object field + live wire resync.
-int l_world_setentitynametag(lua_State* L) {
+int world_setentitynametag(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     const char* tag = luaL_checkstring(L, 3);
@@ -822,7 +837,7 @@ int l_world_setentitynametag(lua_State* L) {
 }
 
 // world.getEntityNameTag(eid) -> string | nil (plugin bodies only).
-int l_world_getentitynametag(lua_State* L) {
+int world_getentitynametag(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     auto obj = w->entityObject((int64_t)id);
@@ -835,7 +850,7 @@ int l_world_getentitynametag(lua_State* L) {
 }
 
 // world.getEntitySkin(eid) -> table | nil — {id, data} of a Human body.
-int l_world_getentityskin(lua_State* L) {
+int world_getentityskin(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     auto obj = w->entityObject((int64_t)id);
@@ -854,7 +869,7 @@ int l_world_getentityskin(lua_State* L) {
 
 // world.setEntitySkin(eid, skinId, skinData) -> bool — object pair; the
 // new skin rides every later add face (fresh viewers / re-adds).
-int l_world_setentityskin(lua_State* L) {
+int world_setentityskin(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     const char* skinId = luaL_checkstring(L, 3);
@@ -872,7 +887,7 @@ int l_world_setentityskin(lua_State* L) {
 
 // world.lookAt(eid, x, y, z) -> bool — turns a plugin body to face the
 // point (rotation + broadcast through the record path).
-int l_world_lookat(lua_State* L) {
+int world_lookat(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Number x = luaL_checknumber(L, 3);
@@ -889,7 +904,7 @@ int l_world_lookat(lua_State* L) {
 }
 
 // world.setEntityNoAi(eid, bool) / world.getEntityNoAi(eid) -> live NoAI.
-int l_world_setentitynoai(lua_State* L) {
+int world_setentitynoai(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     bool v = lua_toboolean(L, 3) != 0;
@@ -897,7 +912,7 @@ int l_world_setentitynoai(lua_State* L) {
     return 1;
 }
 
-int l_world_getentitynoai(lua_State* L) {
+int world_getentitynoai(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     auto obj = w->entityObject((int64_t)id);
@@ -911,7 +926,7 @@ int l_world_getentitynoai(lua_State* L) {
 
 // world.spawnEntityTo(eid, playerName) / world.despawnEntityFrom(eid,
 // playerName) -> bool — the per-viewer spawn/despawn surface.
-int l_world_spawnentityto(lua_State* L) {
+int world_spawnentityto(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     const char* name = luaL_checkstring(L, 3);
@@ -925,7 +940,7 @@ int l_world_spawnentityto(lua_State* L) {
     return 1;
 }
 
-int l_world_despawnentityfrom(lua_State* L) {
+int world_despawnentityfrom(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     const char* name = luaL_checkstring(L, 3);
@@ -944,7 +959,7 @@ int l_world_despawnentityfrom(lua_State* L) {
 // makeCallback stores the ref in the plugin's registry; the closure
 // refuses to fire after disable, and clearCallbacks (LuaPlugin::disable)
 // drops the refs — no Lua reference outlives the plugin.
-int l_world_afterticks(lua_State* L) {
+int world_afterticks(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer ticks = luaL_optinteger(L, 2, 1);
     if (ticks < 1)
@@ -958,7 +973,7 @@ int l_world_afterticks(lua_State* L) {
     return 1;
 }
 
-int l_world_spawnentity(lua_State* L) {
+int world_spawnentity(lua_State* L) {
     WORLD_OR_NIL();
     int type = resolveEntityType(L, 2);
     lua_Number x = luaL_checknumber(L, 3);
@@ -980,7 +995,7 @@ int l_world_spawnentity(lua_State* L) {
     return 1;
 }
 
-int l_world_moveentity(lua_State* L) {
+int world_moveentity(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Number x = luaL_checknumber(L, 3);
@@ -1007,20 +1022,20 @@ int l_world_moveentity(lua_State* L) {
     return 1;
 }
 
-int l_world_removeentity(lua_State* L) {
+int world_removeentity(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_pushboolean(L, w->removeMob((int64_t)id) ? 1 : 0);
     return 1;
 }
 
-int l_world_getentity(lua_State* L) {
+int world_getentity(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     return pushMobTable(L, w->mob((int64_t)id));
 }
 
-int l_world_getentities(lua_State* L) {
+int world_getentities(lua_State* L) {
     WORLD_OR_NIL();
     auto list = w->mobs();
     lua_createtable(L, (int)list.size(), 0);
@@ -1032,7 +1047,7 @@ int l_world_getentities(lua_State* L) {
     return 1;
 }
 
-int l_world_entitytypes(lua_State* L) {
+int world_entitytypes(lua_State* L) {
     // name -> protocol-84 network id, straight from the shared registry
     // so the Lua surface can never drift from the eggs/native one.
     static const char* kNames[] = {
@@ -1057,7 +1072,7 @@ int l_world_entitytypes(lua_State* L) {
     return 1;
 }
 
-int l_world_unload(lua_State* L) {
+int world_unload(lua_State* L) {
     WORLD_OR_NIL();
     lua_pushboolean(L, Server::getInstance().unloadWorld(w->name()) ? 1 : 0);
     return 1;
@@ -1111,7 +1126,7 @@ bool resolveDamageCause(lua_State* L, int idx, event::entity::DamageCause* out) 
     return false;
 }
 
-int l_world_getentityhealth(lua_State* L) {
+int world_getentityhealth(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     world::MobEntity* m = w->mob((int64_t)id);
@@ -1123,7 +1138,7 @@ int l_world_getentityhealth(lua_State* L) {
     return 1;
 }
 
-int l_world_getentitymaxhealth(lua_State* L) {
+int world_getentitymaxhealth(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     world::MobEntity* m = w->mob((int64_t)id);
@@ -1135,7 +1150,7 @@ int l_world_getentitymaxhealth(lua_State* L) {
     return 1;
 }
 
-int l_world_setentityhealth(lua_State* L) {
+int world_setentityhealth(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Number hp = luaL_checknumber(L, 3);
@@ -1143,7 +1158,7 @@ int l_world_setentityhealth(lua_State* L) {
     return 1;
 }
 
-int l_world_setentitymaxhealth(lua_State* L) {
+int world_setentitymaxhealth(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Number max = luaL_checknumber(L, 3);
@@ -1151,7 +1166,7 @@ int l_world_setentitymaxhealth(lua_State* L) {
     return 1;
 }
 
-int l_world_damageentity(lua_State* L) {
+int world_damageentity(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Number amount = luaL_checknumber(L, 3);
@@ -1173,70 +1188,9 @@ int l_world_damageentity(lua_State* L) {
 
 #undef WORLD_OR_NIL
 
-const luaL_Reg kWorldMethods[] = {
-    {"name", l_world_name},
-    {"seed", l_world_seed},
-    {"dimension", l_world_dimension},
-    {"generator", l_world_generator},
-    {"isDefault", l_world_isdefault},
-    {"getTime", l_world_gettime},
-    {"setTime", l_world_settime},
-    {"getBlock", l_world_getblock},
-    {"getBlockMeta", l_world_getblockmeta},
-    {"setBlock", l_world_setblock},
-    {"fill", l_world_fill},
-    {"setBlocks", l_world_setblocks},
-    {"getBlocks", l_world_getblocks},
-    {"getSpawn", l_world_getspawn},
-    {"setSpawn", l_world_setspawn},
-    {"getPlayers", l_world_getplayers},
-    {"playerCount", l_world_playercount},
-    {"isChunkLoaded", l_world_ischunkloaded},
-    {"chunkCount", l_world_chunkcount},
-    {"save", l_world_save},
-    {"spawnParticle", l_world_spawnparticle},
-    {"spawnBlockParticles", l_world_spawnblockparticles},
-    {"spawnSplashParticles", l_world_splashparticles},
-    {"spawnFloatingText", l_world_spawnfloatingtext},
-    {"moveFloatingText", l_world_movefloatingtext},
-    {"setFloatingText", l_world_setfloatingtext},
-    {"setFloatingTextTitle", l_world_setfloatingtexttitle},
-    {"setFloatingTextBody", l_world_setfloatingtextbody},
-    {"setFloatingTextVisible", l_world_setfloatingtextvisible},
-    {"setFloatingTextFollow", l_world_setfloatingtextfollow},
-    {"setFloatingTextFollowPlayer", l_world_setfloatingtextfollowplayer},
-    {"setFloatingTextViewers", l_world_setfloatingtextviewers},
-    {"getFloatingTexts", l_world_getfloatingtexts},
-    {"removeFloatingText", l_world_removefloatingtext},
-    {"spawnEntity", l_world_spawnentity},
-    {"spawnHuman", l_world_spawnhuman},
-    {"setEntityNameTag", l_world_setentitynametag},
-    {"getEntityNameTag", l_world_getentitynametag},
-    {"getEntitySkin", l_world_getentityskin},
-    {"setEntitySkin", l_world_setentityskin},
-    {"lookAt", l_world_lookat},
-    {"setEntityNoAi", l_world_setentitynoai},
-    {"getEntityNoAi", l_world_getentitynoai},
-    {"spawnEntityTo", l_world_spawnentityto},
-    {"despawnEntityFrom", l_world_despawnentityfrom},
-    {"moveEntity", l_world_moveentity},
-    {"removeEntity", l_world_removeentity},
-    {"getEntity", l_world_getentity},
-    {"getEntities", l_world_getentities},
-    {"entityTypes", l_world_entitytypes},
-    {"getEntityHealth", l_world_getentityhealth},
-    {"getEntityMaxHealth", l_world_getentitymaxhealth},
-    {"setEntityHealth", l_world_setentityhealth},
-    {"setEntityMaxHealth", l_world_setentitymaxhealth},
-    {"damageEntity", l_world_damageentity},
-    {"afterTicks", l_world_afterticks},
-    {"unload", l_world_unload},
-    {nullptr, nullptr},
-};
-
 // ---------- functions of server.* ----------
 
-int l_server_worlds(lua_State* L) {
+int server_worlds(lua_State* L) {
     auto worlds = Server::getInstance().getWorlds();
     lua_createtable(L, (int)worlds.size(), 0);
     int i = 1;
@@ -1247,16 +1201,16 @@ int l_server_worlds(lua_State* L) {
     return 1;
 }
 
-int l_server_getworld(lua_State* L) {
+int server_getworld(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     return pushWorld(L, Server::getInstance().getWorldByName(name));
 }
 
-int l_server_defaultworld(lua_State* L) {
+int server_defaultworld(lua_State* L) {
     return pushWorld(L, Server::getInstance().getDefaultWorld());
 }
 
-int l_server_loadworld(lua_State* L) {
+int server_loadworld(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     const char* gen = luaL_optstring(L, 2, "normal");
     lua_Integer seed = luaL_optinteger(L, 3, 0);
@@ -1266,7 +1220,7 @@ int l_server_loadworld(lua_State* L) {
 
 // server.unloadWorld(name): unloads a loaded world (players move to the
 // default world's spawn). The default world refuses to unload.
-int l_server_unloadworld(lua_State* L) {
+int server_unloadworld(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     lua_pushboolean(L, Server::getInstance().unloadWorld(name) ? 1 : 0);
     return 1;
@@ -1274,13 +1228,13 @@ int l_server_unloadworld(lua_State* L) {
 
 // server.isWorldLoaded(name): true/false — unlike getWorld() (nil) this is
 // unambiguous in a single push and does not allocate a handle.
-int l_server_isworldloaded(lua_State* L) {
+int server_isworldloaded(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     lua_pushboolean(L, Server::getInstance().getWorldByName(name) != nullptr ? 1 : 0);
     return 1;
 }
 
-} // namespace
+} // namespace csbridge
 
 // Expuesto in LuaBindings.h so that bindCore use the same handle.
 void pushWorldHandle(lua_State* L, World* w) {
@@ -1288,31 +1242,19 @@ void pushWorldHandle(lua_State* L, World* w) {
 }
 
 void bindWorld(lua_State* L) {
-    // metatable of the handle of world (methods + __gc + __tostring).
+    // G3: every world method is a descriptor row now (XB bridges). The
+    // generated binder fills the cs.world metatable per capability and
+    // linkLegacyAlias chains THIS metatable's __index to it, so the
+    // legacy name-keyed handles below keep every method — manual
+    // entries would win, and there are none left: one behavior per
+    // method for both handle kinds.
     luaL_newmetatable(L, kWorldMeta);
-    lua_newtable(L);
-    luaL_setfuncs(L, kWorldMethods, 0);
+    lua_newtable(L); // __index (filled through the descriptor alias chain)
     lua_setfield(L, -2, "__index");
     lua_pushcfunction(L, l_world_gc);
     lua_setfield(L, -2, "__gc");
     lua_pushcfunction(L, l_world_tostring);
     lua_setfield(L, -2, "__tostring");
-    lua_pop(L, 1);
-
-    // Extiende the tabla global `server` with the functions of worlds.
-    lua_getglobal(L, "server");
-    if (lua_istable(L, -1)) {
-        static const luaL_Reg srvWorldF[] = {
-            {"worlds", l_server_worlds},
-            {"getWorld", l_server_getworld},
-            {"loadWorld", l_server_loadworld},
-            {"unloadWorld", l_server_unloadworld},
-            {"isWorldLoaded", l_server_isworldloaded},
-            {"defaultWorld", l_server_defaultworld},
-            {nullptr, nullptr},
-        };
-        luaL_setfuncs(L, srvWorldF, 0);
-    }
     lua_pop(L, 1);
 }
 

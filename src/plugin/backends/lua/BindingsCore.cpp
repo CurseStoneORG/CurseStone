@@ -797,19 +797,10 @@ namespace {
 } // namespace
 
 void bindCore(lua_State* L) {
-    // G2: log/player/scheduler/plugin surfaces live in the descriptor
-    // now. `server` is TRANSITIONAL until G3: bindWorld still extends
-    // this table with the world rows, so the manual table creation
-    // stays and the descriptor merges its three rows into it (the rows
-    // reference the SAME bridge functions — zero behavior delta).
-    // The rows reference the SAME csbridge functions the descriptor
-    // registers — identical behavior whether the row came from here
-    // (transitional, ungated) or the generated tables.
-    static const luaL_Reg srvF[] = {{"broadcast", csbridge::server_broadcast},
-                                    {"players", csbridge::server_players},
-                                    {"getPlayer", csbridge::server_getplayer},
-                                    {nullptr, nullptr}};
-    setTable(L, "server", srvF);
+    // G3: the `server` global is descriptor-created too (all nine rows
+    // through the generated binder). What stays here is the special
+    // ergonomics only: the self-healing name-keyed player handle and
+    // the bare `import` global function.
     bindPlayerHandle(L); // metatable CS.Player for server.getPlayer
 
     lua_pushcfunction(L, csbridge::plugin_import);

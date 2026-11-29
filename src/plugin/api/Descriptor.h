@@ -52,9 +52,15 @@ CS_DESC_GLOBAL(Log, "log")
 // ---- Server (global `server`; G3 extends it with the world rows) ----
 CS_DESC_GLOBAL(Server, "server")
 #define CS_DESC_SERVER(X, XB)                                                                 \
-    XB(Server, "broadcast", Trusted, server_broadcast)                                        \
-    XB(Server, "players",   Sandbox, server_players)                                          \
-    XB(Server, "getPlayer", Sandbox, server_getplayer)
+    XB(Server, "broadcast",     Trusted, server_broadcast)                                    \
+    XB(Server, "players",       Sandbox, server_players)                                      \
+    XB(Server, "getPlayer",     Sandbox, server_getplayer)                                    \
+    XB(Server, "worlds",        Sandbox, server_worlds)                                       \
+    XB(Server, "getWorld",      Sandbox, server_getworld)                                     \
+    XB(Server, "defaultWorld",  Sandbox, server_defaultworld)                                \
+    XB(Server, "loadWorld",     Sandbox, server_loadworld)                                   \
+    XB(Server, "unloadWorld",   Sandbox, server_unloadworld)                                  \
+    XB(Server, "isWorldLoaded", Sandbox, server_isworldloaded)
 
 // ---- PlayerApi (global `player` — the NAME-KEYED surface; every call
 // resolves the live player from the string argument, so a stale name
@@ -101,24 +107,70 @@ CS_DESC_GLOBAL(PluginApi, "plugin")
     XB(PluginApi, "saveResource",  Sandbox, plugin_saveResource)                              \
     XB(PluginApi, "listResources", Sandbox, plugin_listResources)
 
-// ---- World ----
+// ---- World (48 XB bridges = the exact manual bodies; blockId and
+// entityObject stay generated X rows: generated-only conveniences) ----
 CS_DESC_ALIAS(World, "CS.World")
 #define CS_DESC_WORLD(X, XB)                                                                  \
-    X(World, "name",          Sandbox, std::string, (),                                        name) \
-    X(World, "blockId",       Sandbox, int32_t,     (int32_t x, int32_t y, int32_t z),          getBlockId) \
-    X(World, "setBlock",      Sandbox, void,        (int32_t x, int32_t y, int32_t z,           \
-                                         uint8_t id, uint8_t data),                        setBlock) \
-    X(World, "time",          Sandbox, int32_t,     (),                                         time) \
-    X(World, "setTime",       Sandbox, void,        (int32_t t),                                setTime) \
-    X(World, "spawnEntity",   Sandbox, int64_t,     (int32_t type, double x, double y,          \
-                                         double z),                                       spawnMob) \
-    X(World, "removeEntity",  Sandbox, bool,        (int64_t eid),                              removeMob) \
-    X(World, "moveEntity",    Sandbox, bool,        (int64_t eid, double x, double y,           \
-                                         double z),                                       moveMob) \
-    X(World, "damageEntity",  Trusted, DamageApply, (int64_t eid, float amount),                \
-                                         damageMob) \
-    X(World, "entityObject",  Trusted, EntityRef,   (int64_t eid),                              entityObject) \
-    X(World, "setEntityNameTag", Trusted, bool,     (int64_t eid, std::string tag),             setEntityNameTag) \
+    XB(World, "name",            Sandbox, world_name)                                         \
+    XB(World, "seed",            Sandbox, world_seed)                                         \
+    XB(World, "dimension",       Sandbox, world_dimension)                                    \
+    XB(World, "generator",       Sandbox, world_generator)                                    \
+    XB(World, "isDefault",       Sandbox, world_isdefault)                                    \
+    XB(World, "getTime",         Sandbox, world_gettime)                                      \
+    XB(World, "setTime",         Sandbox, world_settime)                                      \
+    XB(World, "getBlock",        Sandbox, world_getblock)                                     \
+    XB(World, "getBlockMeta",    Sandbox, world_getblockmeta)                                 \
+    XB(World, "setBlock",        Sandbox, world_setblock)                                     \
+    XB(World, "fill",            Trusted, world_fill)                                         \
+    XB(World, "setBlocks",       Trusted, world_setblocks)                                    \
+    XB(World, "getBlocks",       Sandbox, world_getblocks)                                    \
+    XB(World, "getSpawn",        Sandbox, world_getspawn)                                     \
+    XB(World, "setSpawn",        Trusted, world_setspawn)                                     \
+    XB(World, "getPlayers",      Sandbox, world_getplayers)                                   \
+    XB(World, "playerCount",     Sandbox, world_playercount)                                  \
+    XB(World, "isChunkLoaded",   Sandbox, world_ischunkloaded)                                \
+    XB(World, "chunkCount",      Sandbox, world_chunkcount)                                   \
+    XB(World, "save",            Sandbox, world_save)                                         \
+    XB(World, "spawnParticle",   Sandbox, world_spawnparticle)                                \
+    XB(World, "spawnBlockParticles", Sandbox, world_spawnblockparticles)                      \
+    XB(World, "spawnSplashParticles", Sandbox, world_splashparticles)                         \
+    XB(World, "spawnFloatingText",   Sandbox, world_spawnfloatingtext)                        \
+    XB(World, "moveFloatingText",    Sandbox, world_movefloatingtext)                         \
+    XB(World, "setFloatingText",     Sandbox, world_setfloatingtext)                          \
+    XB(World, "setFloatingTextTitle",    Sandbox, world_setfloatingtexttitle)                 \
+    XB(World, "setFloatingTextBody",     Sandbox, world_setfloatingtextbody)                  \
+    XB(World, "setFloatingTextVisible",  Sandbox, world_setfloatingtextvisible)               \
+    XB(World, "setFloatingTextFollow",   Sandbox, world_setfloatingtextfollow)                \
+    XB(World, "setFloatingTextFollowPlayer", Sandbox, world_setfloatingtextfollowplayer)      \
+    XB(World, "setFloatingTextViewers",  Sandbox, world_setfloatingtextviewers)               \
+    XB(World, "getFloatingTexts",        Sandbox, world_getfloatingtexts)                     \
+    XB(World, "removeFloatingText",      Sandbox, world_removefloatingtext)                   \
+    XB(World, "spawnEntity",     Sandbox, world_spawnentity)                                  \
+    XB(World, "spawnHuman",      Trusted, world_spawnhuman)                                   \
+    XB(World, "setEntityNameTag", Trusted, world_setentitynametag)                            \
+    XB(World, "getEntityNameTag", Trusted, world_getentitynametag)                            \
+    XB(World, "getEntitySkin",   Trusted, world_getentityskin)                                \
+    XB(World, "setEntitySkin",   Trusted, world_setentityskin)                                \
+    XB(World, "lookAt",          Trusted, world_lookat)                                       \
+    XB(World, "setEntityNoAi",   Trusted, world_setentitynoai)                                \
+    XB(World, "getEntityNoAi",   Trusted, world_getentitynoai)                                \
+    XB(World, "spawnEntityTo",   Trusted, world_spawnentityto)                                \
+    XB(World, "despawnEntityFrom", Trusted, world_despawnentityfrom)                          \
+    XB(World, "moveEntity",      Sandbox, world_moveentity)                                   \
+    XB(World, "removeEntity",    Sandbox, world_removeentity)                                 \
+    XB(World, "getEntity",       Sandbox, world_getentity)                                    \
+    XB(World, "getEntities",     Sandbox, world_getentities)                                  \
+    XB(World, "entityTypes",     Sandbox, world_entitytypes)                                  \
+    XB(World, "unload",          Trusted, world_unload)                                       \
+    XB(World, "getEntityHealth", Sandbox, world_getentityhealth)                              \
+    XB(World, "getEntityMaxHealth", Sandbox, world_getentitymaxhealth)                        \
+    XB(World, "setEntityHealth", Trusted, world_setentityhealth)                              \
+    XB(World, "setEntityMaxHealth", Trusted, world_setentitymaxhealth)                        \
+    XB(World, "damageEntity",    Trusted, world_damageentity)                                 \
+    XB(World, "afterTicks",      Sandbox, world_afterticks)                                   \
+    X(World, "blockId",          Sandbox, int32_t,  (int32_t x, int32_t y, int32_t z),        getBlockId) \
+    X(World, "time",             Sandbox, int32_t,  (),                                       time) \
+    X(World, "entityObject",     Trusted, EntityRef, (int64_t eid),                           entityObject) \
     CSX_HIDE(World, "rebuildMobBlobs")
 
 // ---- Entity ----
