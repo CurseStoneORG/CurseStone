@@ -368,6 +368,29 @@ target_compile_definitions(cursestone-example-plugin PRIVATE
     CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
 )
 
+# ---- Example class-based plugin (F2 SDK; opt-in build) ----
+# The HelloCpp example exercises the PMMP-style surface end to end and is
+# compile-checked in CI like its legacy sibling. Produce it with:
+#   cmake --build . --target cursestone-example-cpp
+add_library(cursestone-example-cpp SHARED EXCLUDE_FROM_ALL
+    plugins/HelloCpp/src/HelloCpp.cpp
+)
+
+# Deep access to the real event/scheduler classes: the supported "no
+# limits" path for in-tree example plugins (same as the test plugins).
+target_include_directories(cursestone-example-cpp PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+)
+
+set_target_properties(cursestone-example-cpp PROPERTIES
+    PREFIX ""
+    CXX_VISIBILITY_PRESET hidden
+)
+target_compile_definitions(cursestone-example-cpp PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
+)
+target_link_libraries(cursestone-example-cpp PRIVATE cursestone::sdk)
+
 # HelloNative.so / HelloNative.dll — no "lib" prefix, matching the bare
 # file name operators drop directly into plugins/.
 set_target_properties(cursestone-example-plugin PROPERTIES PREFIX "")

@@ -506,8 +506,17 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         if (cand.native) {
             if (cand.classApi)
                 p = std::make_unique<SdkPlugin>(cand.path, dataRoot);
-            else
+            else {
+                // The legacy C ABI v1 is DEPRECATED (F9): the vtable-style
+                // surface no longer grows, and new plugins should use the
+                // class-based SDK (include/cursestone/Plugin.h). It keeps
+                // loading — the warning is the migration nudge.
+                log().warn("[Deprecation] '" + cand.name +
+                           "' uses the legacy C ABI v1 (CurseStonePlugin_entry). It still "
+                           "loads, but new plugins should use the class-based SDK "
+                           "(include/cursestone/Plugin.h).");
                 p = std::make_unique<NativePlugin>(cand.path, dataRoot);
+            }
         } else {
             p = std::make_unique<LuaPlugin>(cand.path, dataRoot);
         }

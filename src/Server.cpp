@@ -1093,6 +1093,11 @@ void Server::runTickLoop() {
     // Skipping it left adapter commands alive past dlclose and crashed
     // the process during static destruction.
     plugin::PluginManager::get().disableAll();
+    // The plugin hooks cancelled their tasks on the way out; purge the
+    // marked bodies NOW, while their libraries are still mapped. The
+    // queued std::functions belong to those libraries and must never be
+    // destroyed after a dlclose — so this runs BEFORE unloadAll.
+    scheduler::ServerScheduler::get().purgeCancelled();
     plugin::PluginManager::get().unloadAll();
 
     // Run cleanup on the main thread after the tick loop exits.

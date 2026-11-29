@@ -79,6 +79,14 @@ class CS_API ServerScheduler {
     // out early.
     bool cancel(uint64_t task_id);
 
+    // Drops every sync handler whose task is cancelled or finished, plus
+    // the cancelled async bodies still parked in the completion path.
+    // cancel() only MARKS (the handler erases on the next tick); shutdown
+    // has no next tick, so Server::shutdown calls this right after the
+    // plugins unload — otherwise a plugin's std::function callbacks would
+    // be destroyed AFTER its library was dlclose()d.
+    size_t purgeCancelled();
+
     // Number of async completions dropped so far because the
     // completion queue was full. Diagnostic only.
     size_t droppedCompletions() const {

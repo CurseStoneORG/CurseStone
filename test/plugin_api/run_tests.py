@@ -68,6 +68,10 @@ def main(argv):
         print(__doc__)
         return 2
     server_bin, test_base, test_dep, test_missing, test_events, test_wrong_hash, lua_dir = argv[1:]
+
+    build_root = os.path.dirname(os.path.abspath(server_bin))
+    hello_cpp = os.path.join(build_root, "cursestone-example-cpp.so")
+    hello_native = os.path.join(build_root, "cursestone-example-plugin.so")
     global PACKET_HOOKS
     PACKET_HOOKS = os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") == "1"
     label = "packet-hooks ON" if PACKET_HOOKS else "packet-hooks OFF"
@@ -98,6 +102,14 @@ def main(argv):
     # lua dir (each subdirectory is one Lua plugin, copied by name).
     for so in (test_base, test_dep, test_missing, test_events, test_wrong_hash):
         shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
+    # The two shipped examples ride every boot: HelloCpp proves the
+    # class-based migration path, HelloNative proves the deprecated
+    # legacy ABI still loads.
+    for so in (hello_cpp, hello_native):
+        if os.path.isfile(so):
+            shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
+        else:
+            print(f"WARN: example plugin not built, booting without it: {so}")
     for entry in os.listdir(lua_dir):
         src = os.path.join(lua_dir, entry)
         if os.path.isdir(src):
@@ -223,6 +235,15 @@ def main(argv):
             failures.append("wrong-ABI-hash diagnostic (code 1010) not reported")
         if "MUST NOT HAPPEN" in text:
             failures.append("TestWrongHash hooks ran despite the hash mismatch")
+
+        # --- 2i. F9 migration examples ---
+        # The deprecation warning fires BEFORE the descriptor is read, so
+        # it carries the pre-load display name (the file stem).
+        if not wait_for(log_path, ["Plugin enabled: HelloCpp v1.0.0 [native] by CurseStoneORG",
+                                   "[Deprecation] 'cursestone-example-plugin' uses the legacy C ABI v1",
+                                   "Plugin enabled: HelloNative v1.0.0 [native]"], 10):
+            failures.append("F9 migration markers missing (HelloCpp enabled / "
+                            "HelloNative deprecation + load)")
 
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:

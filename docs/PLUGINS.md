@@ -1,5 +1,10 @@
 # CurseStone Plugin API
 
+> The PMMP-style plugin API refactor (class-based `cs::Plugin` SDK,
+> registries, dependency-ordered loading, trusted Lua) is documented in
+> [plugin-api/README.md](plugin-api/README.md). This document remains
+> the per-call reference for the Lua surface and the legacy C ABI.
+
 CurseStone plugins come in two load types, distinguished by what an
 operator puts into the `plugins/` folder:
 

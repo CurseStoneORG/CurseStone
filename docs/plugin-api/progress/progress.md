@@ -495,3 +495,82 @@ Risks / notes:
 
 What is next: F9 — migrate the four shipped plugins to the new API,
 deprecate the C ABI v1, and the docs/plugin-api/ documentation set.
+
+---
+
+## F9 — migration, legacy deprecation, documentation — DONE
+
+What was done:
+
+- `plugins/HelloCpp/`: the class-based port of HelloNative's feature
+  set — lifecycle hooks, PlayerJoin/PlayerChat MONITOR listeners through
+  the real EventManager, a subclassed `/hcpp` command via
+  `cs::registries::registerCommand`, a custom entity type via the shared
+  registry, a repeating heartbeat through the real ServerScheduler
+  cancelled on disable. Built by the `cursestone-example-cpp` target and
+  compile-checked by the suite.
+- The legacy C ABI v1 is officially DEPRECATED: PluginManager logs
+  `[Deprecation] '<name>' uses the legacy C ABI v1...` for every
+  vtable-style library (it still loads; the warning is the nudge). The
+  Lua plugins (SpawnProtection, FloatingTextDemo, MultiWorldTest) keep
+  running unchanged on the new loader — their surface is additive.
+- Scheduler shutdown safety: `ServerScheduler::purgeCancelled()` drops
+  cancelled/finished sync handlers and cancelled async bodies; shutdown
+  calls it AFTER the plugin hooks cancelled their tasks but BEFORE
+  `unloadAll()` — a plugin's queued std::functions are destroyed while
+  their library is still mapped. Found via a real SIGSEGV the HelloCpp
+  heartbeat exposed (cancel() only marks; the erasure used to wait for a
+  tick that shutdown never runs).
+- Documentation set: this directory now carries README (index),
+  architecture, native-sdk, lua-api, registries, events, versioning
+  (API + ABI version + hash rules), migration (worked table + operator
+  notes) and examples; docs/PLUGINS.md points here and keeps its role as
+  the per-call reference.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%): the suite now also boots the
+  two shipped examples — HelloCpp enables (`Plugin enabled: HelloCpp
+  v1.0.0 [native] by CurseStoneORG`) and HelloNative loads behind the
+  deprecation warning. All F2..F8 assertions re-run in both packet-hook
+  boots; exit 0 on `stop`.
+- Regression: SpawnProtection, FloatingTextDemo, MultiWorldTest +
+  HelloNative.so load, enable, and shut down cleanly (exit 0, no
+  errors); the deprecation warning appears exactly once for the legacy
+  library.
+
+Decisions:
+
+- The scheduler purge lives in Server::shutdown (not in
+  PluginManager::unloadAll) — the scheduler owns the handlers, and the
+  ordering rule "purge after disableAll, before unloadAll" is where the
+  lifetime contract lives.
+- The Lua plugins were verified rather than rewritten: their surface is
+  unchanged by design (additive evolution), and the new features they
+  can adopt are documented in plugin-api/lua-api.md.
+
+Risks / notes:
+
+- A class-based plugin that forgets to cancel a scheduled task in
+  onDisable would leave its callback past the dlclose — the contract is
+  documented in native-sdk.md / migration.md and the examples model it.
+
+---
+
+## FINAL STATUS (all phases DONE)
+
+| Phase | Commit | Tests |
+| ----- | ------ | ----- |
+| F1 SDK exportable | 4c35073 | plugin_api_sdk_link |
+| F2 cs::Plugin + deps | f4b4613 | plugin_api (dep order, config, E1009) |
+| F3 public Server | b944d91 | plugin_api (facade markers) |
+| F4 events | fff1098 | plugin_api (priority ladder, custom events) |
+| F5 registries | 24485c2 | plugin_api (/plugtest exercise, crash fixes) |
+| F6 packet hooks | 429c799 | plugin_api (two boots, gate OFF/ON) |
+| F7 inter-plugin | 5ca2090 | plugin_api (getPlugin + service) |
+| F8 Lua + ABI hash | 9b6b9d4 | plugin_api (trusted/sandbox/custom, E1010) |
+| F9 migration + docs | (this commit) | plugin_api (examples boot, deprecation) |
+
+`ctest -R plugin_api` is green end to end; the legacy plugin set and the
+examples all boot and shut down with exit 0. Windows (core lib + minimal
+exe) remains the optional final phase, untouched by design.

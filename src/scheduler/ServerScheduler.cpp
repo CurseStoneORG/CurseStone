@@ -28,6 +28,7 @@
 // and collects their completion callbacks for execution on the main
 // thread during the next tick.
 #include "ServerScheduler.h"
+#include "utils/MainLogger.hpp"
 #include "AsyncPool.h"
 #include "../Server.h"
 #include "../utils/MainLogger.hpp"
@@ -169,6 +170,45 @@ uint64_t ServerScheduler::scheduleAsync(std::shared_ptr<AsyncTask> task, int del
     });
 
     return task_id;
+}
+
+size_t ServerScheduler::purgeCancelled() {
+    size_t removed = 0;
+    {
+        std::lock_guard<std::mutex> lk(mtx_);
+        auto it = handlers_.begin();
+        while (it != handlers_.end()) {
+            Task* t = (*it)->task();
+            if (!t || t->isCancelled()) {
+                it = handlers_.erase(it);
+                ++removed;
+            } else {
+                ++it;
+            }
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(completion_mtx_);
+        auto it = completion_queue_.begin();
+        while (it != completion_queue_.end()) {
+            if ((*it)->isCancelled()) {
+                it = completion_queue_.erase(it);
+                ++removed;
+            } else {
+                ++it;
+            }
+        }
+        auto fit = in_flight_async_.begin();
+        while (fit != in_flight_async_.end()) {
+            if (!fit->second || fit->second->isCancelled()) {
+                fit = in_flight_async_.erase(fit);
+                ++removed;
+            } else {
+                ++fit;
+            }
+        }
+    }
+    return removed;
 }
 
 bool ServerScheduler::cancel(uint64_t task_id) {

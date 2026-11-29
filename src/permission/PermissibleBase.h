@@ -24,6 +24,7 @@
 // map of permission nodes to boolean values. Wildcards are
 // expanded lazily on lookup.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Permissible.h"
 #include <string>
 #include "PermissionAttachment.h"
@@ -31,7 +32,7 @@
 #include <memory>
 #include <vector>
 namespace cursestone::permission {
-class PermissibleBase : public Permissible {
+class CS_API PermissibleBase : public Permissible {
   public:
     bool hasPermission(const std::string& name) const override;
     void recalculatePermissions() override;

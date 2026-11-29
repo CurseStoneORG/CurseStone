@@ -15,7 +15,7 @@
 # Pulls in the server binary and every test plugin. The Lua test plugins
 # are plain files: run_tests.py copies them from the source tree.
 add_custom_target(plugin_api_suite
-    DEPENDS CurseStone
+    DEPENDS CurseStone cursestone-example-cpp cursestone-example-plugin
     COMMENT "Building the plugin_api test suite (server + test plugins)"
 )
 

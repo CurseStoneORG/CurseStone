@@ -1,0 +1,97 @@
+# The Lua API
+
+A Lua plugin is a folder: `plugins/<Name>/plugin.yml` with the entry
+script under `src/`. The VM is Lua 5.4, opened per plugin.
+
+```yaml
+# plugins/MyPlugin/plugin.yml
+name: MyPlugin
+main: src/main.lua
+api: 1.0.3
+version: 1.0.0
+author: YourName
+trusted: true        # OPTIONAL — see the sandbox section
+depend: [OtherPlugin]       # hard dependency (same graph as natives)
+softdepend: [ChatTools]     # soft ordering
+loadBefore: [Motd]          # ordering hint
+```
+
+The entry script returns a table with optional `onEnable` / `onDisable`.
+
+## Sandbox vs trusted
+
+DEFAULT (sandboxed): only the safe libraries open (`base`, `string`,
+`table`, `math`, `utf8`); `io`, `os`, `package` and `debug` never exist,
+`dofile`/`loadfile`/`load` are removed, and a per-call instruction/time
+circuit breaker trips on runaway code (the plugin is disabled with a
+diagnostic).
+
+`trusted: true` in plugin.yml: the operator's explicit opt-out. The VM
+opens the FULL standard library and runs WITHOUT the breaker; a warning
+line says so once. Trust the file like you trust the operator seat.
+
+## Events
+
+```lua
+events.on("PlayerJoin", function(e)
+    log.info("join: " .. e.player)
+    -- e.cancel()            -- cancellable events only
+end)
+
+-- priority + ignoreCancelled (LOWEST / LOW / NORMAL / HIGH / HIGHEST /
+-- MONITOR), dispatched through the SAME core bus the natives use:
+events.on("EntityDamage", function(e)
+    if e.amount > 10 then e.cancel() end
+end, "HIGHEST", true)
+```
+
+Event names and fields: see [events.md](events.md).
+
+## Plugin-defined custom events
+
+An event name the core does not know becomes a plugin-defined custom
+event (VM-local):
+
+```lua
+events.on("MyReady", function(e)
+    log.info("ready, stage=" .. tostring(e.stage))
+end)
+
+events.fire("MyReady", { stage = 1 })   -- table by reference: handlers
+                                        -- see each other's mutations
+```
+
+## Commands
+
+```lua
+commands.register("greet", { description = "Say hi", permission = "" }, function(sender, args)
+    commands.reply(sender, "hi " .. sender)
+end)
+```
+
+Permission vocabulary: `""` public, `"op"` operators + console, any other
+string a permission node. Aliases (`commands.registerAlias`) behave like
+the native map's.
+
+## The `registries` table (same store the natives write)
+
+```lua
+registries.registerEntity(91, "lua_bot", { "lbot" }, 25)  -- id, name, aliases, max health
+local ok = registries.registerItem(300)                    -- simple custom item
+registries.registerEffect(40, "plugin_glow")               -- custom effect id
+registries.enablePacketHooks()                             -- needs the operator flag too
+```
+
+Everything registered is consulted by the core: `world:spawnEntity
+("lua_bot", ...)` resolves through the same registry the native
+`spawnMob` uses. Registrations retire automatically when the plugin is
+disabled. Generators and recipes are native-only (a generator needs a
+C++ factory; recipes need C++ ItemStack construction).
+
+## Data, scheduler, worlds, players
+
+`data.*` (jailed to the plugin folder), `scheduler.later/every/cancel`,
+`server.*`, `player.*` and the world handles (`world:setBlock`,
+`world:spawnEntity`, particles, floating text, ...) keep their
+established surface — see `docs/PLUGINS.md` for the full per-call
+reference; this document only covers what F8 changed.

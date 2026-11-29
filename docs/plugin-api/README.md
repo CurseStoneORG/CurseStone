@@ -1,0 +1,36 @@
+# CurseStone Plugin API (PMMP-style)
+
+This directory documents the plugin API introduced on branch
+`refactor-plugin-api`: no artificial limits, the REAL server classes
+(`Server`, `EventManager`, `CommandMap`, `ServerScheduler`, `World`,
+`Player`, registries) exposed to plugins, and registries a plugin can
+ADD things to that the software does not ship.
+
+| Document | Contents |
+| -------- | -------- |
+| [architecture.md](architecture.md) | How the SDK is built: libcursestone-sdk, CS_API visibility, the three plugin backends, threading. |
+| [native-sdk.md](native-sdk.md) | The native SDK: `cs::Plugin`, the `CS_PLUGIN` macro, the `cs::Server` facade, dependency declarations. |
+| [lua-api.md](lua-api.md) | The Lua surface: sandbox vs `trusted: true`, `events.on` with priority, plugin-defined custom events, the `registries` table. |
+| [registries.md](registries.md) | Everything a plugin can REGISTER: entity types, items, blocks, recipes, generators, effects, commands, services, packet-hook arming. |
+| [events.md](events.md) | The event families, priorities, cancellation rules, custom events, and the packet hooks. |
+| [versioning.md](versioning.md) | ABI stability: `CS_PLUGIN_ABI_VERSION`, the ABI hash, `apiSize`, what may move and what never does. |
+| [migration.md](migration.md) | Porting guide: legacy C ABI v1 (deprecated) and old Lua plugins to the new surface. |
+| [examples.md](examples.md) | The shipped examples and the test suite: what they prove and how to run them. |
+
+## The one-paragraph version
+
+A plugin is a bare `.so`/`.dll` in `plugins/` (native) or a folder with a
+`plugin.yml` (Lua). Native plugins subclass `cs::Plugin`, stamp a
+descriptor with the `CS_PLUGIN` macro and link `cursestone::sdk`; the
+server orders loads by the dependency graph (`depend` / `softdepend` /
+`loadBefore`), injects a `cs::Server` facade that hands out REAL objects
+(`World*`, `Player*`, the managers) and every callback runs on the main
+thread with error isolation. Lua plugins run in a sandboxed VM by
+default; `trusted: true` removes the sandbox and the VM limits. Both
+languages write into the same extension registries, and the legacy C ABI
+v1 keeps loading with a deprecation warning.
+
+## Status
+
+See [progress/progress.md](progress/progress.md) for the phase-by-phase
+log (F1..F9), what was tested and the open risks.
