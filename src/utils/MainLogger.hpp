@@ -29,11 +29,12 @@
  */
 #pragma once
 #include "MainLogger.h"
+#include "cursestone/CsExport.h"
 #include <string>
 
 namespace cursestone::utils {
 
-class MainLogger {
+class CS_API MainLogger {
   public:
     static MainLogger& get() {
         static MainLogger inst;

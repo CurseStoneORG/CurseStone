@@ -3,11 +3,10 @@
  _____                     _____ _
 /  __ \                   /  ___| |
 | /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
-| |   | | | | '__/ __|/ _ \`--. \ __/ _ \| '_ \ / _ \
 | \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
  \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___|
 
- * CurseStone | Open Source Server Software
+ * CurseStone | Open Source server Software
  *
  * Copyright (C) 2026 CurseStoneORG
  *
@@ -20,7 +19,6 @@
  * License: https://www.gnu.org/licenses/lgpl-3.0.html
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
- */
 ]]
 
 cmake_minimum_required(VERSION 3.20)
@@ -62,6 +60,11 @@ elseif(WIN32)
 endif()
 
 # ---- Sources ----
+# The whole core lives in the cursestone-sdk SHARED library; the
+# CurseStone executable is the thin launcher (signal wiring + main TU)
+# linked on top of it. Native class-based plugins (include/cursestone/)
+# link libcursestone-sdk too, so a plugin and the server share one copy
+# of every singleton.
 file(GLOB_RECURSE SOURCES_C CONFIGURE_DEPENDS
     src/**/*.c
     src/*.c
@@ -72,7 +75,44 @@ file(GLOB_RECURSE SOURCES_CXX CONFIGURE_DEPENDS
     src/*.cpp
 )
 
-add_executable(CurseStone ${SOURCES_C} ${SOURCES_CXX})
+# The launcher TU stays out of the SDK: it is the only definition of main().
+list(REMOVE_ITEM SOURCES_CXX
+    ${CMAKE_SOURCE_DIR}/src/CurseStone.cpp
+)
+
+add_library(cursestone-sdk SHARED ${SOURCES_C} ${SOURCES_CXX})
+add_library(cursestone::sdk ALIAS cursestone-sdk)
+
+# CURSESTONE_SDK_BUILD flips CS_API (include/cursestone/CsExport.h) into
+# its exporting form while the core itself is compiled.
+target_compile_definitions(cursestone-sdk PRIVATE CURSESTONE_SDK_BUILD=1)
+
+target_include_directories(cursestone-sdk
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/world/generator
+)
+
+# Hidden by default: only CS_API-marked declarations leave the library.
+# Keeps the exported surface exactly the documented plugin API.
+set_target_properties(cursestone-sdk PROPERTIES
+    C_VISIBILITY_PRESET hidden
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON
+    VERSION ${PROJECT_VERSION}
+    SOVERSION 1
+    EXPORT_NAME sdk
+)
+
+add_executable(CurseStone src/CurseStone.cpp)
+
+target_include_directories(CurseStone PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src
+)
 
 # ---- AVX2 noise kernels ----
 # Only the kernel TU gets the ISA flag (never a global -march): the rest
@@ -90,14 +130,10 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "(x86)|(X86)|(amd64)|(AMD64)|(i.86)")
     endif()
 endif()
 
-target_include_directories(CurseStone PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
-    ${CMAKE_SOURCE_DIR}/src/world/generator
-)
-
 # ---- Lua 5.4 ----
 # Lua is bundled in third_party/lua and compiled as a static library.
-# It remains available for the server's plugin system.
+# It is linked PRIVATE into the SDK: the Lua runtime is an implementation
+# detail of the plugin loader, plugins never link lua directly.
 file(GLOB LUA_SOURCES
     ${CMAKE_SOURCE_DIR}/third_party/lua/*.c
 )
@@ -106,9 +142,12 @@ list(FILTER LUA_SOURCES EXCLUDE REGEX ".*/(lua|luac)\\.c$")
 
 add_library(lua STATIC ${LUA_SOURCES})
 
+# Compiled into the shared SDK: position-independent code is required,
+# otherwise the final link of libcursestone-sdk rejects the archive.
 set_target_properties(lua PROPERTIES
     C_STANDARD 99
     C_EXTENSIONS ON
+    POSITION_INDEPENDENT_CODE ON
 )
 
 target_include_directories(lua PUBLIC
@@ -130,12 +169,23 @@ target_compile_options(lua PRIVATE
 # default), so no extra thread library is required there.
 find_package(Threads REQUIRED)
 
-target_link_libraries(CurseStone PRIVATE
+target_link_libraries(cursestone-sdk PRIVATE
     Threads::Threads
     lua
 )
 
+# The launcher links the SDK; Threads stays a direct dependency for the
+# console reader plumbing the launcher TU instantiates.
+target_link_libraries(CurseStone PRIVATE
+    cursestone-sdk
+    Threads::Threads
+)
+
 # ---- Backtraces with symbols in crash dumps ----
+# Kept exactly as before the SDK split: the launcher exports its own
+# symbols so a crash inside main() still symbolizes (the core's frames
+# resolve through libcursestone-sdk's debug info). The pre-existing
+# ENABLE_EXPORTS stays ON.
 set_target_properties(CurseStone PROPERTIES
     ENABLE_EXPORTS ON
 )
@@ -144,6 +194,7 @@ if(MSVC)
     # Emit the PDB in Release too (default Release links without /DEBUG,
     # which would throw the /Zi compile info away at link time).
     target_link_options(CurseStone PRIVATE /DEBUG)
+    target_link_options(cursestone-sdk PRIVATE /DEBUG)
 endif()
 
 if(APPLE)
@@ -153,32 +204,74 @@ endif()
 # ---- zlib (packet compression) ----
 find_package(ZLIB REQUIRED)
 
-target_link_libraries(CurseStone PRIVATE ZLIB::ZLIB)
+target_link_libraries(cursestone-sdk PRIVATE ZLIB::ZLIB)
 
 # ---- Optional LevelDB ----
 include(${CMAKE_SOURCE_DIR}/cmake/FindLevelDB.cmake)
 
 if(LEVELDB_FOUND)
-    target_link_libraries(CurseStone PRIVATE ${LEVELDB_LIBRARIES})
+    target_link_libraries(cursestone-sdk PRIVATE ${LEVELDB_LIBRARIES})
 
-    target_include_directories(CurseStone PRIVATE
+    target_include_directories(cursestone-sdk PRIVATE
         ${LEVELDB_INCLUDE_DIRS}
     )
 
-    target_compile_definitions(CurseStone PRIVATE
+    target_compile_definitions(cursestone-sdk PRIVATE
         CURSESTONE_LEVELDB=1
     )
 endif()
 
 # ---- POSIX dl ----
 if(UNIX)
-    target_link_libraries(CurseStone PRIVATE dl)
+    target_link_libraries(cursestone-sdk PRIVATE dl)
 endif()
 
 # ---- Android NDK specifics ----
 if(ANDROID)
-    target_link_libraries(CurseStone PRIVATE log android)
+    target_link_libraries(cursestone-sdk PRIVATE log android)
 endif()
+
+# ---- SDK package (find_package(CurseStone)) ----
+# Installs libcursestone-sdk plus include/cursestone/ and a CMake package
+# so external plugin projects do:
+#   find_package(CurseStone 1.0 REQUIRED)
+#   target_link_libraries(MyPlugin PRIVATE cursestone::sdk)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+install(TARGETS cursestone-sdk
+    EXPORT CurseStoneTargets
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+install(DIRECTORY include/cursestone
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+install(EXPORT CurseStoneTargets
+    NAMESPACE cursestone::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CurseStone
+)
+
+configure_package_config_file(
+    ${CMAKE_SOURCE_DIR}/cmake/CurseStoneConfig.cmake.in
+    ${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CurseStone
+)
+
+write_basic_package_version_file(
+    ${CMAKE_BINARY_DIR}/cmake/CurseStoneConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+    ${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake
+    ${CMAKE_BINARY_DIR}/cmake/CurseStoneConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CurseStone
+)
 
 # ---- Test bot harness (standalone protocol-84 client) ----
 # A real-shaped 0.15.10 client used to exercise the running server:
@@ -203,11 +296,22 @@ if(WIN32)
     target_link_libraries(cursestone-bot PRIVATE ws2_32)
 endif()
 
-# ---- Example native plugin (C ABI .so/.dll; opt-in build) ----
-# Compiles plugins/HelloNative against the SDK header so a plugin-side
-# break of the NativeAPI.h contract shows up in CI. Kept out of the
-# default build on purpose; produce the library with:
+# ---- Plugin API test suite (test/plugin_api) ----
+# Exercises the class-based SDK the way a real plugin does: the test
+# plugins below are real shared libraries built against the same public
+# headers, and plugin_api_tests drives them through PluginManager.
+# Opt-in targets, registered with CTest under the plugin_api label — run
+# them with:  ctest -R plugin_api
+enable_testing()
+add_subdirectory(test/plugin_api)
+
+# ---- Example native plugin (legacy C ABI .so/.dll; opt-in build) ----
+# Compiles plugins/HelloNative against the legacy C ABI header so a
+# plugin-side break of the NativeAPI.h contract shows up in CI. Kept out
+# of the default build on purpose; produce the library with:
 #   cmake --build . --target cursestone-example-plugin
+# (The class-based successor lives in plugins/HelloCpp/, built by
+# test/plugin_api/CMakeLists.txt alongside the API test suite.)
 add_library(cursestone-example-plugin SHARED EXCLUDE_FROM_ALL
     plugins/HelloNative/src/HelloNative.cpp
 )

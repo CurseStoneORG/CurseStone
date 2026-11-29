@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+
+# CurseStoneConfig.cmake — consumed by external plugin projects:
+#   find_package(CurseStone 1.0 REQUIRED)
+#   target_link_libraries(MyPlugin PRIVATE cursestone::sdk)
+# The exported target carries include/cursestone/ and the CS_API ABI of
+# the release this package was generated from.
+include("${CMAKE_CURRENT_LIST_DIR}/CurseStoneTargets.cmake")
+
+check_required_components(CurseStone)

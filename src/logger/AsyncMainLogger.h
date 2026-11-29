@@ -57,6 +57,7 @@
 #pragma once
 
 #include "../utils/Logger.h"
+#include "cursestone/CsExport.h"
 #include "../utils/ThreadPort.h"
 #include <stdbool.h>
 #include <stdio.h>
@@ -121,7 +122,9 @@ void mcp_main_logger_async_init(const char* log_path, bool colored);
 
 // Shutdown: signals the worker, waits for it to drain + join.
 // Call once at process exit (after the tick loop has stopped).
-void mcp_main_logger_async_destroy(void);
+// Exported (CS_API): the launcher TU calls it from main() across the
+// SDK boundary.
+CS_API void mcp_main_logger_async_destroy(void);
 
 // Get the singleton instance. The vtable is at offset 0, so this
 // pointer can be cast to `mcp_logger_t*` directly.

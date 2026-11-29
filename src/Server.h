@@ -36,6 +36,7 @@
 // Commands are dispatched from the console or player chat.
 #pragma once
 #include "CurseStone.h"
+#include "cursestone/CsExport.h"
 #include "nbt/tag/Tag.h" // cursestone::nbt::Tag
 #include <string>
 #include <vector>
@@ -93,7 +94,7 @@ inline NbtPtr adoptNbt(cursestone::nbt::Tag* t) {
 /**
  * @brief Server singleton for startup, ticking, and shutdown.
  */
-class Server {
+class CS_API Server {
   public:
     static Server& getInstance() {
         static Server instance;
