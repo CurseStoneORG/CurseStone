@@ -24,6 +24,7 @@
 // Base class for inventory items. Subclasses are registered instances
 // retrieved through Item::get(id).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -34,7 +35,7 @@ class Player; // Provides the hunger and eating effect hooks.
 }
 
 namespace cursestone::item {
-class Item {
+class CS_API Item {
   public:
     Item(uint16_t id, uint8_t meta = 0, int count = 1) : id_(id), meta_(meta), count_(count) {
     }

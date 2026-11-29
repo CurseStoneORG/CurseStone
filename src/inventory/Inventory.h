@@ -31,6 +31,7 @@
 // public surface but adapt signatures to C++ (std::vector instead of
 // Item[], shared_ptr<Player> instead of Player, etc.).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "item/ItemStack.h"
 #include "InventoryType.h"
 #include <vector>
@@ -45,7 +46,7 @@ class Player; // forward
 
 namespace inventory {
 
-class Inventory {
+class CS_API Inventory {
   public:
     static constexpr int MAX_STACK = 64;
 

@@ -34,16 +34,16 @@
 // links cursestone::sdk). Drop the produced HelloCpp.so into plugins/.
 #include "cursestone/Plugin.h"
 #include "cursestone/Registries.h"
-#include "event/EventManager.h"
-#include "event/EventPriority.h"
-#include "event/player/PlayerJoinEvent.h"
-#include "event/player/PlayerChatEvent.h"
-#include "event/plugin/PluginEnableEvent.h"
-#include "scheduler/ServerScheduler.h"
-#include "scheduler/CallbackTask.h"
-#include "command/Command.h"
-#include "command/CommandSender.h"
-#include "Player.h"
+#include "cursestone/core/event/EventManager.h"
+#include "cursestone/core/event/EventPriority.h"
+#include "cursestone/core/event/player/PlayerJoinEvent.h"
+#include "cursestone/core/event/player/PlayerChatEvent.h"
+#include "cursestone/core/event/plugin/PluginEnableEvent.h"
+#include "cursestone/core/scheduler/ServerScheduler.h"
+#include "cursestone/core/scheduler/CallbackTask.h"
+#include "cursestone/core/command/Command.h"
+#include "cursestone/core/command/CommandSender.h"
+#include "cursestone/core/Player.h"
 #include <cstdio>
 #include <memory>
 

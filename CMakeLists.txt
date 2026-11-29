@@ -96,6 +96,52 @@ target_include_directories(cursestone-sdk
         ${CMAKE_SOURCE_DIR}/src/world/generator
 )
 
+# F10: the real-class mirror. Plugins must never include the source tree,
+# but the no-limits API hands out REAL core objects (World*, Player*,
+# entity::Entity subclasses...), so every core header a plugin can
+# legally include is exposed under the SDK prefix at
+#   <cursestone/core/<same relative layout as src/>>
+# A plugin writes:
+#   #include <cursestone/core/entity/Entity.h>
+#   #include <cursestone/core/world/World.h>
+#   #include <cursestone/core/Player.h>
+# The mirror keeps src/'s own include style, and the core/ subtree is
+# isolated from the facade headers, so both include styles resolve:
+#   - relative includes ("math/Vector3.h", "Entity.h", "Server.h") inside
+#     the mirror subtree (the mirror ships its own copy of every header,
+#     including the core Server.h that the cs::Server facade does not
+#     shadow), and
+#   - root-relative includes ("cursestone/CsExport.h") via the normal
+#     include dir — they land on the real facade headers.
+# In-tree the mirror is a configure-time copy into the build dir; the
+# installed SDK ships the same layout via the install(DIRECTORY) rule in
+# the package section below.
+file(GLOB_RECURSE CS_SDK_SRC_HEADERS
+    ${CMAKE_SOURCE_DIR}/src/*.h
+    ${CMAKE_SOURCE_DIR}/src/*.hpp
+)
+list(SORT CS_SDK_SRC_HEADERS)
+file(COPY ${CMAKE_SOURCE_DIR}/src/
+    DESTINATION ${CMAKE_BINARY_DIR}/include/cursestone/core
+    FILES_MATCHING
+    PATTERN "*.h"
+    PATTERN "*.hpp"
+)
+# A src header edit re-runs the configure step so the build-tree mirror
+# (and the ABI hash below) can never go stale mid-session.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CS_SDK_SRC_HEADERS})
+
+# In-tree consumers get the mirror through the build dir; external plugin
+# projects get the installed copy through the INSTALL_INTERFACE below.
+target_include_directories(cursestone-sdk
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/include/cursestone/core>
+)
+target_include_directories(cursestone-sdk
+    INTERFACE $<INSTALL_INTERFACE:include/cursestone/core>
+)
+
 # Hidden by default: only CS_API-marked declarations leave the library.
 # Keeps the exported surface exactly the documented plugin API.
 set_target_properties(cursestone-sdk PROPERTIES
@@ -238,18 +284,20 @@ endif()
 # server whose SDK differs. In-tree targets get the define here; external
 # plugin projects read the same value from the installed
 # CurseStoneConfig.cmake (CurseStone_ABI_HASH).
-set(CS_ABI_HEADER_FILES
-    ${CMAKE_SOURCE_DIR}/include/cursestone/Config.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/CsExport.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/Forward.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/Logger.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/Plugin.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/PluginDescriptor.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/Registries.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/Server.h
-    ${CMAKE_SOURCE_DIR}/include/cursestone/Version.h
-    ${CMAKE_SOURCE_DIR}/src/plugin/NativeAPI.h
+#
+# F10: the plugin surface is every header a plugin can compile against —
+# the public facade headers (include/cursestone/*.h) AND the real core
+# headers the <cursestone/core/...> mirror installs (entity, world,
+# player, block, item, event, scheduler, command...). Both trees are
+# hashed, so a plugin built against one layout refuses to load against a
+# server whose layout differs. (The legacy C ABI contract header rides
+# inside src/plugin/ until that ABI is retired.)
+file(GLOB_RECURSE CS_ABI_HEADER_FILES
+    ${CMAKE_SOURCE_DIR}/include/cursestone/*.h
+    ${CMAKE_SOURCE_DIR}/src/*.h
+    ${CMAKE_SOURCE_DIR}/src/*.hpp
 )
+list(SORT CS_ABI_HEADER_FILES)
 set(CS_ABI_BLOB "")
 foreach(_h IN LISTS CS_ABI_HEADER_FILES)
     if(EXISTS "${_h}")
@@ -282,6 +330,28 @@ install(TARGETS cursestone-sdk
 
 install(DIRECTORY include/cursestone
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+# F10 — the real-class mirror. Plugins must never reach into the source
+# tree, but the no-limits API hands out REAL core objects (World*,
+# Player*, entity::Entity subclasses...), so every core header a plugin
+# can legally include is installed under the SDK prefix at
+#   <prefix>/include/cursestone/core/<same relative layout as src/>
+# A plugin writes:
+#   #include <cursestone/core/entity/Entity.h>
+#   #include <cursestone/core/world/World.h>
+#   #include <cursestone/core/Player.h>
+# The mirror keeps src/'s own include style, so the installed tree
+# resolves itself two ways:
+#   - relative includes ("math/Vector3.h", "Entity.h") via the extra
+#     INTERFACE include dir <prefix>/include/cursestone/core below, and
+#   - root-relative includes ("cursestone/CsExport.h") via the normal
+#     <prefix>/include dir — they land on the real facade headers.
+install(DIRECTORY src/
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/cursestone/core
+    FILES_MATCHING
+    PATTERN "*.h"
+    PATTERN "*.hpp"
 )
 
 install(EXPORT CurseStoneTargets
@@ -376,11 +446,10 @@ add_library(cursestone-example-cpp SHARED EXCLUDE_FROM_ALL
     plugins/HelloCpp/src/HelloCpp.cpp
 )
 
-# Deep access to the real event/scheduler classes: the supported "no
-# limits" path for in-tree example plugins (same as the test plugins).
-target_include_directories(cursestone-example-cpp PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
-)
+# F10: the example compiles ONLY against the installed-style SDK surface
+# (<cursestone/...> facades + the <cursestone/core/...> real-class mirror
+# coming from cursestone::sdk's INTERFACE include dirs) — no src/ access,
+# exactly like an external plugin project.
 
 set_target_properties(cursestone-example-cpp PROPERTIES
     PREFIX ""

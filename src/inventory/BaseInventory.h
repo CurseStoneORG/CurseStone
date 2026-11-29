@@ -29,6 +29,7 @@
 //
 // PlayerInventory extends this with hotbar + armor + held-slot logic.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Inventory.h"
 #include "InventoryHolder.h"
 #include <unordered_map>
@@ -36,7 +37,7 @@
 #include <string>
 namespace cursestone::inventory {
 
-class BaseInventory : public Inventory {
+class CS_API BaseInventory : public Inventory {
   public:
     BaseInventory(InventoryHolder* holder, std::shared_ptr<InventoryType> type);
     BaseInventory(InventoryHolder* holder, std::shared_ptr<InventoryType> type,

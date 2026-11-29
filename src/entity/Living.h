@@ -46,7 +46,7 @@ enum class DamageApply {
     KILLED = 2,
 };
 
-class Living : public Entity {
+class CS_API Living : public Entity {
   public:
     using Entity::Entity;
 

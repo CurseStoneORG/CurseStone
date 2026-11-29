@@ -33,6 +33,7 @@
 //
 // The "held slot" is the currently selected hotbar index (0..8).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BaseInventory.h"
 #include <array>
 namespace cursestone::inventory {
@@ -45,7 +46,7 @@ static constexpr int PLAYER_INV_ARMOR_COUNT = 4;
 static constexpr int PLAYER_INV_TOTAL = PLAYER_INV_MAIN_SIZE + PLAYER_INV_ARMOR_COUNT; // 40
 static constexpr int PLAYER_INV_HOTBAR_SIZE = 9;
 
-class PlayerInventory : public BaseInventory {
+class CS_API PlayerInventory : public BaseInventory {
   public:
     // Backward-compat constants.
     static constexpr int SIZE = PLAYER_INV_MAIN_SIZE;         // 36

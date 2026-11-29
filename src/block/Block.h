@@ -24,6 +24,7 @@
 // is a singleton flyweight (one instance per block id). Mirrors
 // block/Block in spirit.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CurseStone.h" // math::Vector3 alias
 #include <cstdint>
 #include <string>
@@ -32,7 +33,7 @@
 #include "math/AxisAlignedBB.h"
 #include "world/Position.h"
 namespace cursestone::block {
-class Block {
+class CS_API Block {
   public:
     virtual ~Block() = default;
     // Numeric block id (0..255).
