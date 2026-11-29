@@ -138,7 +138,26 @@ class Client:
 
     # ---- send ----------------------------------------------------------
     def send_raw(self, payload: bytes):
-        self.sock.sendto(payload, (self.host, self.port))
+        # Short send timeout instead of a full block: the server's login
+        # chunk burst (~3.5 MB) can fill this client's receive buffer, and
+        # a sendto that blocks forever while the server's RakNet thread is
+        # itself blocked inside sendto(deadlocked peer) starves the ACK
+        # stream and gets the session swept. A locally dropped ACK is
+        # always recoverable (reliable frames retransmit); game-layer
+        # sends ride the same path but at login time the buffers are
+        # still empty, so the practical risk window is the ACK flood.
+        deadline = time.time() + 2.0
+        while True:
+            try:
+                self.sock.settimeout(0.02)
+                self.sock.sendto(payload, (self.host, self.port))
+                self.sock.settimeout(0.2)
+                return
+            except (socket.timeout, BlockingIOError, OSError):
+                self.sock.settimeout(0.2)
+                if time.time() > deadline:
+                    return
+                time.sleep(0.004)
 
     def send_encapsulated(self, inner: bytes, reliability: int = 3,
                           order_channel: int = 0):
@@ -225,7 +244,14 @@ class Client:
             except socket.timeout:
                 continue
             except OSError:
-                break
+                # UDP sockets surface transient ICMP errors (a lost datagram
+                # to a momentarily-full peer queue, for one) as ECONNREFUSED
+                # on the NEXT recvfrom. Breaking the thread there killed every
+                # ACK/pong stream mid-session and the sweep reaped the client
+                # ~5s later ("silent for the last Ns" in the loss reports).
+                # The real client's network thread never dies on a receive
+                # hiccup: keep servicing the socket while the session lives.
+                continue
             if not data:
                 continue
             if data[0] in (ACK, NACK):

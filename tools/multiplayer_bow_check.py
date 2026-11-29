@@ -243,8 +243,13 @@ class BowClient(Client):
         self.player_action(ACTION_RELEASE_ITEM)
 
     def move_to(self, x, y, z, yaw=0.0, pitch=0.0):
+        # The MovePlayer wire Y is the EYE height; callers pass the FEET
+        # position, so lift it by the 1.62 eye offset the server subtracts
+        # back (Player::handleMovePlayer). Without this the server parks the
+        # body 1.62 blocks inside the ground and arrows spawn at knee level,
+        # sticking into the grass layer on their first tick.
         body = (bytes([MOVE_PLAYER]) + struct.pack(">q", self.eid) +
-                struct.pack(">fff", x, y, z) +
+                struct.pack(">fff", x, y + 1.62, z) +
                 struct.pack(">fff", yaw, yaw, pitch) +
                 bytes([0, 1]))
         self.send_game(body)
