@@ -93,59 +93,59 @@ using EntityFactory = std::function<std::shared_ptr<cursestone::entity::Entity>(
 /** @brief Registers a mob type (id + name + aliases + era health).
  *  @return false when the id, name or an alias collides with a built-in
  *  or another plugin's registration. */
-bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
+CS_API bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
                         const std::vector<std::string>& aliases, float maxHealth);
 
 /** @brief F10 overload: registers a plugin-built entity type. Every
  *  spawn of @p id constructs through @p factory and the world presents
  *  the body with @p kind on the wire. Factory-bearing types despawn all
  *  their live entities when the plugin disables or reloads. */
-bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
+CS_API bool registerEntityType(Plugin* plugin, int32_t id, const std::string& name,
                         const std::vector<std::string>& aliases, float maxHealth,
                         EntityFactory factory,
                         EntityWireKind kind = EntityWireKind::Mob);
 
 /** @brief Registers a custom item; Item::get(id) answers immediately. */
-bool registerItem(Plugin* plugin, std::unique_ptr<cursestone::item::Item> item);
+CS_API bool registerItem(Plugin* plugin, std::unique_ptr<cursestone::item::Item> item);
 
 /** @brief Registers a plugin-authored command (cursestone::Command
  *  subclass). The core wraps it in an adapter so /plugins reload and
  *  shutdown always remove the command BEFORE the plugin library closes.
  *  @return false when the map is missing or the name is taken. */
-bool registerCommand(Plugin* plugin, std::unique_ptr<cursestone::Command> command);
+CS_API bool registerCommand(Plugin* plugin, std::unique_ptr<cursestone::Command> command);
 
 /** @brief Registers a custom block; block::Block::get(id) answers immediately. */
-bool registerBlock(Plugin* plugin, std::unique_ptr<cursestone::block::Block> block);
+CS_API bool registerBlock(Plugin* plugin, std::unique_ptr<cursestone::block::Block> block);
 
 /** @brief Appends a crafting recipe; every match call consults it. */
-bool registerRecipe(Plugin* plugin, std::unique_ptr<cursestone::inventory::Recipe> recipe);
+CS_API bool registerRecipe(Plugin* plugin, std::unique_ptr<cursestone::inventory::Recipe> recipe);
 
 /** @brief Registers a world generator name for Server::loadWorld. */
-bool registerGenerator(Plugin* plugin, const std::string& name, GeneratorFactory factory);
+CS_API bool registerGenerator(Plugin* plugin, const std::string& name, GeneratorFactory factory);
 
 /** @brief Registers a custom effect id (vanilla 1..23 are built in). */
-bool registerEffect(Plugin* plugin, int32_t id, const std::string& name);
+CS_API bool registerEffect(Plugin* plugin, int32_t id, const std::string& name);
 
 /** @brief True for vanilla effect ids and every registered custom id. */
-bool isValidEffectId(int32_t id);
+CS_API bool isValidEffectId(int32_t id);
 
 /** @brief Opts the plugin into the OPTIONAL PacketReceive/PacketSend
  *  hooks. Refused while the operator has not enabled
  *  settings.plugin-packet-hooks in cursestone.yml; arming is undone
  *  automatically when the plugin is disabled. */
-bool enablePacketHooks(Plugin* plugin);
+CS_API bool enablePacketHooks(Plugin* plugin);
 
-bool packetHooksArmed();
+CS_API bool packetHooksArmed();
 
 /** @brief Exports a named service owned by this plugin: any other plugin
  *  can look it up by name (shared_ptr type-erased; cast at the lookup).
  *  @return false when the name is taken (case-insensitive). */
-bool registerService(Plugin* plugin, const std::string& name,
+CS_API bool registerService(Plugin* plugin, const std::string& name,
                      std::shared_ptr<void> service);
 
 /** @brief Cross-plugin service lookup; null when no plugin exports it.
  *  Services die with their owning plugin (disable / reload). */
-std::shared_ptr<void> getService(const std::string& name);
+CS_API std::shared_ptr<void> getService(const std::string& name);
 
 /** @brief Typed convenience: getService + cast (nullptr when absent). */
 template <typename T>

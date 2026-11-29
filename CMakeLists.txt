@@ -271,6 +271,7 @@ target_link_libraries(cursestone-sdk PRIVATE
 target_link_libraries(CurseStone PRIVATE
     cursestone-sdk
     Threads::Threads
+    ${CMAKE_DL_LIBS} # the launcher's dladdr() crash-frame fallback
 )
 
 # ---- Backtraces with symbols in crash dumps ----
