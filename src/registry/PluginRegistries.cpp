@@ -224,6 +224,31 @@ const char* PluginRegistries::effectName(int32_t id) const {
     return nullptr;
 }
 
+// ---- inter-plugin services ----
+
+bool PluginRegistries::registerService(void* owner, std::string name,
+                                       std::shared_ptr<void> service) {
+    std::string key = lowerAscii(name);
+    if (key.empty() || !service || !owner)
+        return false;
+    std::lock_guard<std::mutex> lk(mtx_);
+    for (const auto& s : services_)
+        if (s.name == key)
+            return false;
+    services_.push_back(ServiceEntry{key, std::move(service), owner});
+    log().info("[Registry] service '" + key + "' exported");
+    return true;
+}
+
+std::shared_ptr<void> PluginRegistries::findService(const std::string& name) const {
+    std::string key = lowerAscii(name);
+    std::lock_guard<std::mutex> lk(mtx_);
+    for (const auto& s : services_)
+        if (s.name == key)
+            return s.service;
+    return nullptr;
+}
+
 // ---- packet hooks capability ----
 
 bool PluginRegistries::enablePacketHooks(void* owner) {
@@ -287,6 +312,16 @@ size_t PluginRegistries::removeOwner(void* owner) {
             ++removed;
         } else {
             ++hit;
+        }
+    }
+    auto sit = services_.begin();
+    while (sit != services_.end()) {
+        if (sit->owner == owner) {
+            log().info("[Registry] service '" + sit->name + "' retired");
+            sit = services_.erase(sit);
+            ++removed;
+        } else {
+            ++sit;
         }
     }
     return removed;

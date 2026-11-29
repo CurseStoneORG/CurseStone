@@ -32,6 +32,7 @@
 #include "command/ConsoleCommandSender.h"
 #include "event/EventManager.h"
 #include "plugin/PluginManager.h"
+#include "plugin/SdkPlugin.h"
 #include "scheduler/ServerScheduler.h"
 #include "world/World.h"
 
@@ -104,6 +105,17 @@ bool Server::dispatchCommand(const std::string& line) const {
     if (!map)
         return false;
     return map->dispatch(&sender, line);
+}
+
+Plugin* Server::getPlugin(const std::string& name) const {
+    // Only class-based plugins are cs::Plugin objects; the manager's
+    // find() answers for every backend, the downcast narrows to the
+    // class-based family and instance() hands the live object out.
+    auto* base = cursestone::plugin::PluginManager::get().find(name);
+    if (!base)
+        return nullptr;
+    auto* sdk = dynamic_cast<cursestone::plugin::SdkPlugin*>(base);
+    return sdk ? sdk->instance() : nullptr;
 }
 
 std::string Server::getMotd() const {

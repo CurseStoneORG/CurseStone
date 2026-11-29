@@ -198,6 +198,11 @@ def main(argv):
         if not wait_for(log_path, [expected_hooks], 10):
             failures.append(f"F6 packet-hooks gate marker missing (expected {expected_hooks!r})")
 
+        # --- 2f. F7 inter-plugin: getPlugin + service lookup ---
+        if not wait_for(log_path, [
+                "plugtest: getPlugin=TestDep enabled=1 service=42"], 10):
+            failures.append("F7 inter-plugin markers missing (getPlugin/service)")
+
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:
             failures.append("missing-dependency diagnostic (code 1009) not reported")

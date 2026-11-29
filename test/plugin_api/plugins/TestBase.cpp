@@ -84,6 +84,14 @@ class PlugTestCommand : public cursestone::Command {
         if (plugWorld)
             self->getServer()->unloadWorld("plugtestworld");
         log("plugtest: generator world=" + std::string(genOk ? "1" : "0"));
+
+        // 4. inter-plugin (F7): the sibling plugin object + its service.
+        auto* dep = self->getServer()->getPlugin("TestDep");
+        auto answer = cs::registries::getServiceAs<int>("testdep.answer");
+        log("plugtest: getPlugin=" +
+                std::string(dep ? dep->getName() : "null") +
+                " enabled=" + std::string(dep && dep->isEnabled() ? "1" : "0") +
+                " service=" + std::to_string(answer ? *answer : -1));
         return true;
     }
 

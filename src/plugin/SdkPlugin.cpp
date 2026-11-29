@@ -307,6 +307,7 @@ bool SdkPlugin::enable() {
     if (!instance_)
         return false;
     enabled_ = true;
+    instance_->enabled_ = true; // cs::Plugin::isEnabled() follows the backend
 
     try {
         if (!instance_->onEnable()) {

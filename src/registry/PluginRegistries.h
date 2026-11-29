@@ -119,6 +119,12 @@ class PluginRegistries {
     /** @brief Effect display name for an id (registry or built-in), or nullptr. */
     const char* effectName(int32_t id) const;
 
+    // ---- inter-plugin services (F7) ----
+    /** @brief Exports a named service owned by @p owner; false on collision. */
+    bool registerService(void* owner, std::string name, std::shared_ptr<void> service);
+    /** @brief Cross-plugin lookup (any owner); null when unknown. */
+    std::shared_ptr<void> findService(const std::string& name) const;
+
     // ---- packet hooks capability (F6) ----
     /** @brief Opts @p owner into PacketReceive/PacketSend hooks. Refused
      *  unless the operator enabled settings.plugin-packet-hooks. */
@@ -152,6 +158,12 @@ class PluginRegistries {
     std::vector<EffectInfo> effects_;
     std::vector<void*> hookOwners_;
     std::atomic<size_t> armed_hooks_{0};
+    struct ServiceEntry {
+        std::string name;
+        std::shared_ptr<void> service;
+        void* owner = nullptr;
+    };
+    std::vector<ServiceEntry> services_;
 };
 
 } // namespace cursestone::registry

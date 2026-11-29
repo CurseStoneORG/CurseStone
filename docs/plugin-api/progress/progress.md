@@ -391,3 +391,38 @@ Risks / notes:
 
 What is next: F7 — inter-plugin API: getPlugin(name) and exportable
 services.
+
+---
+
+## F7 — inter-plugin API: getPlugin(name) + exportable services — DONE
+
+What was done:
+
+- `cs::Server::getPlugin(name)`: returns the LIVE cs::Plugin object of a
+  class-based plugin (descriptor name). Lua and legacy C ABI plugins are
+  not cs::Plugin objects — they stay reachable through
+  getPluginManager()->find(name), and the facade documents that.
+- `cs::registries::registerService(plugin, name, shared_ptr<void>)` +
+  `getService(name)` + `getServiceAs<T>(name)`: type-erased named
+  services any plugin can look up. Owner-tracked: a plugin's services
+  retire automatically on disable/reload ("[Registry] service ...
+  retired"), so a consumer never holds a service past its provider.
+- Fixed while testing: cs::Plugin::isEnabled() never flipped for
+  class-based plugins (SdkPlugin::enable set only the backend flag);
+  the instance flag now follows the backend lifecycle.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%): TestDep exports the service
+  "testdep.answer" (int 42) at load; /plugtest (console-driven) resolves
+  `getPlugin("TestDep")` (enabled=1) and the typed service (42).
+- Regression: 4 pre-existing plugins load/shutdown cleanly (exit 0).
+
+Decisions:
+
+- Services are name-keyed (case-insensitive) with one owner each;
+  collisions are refused. shared_ptr<void> keeps the surface honest
+  without a template registry in the shared library.
+
+What is next: F8 — Lua surface generated from the same registry,
+sandbox vs trusted, and the native ABI hash validation.

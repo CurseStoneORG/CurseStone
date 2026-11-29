@@ -81,6 +81,18 @@ CS_API bool isValidEffectId(int32_t id) {
     return ::cursestone::registry::PluginRegistries::get().isValidEffectId(id);
 }
 
+CS_API bool registerService(cs::Plugin* plugin, const std::string& name,
+                            std::shared_ptr<void> service) {
+    if (!plugin)
+        return false;
+    return ::cursestone::registry::PluginRegistries::get().registerService(
+        plugin, name, std::move(service));
+}
+
+CS_API std::shared_ptr<void> getService(const std::string& name) {
+    return ::cursestone::registry::PluginRegistries::get().findService(name);
+}
+
 CS_API bool packetHooksArmed() {
     return ::cursestone::registry::PluginRegistries::get().packetHooksArmed();
 }

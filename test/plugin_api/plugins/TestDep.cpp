@@ -22,12 +22,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // TestDep — plugin_api test plugin with a HARD dependency on TestBase.
+// Exports a named service (F7) other plugins look up.
 //
 // The dependency-ordering proof: this plugin sits alphabetically BEFORE
 // TestBase.so in the scan order, so "TestDep enabled" landing after
 // "TestBase enabled" in the server log can only come from the
 // dependency graph, not from the alphabetical default.
 #include "cursestone/Plugin.h"
+#include "cursestone/Registries.h"
+#include <memory>
 
 namespace {
 class TestDepPlugin : public cs::Plugin {
@@ -35,6 +38,10 @@ class TestDepPlugin : public cs::Plugin {
     bool onLoad() override {
         // Runs only when the graph resolved TestBase first.
         getLogger().info("onLoad: dependency TestBase resolved");
+        // Export a service (F7): an int answer, type-erased on the wire.
+        auto answer = std::make_shared<int>(42);
+        bool ok = cs::registries::registerService(this, "testdep.answer", answer);
+        getLogger().info("service exported=%d", ok ? 1 : 0);
         return true;
     }
 

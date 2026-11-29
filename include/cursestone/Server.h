@@ -45,6 +45,8 @@
 
 namespace cs {
 
+class Plugin;
+
 class CS_API Server {
   public:
     /** @brief Not constructed by plugins: Plugin::getServer() hands it out. */
@@ -82,6 +84,13 @@ class CS_API Server {
     cursestone::Player* getPlayer(const std::string& name) const;
     /** @brief Snapshot of every online player (safe across ticks). */
     std::vector<cursestone::Player*> getOnlinePlayers() const;
+
+    // ---- inter-plugin (F7) ----
+    /** @brief The LIVE class-based plugin with that name (case-sensitive,
+     *  the descriptor name), or nullptr. Lua and legacy C ABI plugins are
+     *  not cs::Plugin objects — they are reachable through
+     *  getPluginManager()->find(name) instead. */
+    Plugin* getPlugin(const std::string& name) const;
 
     // ---- misc surface ----
     /** @brief Chat line to every connected player. */

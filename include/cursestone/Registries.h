@@ -104,9 +104,23 @@ bool isValidEffectId(int32_t id);
  *  automatically when the plugin is disabled. */
 bool enablePacketHooks(Plugin* plugin);
 
-/** @brief True while at least one armed plugin exists (the fire points'
- *  cheap gate; also tells a plugin whether ITS arming took effect). */
 bool packetHooksArmed();
+
+/** @brief Exports a named service owned by this plugin: any other plugin
+ *  can look it up by name (shared_ptr type-erased; cast at the lookup).
+ *  @return false when the name is taken (case-insensitive). */
+bool registerService(Plugin* plugin, const std::string& name,
+                     std::shared_ptr<void> service);
+
+/** @brief Cross-plugin service lookup; null when no plugin exports it.
+ *  Services die with their owning plugin (disable / reload). */
+std::shared_ptr<void> getService(const std::string& name);
+
+/** @brief Typed convenience: getService + cast (nullptr when absent). */
+template <typename T>
+std::shared_ptr<T> getServiceAs(const std::string& name) {
+    return std::static_pointer_cast<T>(getService(name));
+}
 
 } // namespace registries
 } // namespace cs
