@@ -1149,3 +1149,121 @@ ARM64 — ALL GREEN** — the branch's first fully green Windows build.
 examples all boot and shut down with exit 0. The Windows gate is CLOSED:
 Build.yml dispatched on 6de12a3 reports Windows x86_64, Linux x86_64,
 Linux ARM64 and Android ARM64 all green (run 46321106071).
+
+---
+
+## F15 — Monolithic mode: the core inside the executable — DONE (CI gate pending at commit time)
+
+Goal: one executable per platform on Linux x86_64 / Linux ARM64 /
+Android ARM64, no `libcursestone-sdk.so` shipped, while external
+plugins keep loading as plain `.so` files. Windows unchanged.
+
+Commits: `f8fd341` (CMake monolithic + SDK package + export gate),
+`873324d` (TestThrow cross-boundary exceptions), `5100be0` (packaging +
+CI + start.sh), docs commit (this one).
+
+### Implementation decisions
+
+1. **OBJECT, not STATIC + --whole-archive.** Every object file of an
+   OBJECT library reaches the consumer's link line unconditionally — a
+   static archive would let the linker DROP unreferenced CS_API members
+   (vtables/typeinfo included), and whole-archive flags differ per
+   linker. With objects nothing can be dropped: the exported surface is
+   exactly what the core defines.
+2. **Export story:** `ENABLE_EXPORTS` was already ON (crash
+   symbolization); monolithic mode adds an explicit
+   `-Wl,--export-dynamic`. The core keeps `-fvisibility=hidden`
+   (preset on the object library), so what escapes is exactly the
+   CS_API surface — verified by the new
+   `tools/check_monolithic_exports.sh` gate (nm -D, cross-arch safe):
+   `cursestone::plugin::PluginManager::get()`,
+   `cursestone::Server::getInstance()`, `cs::Server::unloadWorld(...)`,
+   `cs::Plugin::~Plugin()`, vtable+typeinfo for `cs::Plugin`,
+   `typeinfo for cursestone::event::Event`,
+   `typeinfo for cursestone::event::Cancellable`,
+   vtable+typeinfo for `cursestone::entity::Entity`, and a negative
+   check that the executable has no `NEEDED libcursestone-sdk`.
+   Measured: the monolithic exe exports 1109 vtable/typeinfo entries.
+3. **`cursestone::sdk` shape:** in-tree plugin targets link a
+   HEADERS-ONLY INTERFACE target (aliasing the OBJECT library into a
+   plugin would embed a second core into every .so). The installed
+   package mirrors it: `CurseStoneConfig.cmake.in` creates
+   `_cursestone_sdk_headers` (INTERFACE) + the `cursestone::sdk` alias
+   when `CurseStone_MONOLITHIC` is ON — a `::` name cannot be created
+   directly (CMake reserves it), which the first probe configure caught.
+   Split-mode installs still include `CurseStoneTargets.cmake`.
+4. **No RPATH in monolithic mode:** nothing external to find; the
+   default data path is the CWD, so the shipped empty `plugins/` folder
+   IS the plugin folder (verified below).
+5. **Cross-DSO exceptions:** the core never throws by design (zero
+   `throw` statements in src/**.cpp — hooks/listeners never propagate),
+   so the "server throws into a plugin catch" direction has no real
+   trigger. The dedicated `TestThrow` plugin instead proves the
+   machinery in both reachable directions: a plugin listener's
+   `std::runtime_error` unwinds through the core's
+   `HandlerList::dispatch` frame (inside the executable) and matches the
+   core's `catch (const std::exception&)`; the rest of the listener
+   chain still ran; then the hook throw matches the server's
+   `SdkPlugin::enable` catch and the plugin is discarded
+   (`Plugin enabled: TestThrow` must never appear). Plugin-side RTTI
+   against a core class (`dynamic_cast<cursestone::event::Cancellable>`)
+   is asserted as well. libstdc++/libgcc policy unchanged
+   (`-static-libstdc++ -static-libgcc` on the Linux x86_64 job; the
+   suite ran with those flags).
+6. **ARM64 verification is REAL, not structural:** the cross-built
+   executable boots under qemu-user with the guest's own dynamic linker
+   (dlopen and symbol resolution are the genuine thing), loading
+   HelloCpp, NpcDemo and the external EntityProbe as plain external
+   .so plugins from the packaged layout. The probe's external configure
+   now receives the build's toolchain (`CMAKE_SYSTEM_NAME/PROCESSOR`,
+   compilers) so a cross build produces an aarch64 probe, not a host one.
+
+### Tests run (local sandbox, Release)
+
+- Fresh monolithic build (581 targets, `-static-libstdc++` parity with
+  CI): `ctest -R plugin_api` **PASS 1.81s** — parity, dependency order,
+  E1008/E1009/E1010, caps, stale handles, callbacks, the probe, the
+  examples, Lua suite and the new TestThrow markers, all against the
+  monolithic executable.
+- `CURSESTONE_MONOLITHIC=OFF` (shared) rebuild + same suite:
+  **PASS 1.82s** (F15.8 requirement).
+- `tools/check_monolithic_exports.sh build-mono/CurseStone`: PASS.
+- Packaged-layout boot smoke (`CurseStone` + `start.sh` + empty
+  `plugins/`/`worlds/`, plugins dropped in, `printf 'plugent
+  spawn\nstop\n' | ./start.sh`): HelloCpp + NpcDemo + external
+  EntityProbe all enabled, `plugent spawn` markers present, clean exit.
+- `ctest -R plugin_api` also added to the Linux x86_64 CI job (the
+  suite previously ran only on Windows).
+
+### Performance (F15.7, x86_64 Release, sandbox, boot-to-"stop", flat world)
+
+| Metric | Split OFF | Monolithic ON |
+| ------ | --------- | ------------- |
+| Boot, 3 runs (median) | 944 ms | 909 ms (~4% faster: one fewer DSO load/relocation pass) |
+| Shipped files (with `-g`, repo policy) | 0.99 MB exe + 128.1 MB lib | 130.7 MB exe |
+| Shipped files (stripped) | 5.72 MB total | 7.33 MB |
+
+The stripped file grows ~28% (`--export-dynamic` keeps the full global
+symbol table and nothing is droppable) — the price of single-file
+deploys with plugin resolution against the executable.
+
+### Packaging / release
+
+- Linux/Android server archives: `CurseStone` + `start.sh` + empty
+  `plugins/` + `worlds/`. Windows zip unchanged (exe + pdb + dll +
+  import lib + pdb), monolithic never activates in the Windows CI.
+- New release artifacts: `CurseStone-SDK-<platform>.zip` from each
+  build job's `cmake --install` tree (facades + core/ mirror +
+  `lib/cmake/CurseStone/`; Windows adds the import lib).
+
+### Risks / open items
+
+- **Android plugin resolution on bionic: NOT VERIFIED by CI** (no
+  emulator; the job compiles + gates the exported surface). Manual
+  Termux checklist with exact commands and expected output lives in
+  docs/plugin-api/monolithic.md.
+- qemu-user ARM64 boot is CI-verified in principle but could flake on
+  runner updates; if it ever does, the fallback is structural checks
+  (export gate) + documenting the reduced coverage here.
+- ABI hash unchanged by F15 (no public header edits): same-commit
+  split-mode plugins load against the monolithic exe without rebuild.

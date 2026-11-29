@@ -120,10 +120,25 @@ and a plugin is a `MyPlugin.dll` linked against the import library.
   `ctest -R plugin_api` suite (in-tree plugins, Lua plugins, the C ABI
   removal regression and the probe's entity drill) — the same gate the
   Linux job runs, so a Windows-only break cannot land silently.
-- Release archives ship the launcher and the SDK together: one
-  `tar.gz` per Linux/Android platform (CurseStone +
-  `libcursestone-sdk.so.1` + `.so` for plugin dev linking) and one
-  `zip` for Windows (exe + pdb + dll + import lib + pdb).
+- Release archives (F15): Linux/Android ship ONE binary per platform
+  (`CurseStone` + `start.sh` + empty `plugins/`/`worlds/`) in the
+  default monolithic mode; `CURSESTONE_MONOLITHIC=OFF` builds keep the
+  launcher + `libcursestone-sdk.so.1` pair for custom distributions.
+  Windows ships exe + pdb + dll + import lib + pdb unchanged. Every
+  release also publishes a `CurseStone-SDK-<platform>.zip` with the
+  headers, the CMake package and (Windows only) the import lib.
+
+## Monolithic mode (F15)
+
+On Linux and Android the default build is **monolithic**: the whole core
+is linked inside the `CurseStone` executable, no SDK library ships, and
+plugins resolve every `CS_API` symbol against the executable at `dlopen`
+time. Plugin sources and the `CS_PLUGIN` macro do not change; the
+monolithic SDK package hands out `cursestone::sdk` as an INTERFACE
+target (headers only — never link plugins with `-Wl,--no-undefined`).
+Windows keeps the split layout above and the option stays OFF there.
+Details, verification gates, performance numbers and the Termux manual
+checklist: [monolithic.md](monolithic.md).
 
 ## Entities, items and blocks (F10)
 
