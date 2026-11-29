@@ -270,7 +270,8 @@ bool SdkPlugin::load() {
                                           "SDK headers with hash ") +
                               claim + ", but this server's SDK hash is " + mine);
             d.help.push_back("Rebuild the plugin against THIS server's SDK headers "
-                             "(the installed cursestone::sdk package).");
+                             "(the installed cursestone::sdk package) - with the same "
+                             "compiler, version and CRT model as the server build.");
             diagnostics::DiagEngine::emit(d);
             return false;
         }

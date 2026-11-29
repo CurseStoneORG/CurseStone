@@ -153,12 +153,35 @@ set_target_properties(cursestone-sdk PROPERTIES
     EXPORT_NAME sdk
 )
 
+# F9c: the launcher and the SDK ship side by side (same directory), so
+# the shared library must be findable WITHOUT an install step. $ORIGIN
+# resolves against the loading binary's directory on Linux and Android;
+# on Windows the loader already searches the executable's directory for
+# cursestone-sdk.dll.
+if(UNIX)
+    set_target_properties(cursestone-sdk PROPERTIES
+        BUILD_RPATH "$ORIGIN"
+        INSTALL_RPATH "$ORIGIN"
+        BUILD_WITH_INSTALL_RPATH ON
+    )
+endif()
+
 add_executable(CurseStone src/CurseStone.cpp)
 
 target_include_directories(CurseStone PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src
 )
+
+# F9c: find libcursestone-sdk next to the executable (build tree AND
+# install tree) — the packaging ships them together.
+if(UNIX)
+    set_target_properties(CurseStone PROPERTIES
+        BUILD_RPATH "$ORIGIN"
+        INSTALL_RPATH "$ORIGIN"
+        BUILD_WITH_INSTALL_RPATH ON
+    )
+endif()
 
 # ---- AVX2 noise kernels ----
 # Only the kernel TU gets the ISA flag (never a global -march): the rest

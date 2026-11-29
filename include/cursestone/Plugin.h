@@ -162,13 +162,13 @@ class CS_API Plugin {
 // Both macros export the two CS_API entry symbols the server looks up
 // after dlopen (cursestone_plugin_desc / cursestone_plugin_create).
 #define CS_PLUGIN_INTERNAL(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)   \
-    extern "C" CS_API const cs::PluginDescriptor* cursestone_plugin_desc(void) {           \
+    extern "C" CS_PLUGIN_EXPORT const cs::PluginDescriptor* cursestone_plugin_desc(void) { \
         static const cs::PluginDescriptor desc{                                            \
             Name, Version, Author, CURSESTONE_API, Depend, SoftDepend, LoadBefore,         \
             CURSESTONE_ABI_HASH};                                                          \
         return &desc;                                                                      \
     }                                                                                      \
-    extern "C" CS_API cs::Plugin* cursestone_plugin_create(void) {                         \
+    extern "C" CS_PLUGIN_EXPORT cs::Plugin* cursestone_plugin_create(void) {               \
         return new Class();                                                                \
     }
 

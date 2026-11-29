@@ -56,3 +56,14 @@
     /** @brief GNU/Clang/Android: default visibility escapes the -fvisibility=hidden core. */
     #define CS_API __attribute__((visibility("default")))
 #endif
+
+// CS_PLUGIN_EXPORT — the export attribute PLUGINS put on their OWN entry
+// symbols (the CS_PLUGIN macro applies it). This is the consumer side of
+// CS_API: a plugin builds without CURSESTONE_SDK_BUILD, so CS_API alone
+// would expand to dllimport on MSVC, which is the wrong direction for a
+// symbol the plugin DEFINES. GNU builds just need default visibility.
+#if defined(_WIN32)
+    #define CS_PLUGIN_EXPORT __declspec(dllexport)
+#else
+    #define CS_PLUGIN_EXPORT __attribute__((visibility("default")))
+#endif

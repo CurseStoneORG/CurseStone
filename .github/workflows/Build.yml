@@ -132,11 +132,22 @@ jobs:
       - name: Check host portability (glibc ceiling 2.31)
         run: tools/check_portability.sh build/linux-release/CurseStone 2.31
 
-      - name: Upload Linux binary
+      - name: Boot smoke test with the shipped layout (exe + SDK side by side)
+        # F9c: the archive ships CurseStone + libcursestone-sdk.so
+        # together; prove the binary finds the library through $ORIGIN
+        # with a real boot (no install step) before shipping.
+        run: |
+          mkdir -p /tmp/shipped
+          cp build/linux-release/CurseStone build/linux-release/libcursestone-sdk.so* /tmp/shipped/
+          echo stop | (cd /tmp/shipped && ./CurseStone --data /tmp/shipped/data)
+
+      - name: Upload Linux binary + SDK library
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-linux-x86_64
-          path: build/linux-release/CurseStone
+          path: |
+            build/linux-release/CurseStone
+            build/linux-release/libcursestone-sdk.so*
           retention-days: 1
 
   # Linux ARM64 (aarch64) — for ARM Linux hosts (Azure Cobalt 100 VMs, etc.).
@@ -184,11 +195,13 @@ jobs:
       - name: Build
         run: cmake --build build/linux-arm64-release --parallel
 
-      - name: Upload Linux ARM64 binary
+      - name: Upload Linux ARM64 binary + SDK library
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-linux-arm64
-          path: build/linux-arm64-release/CurseStone
+          path: |
+            build/linux-arm64-release/CurseStone
+            build/linux-arm64-release/libcursestone-sdk.so*
           retention-days: 1
 
   # Android ARM64 (NDK) — for Termux/Android hosting.
@@ -243,11 +256,13 @@ jobs:
       - name: Build
         run: cmake --build build/android-arm64 --parallel
 
-      - name: Upload ARM64 binary
+      - name: Upload ARM64 binary + SDK library
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-android-arm64
-          path: build/android-arm64/CurseStone
+          path: |
+            build/android-arm64/CurseStone
+            build/android-arm64/libcursestone-sdk.so*
           retention-days: 1
 
   # Windows x86_64 (MSVC + Ninja).
@@ -288,13 +303,41 @@ jobs:
       - name: Build
         run: cmake --build build/windows-release --parallel
 
-      - name: Upload Windows binary
+      # F9c: the SDK shared library ships WITH the executable (the
+      # Windows loader finds cursestone-sdk.dll next to the exe). This
+      # boot also proves the MSVC build runs end to end.
+      - name: Boot smoke test with the shipped layout (exe + dll side by side)
+        run: |
+          mkdir -p build/windows-release/shipped
+          cp build/windows-release/CurseStone.exe \
+             build/windows-release/cursestone-sdk.dll \
+             build/windows-release/shipped/
+          echo stop | (cd build/windows-release/shipped && ./CurseStone.exe --data shipped-data)
+
+      - name: Run the plugin API test suite (ctest -R plugin_api)
+        # Builds the in-tree test plugins, the external EntityProbe
+        # against the INSTALLED SDK (no src/ access) and boots the whole
+        # plugin surface twice — the same gate the Linux job runs.
+        run: |
+          cmake --build build/windows-release --target plugin_api_suite --parallel
+          ctest --test-dir build/windows-release -R plugin_api --output-on-failure
+
+      - name: Build the external EntityProbe against the installed SDK
+        # The standalone proof for Windows plugin authors: a .dll plugin
+        # project consuming the SDK only through find_package(CurseStone).
+        run: |
+          cmake --build build/windows-release --target entity_probe --parallel
+
+      - name: Upload Windows binary + SDK dll
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-windows-x86_64
           path: |
             build/windows-release/CurseStone.exe
             build/windows-release/CurseStone.pdb
+            build/windows-release/cursestone-sdk.dll
+            build/windows-release/cursestone-sdk.lib
+            build/windows-release/cursestone-sdk.pdb
           retention-days: 1
 
   # Automatic release when a v* tag is pushed.
@@ -313,24 +356,54 @@ jobs:
         with:
           path: dist/
 
-      - name: Flatten binaries
+      # F9c packaging: one archive per platform carrying the launcher
+      # AND the SDK shared library under its SONAME (libcursestone-sdk.so.1
+      # on Linux/Android; cursestone-sdk.dll + import lib + pdb on
+      # Windows) — the RUNPATH $ORIGIN / loader search resolves the pair
+      # without any operator symlink. The library copies come from the
+      # real versioned file (upload-artifact does not preserve symlinks).
+      - name: Package per-platform archives
         run: |
           mkdir -p dist/out
-          mv dist/CurseStone-linux-x86_64/CurseStone       dist/out/CurseStone-linux-x86_64
-          mv dist/CurseStone-linux-arm64/CurseStone        dist/out/CurseStone-linux-arm64
-          mv dist/CurseStone-android-arm64/CurseStone     dist/out/CurseStone-android-arm64
-          mv dist/CurseStone-windows-x86_64/CurseStone.exe dist/out/CurseStone-windows-x86_64.exe
-          mv dist/CurseStone-windows-x86_64/CurseStone.pdb dist/out/CurseStone-windows-x86_64.pdb
+
+          # Linux x86_64
+          mkdir -p dist/pkg/linux-x86_64
+          mv dist/CurseStone-linux-x86_64/CurseStone dist/pkg/linux-x86_64/CurseStone
+          cp dist/CurseStone-linux-x86_64/libcursestone-sdk.so.1.0.3 dist/pkg/linux-x86_64/libcursestone-sdk.so.1
+          cp dist/CurseStone-linux-x86_64/libcursestone-sdk.so.1.0.3 dist/pkg/linux-x86_64/libcursestone-sdk.so
+          tar -czf dist/out/CurseStone-linux-x86_64.tar.gz -C dist/pkg/linux-x86_64 CurseStone libcursestone-sdk.so.1 libcursestone-sdk.so
+
+          # Linux ARM64
+          mkdir -p dist/pkg/linux-arm64
+          mv dist/CurseStone-linux-arm64/CurseStone dist/pkg/linux-arm64/CurseStone
+          cp dist/CurseStone-linux-arm64/libcursestone-sdk.so.1.0.3 dist/pkg/linux-arm64/libcursestone-sdk.so.1
+          cp dist/CurseStone-linux-arm64/libcursestone-sdk.so.1.0.3 dist/pkg/linux-arm64/libcursestone-sdk.so
+          tar -czf dist/out/CurseStone-linux-arm64.tar.gz -C dist/pkg/linux-arm64 CurseStone libcursestone-sdk.so.1 libcursestone-sdk.so
+
+          # Android ARM64
+          mkdir -p dist/pkg/android-arm64
+          mv dist/CurseStone-android-arm64/CurseStone dist/pkg/android-arm64/CurseStone
+          cp dist/CurseStone-android-arm64/libcursestone-sdk.so.1.0.3 dist/pkg/android-arm64/libcursestone-sdk.so.1
+          cp dist/CurseStone-android-arm64/libcursestone-sdk.so.1.0.3 dist/pkg/android-arm64/libcursestone-sdk.so
+          tar -czf dist/out/CurseStone-android-arm64.tar.gz -C dist/pkg/android-arm64 CurseStone libcursestone-sdk.so.1 libcursestone-sdk.so
+
+          # Windows x86_64 (zip via python: unzip/zip are not guaranteed)
+          mkdir -p dist/pkg/windows-x86_64
+          mv dist/CurseStone-windows-x86_64/CurseStone.exe dist/pkg/windows-x86_64/CurseStone.exe
+          mv dist/CurseStone-windows-x86_64/CurseStone.pdb dist/pkg/windows-x86_64/CurseStone.pdb
+          mv dist/CurseStone-windows-x86_64/cursestone-sdk.dll dist/pkg/windows-x86_64/cursestone-sdk.dll
+          mv dist/CurseStone-windows-x86_64/cursestone-sdk.lib dist/pkg/windows-x86_64/cursestone-sdk.lib
+          mv dist/CurseStone-windows-x86_64/cursestone-sdk.pdb dist/pkg/windows-x86_64/cursestone-sdk.pdb
+          python3 -c "import zipfile,os; z=zipfile.ZipFile('dist/out/CurseStone-windows-x86_64.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join('dist/pkg/windows-x86_64',f),f) for f in sorted(os.listdir('dist/pkg/windows-x86_64'))]; z.close()"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/out/CurseStone-linux-x86_64
-            dist/out/CurseStone-linux-arm64
-            dist/out/CurseStone-android-arm64
-            dist/out/CurseStone-windows-x86_64.exe
-            dist/out/CurseStone-windows-x86_64.pdb
+            dist/out/CurseStone-linux-x86_64.tar.gz
+            dist/out/CurseStone-linux-arm64.tar.gz
+            dist/out/CurseStone-android-arm64.tar.gz
+            dist/out/CurseStone-windows-x86_64.zip
           generate_release_notes: true
           body: ${{ inputs.body || '' }}
           prerelease: ${{ inputs.prerelease || false }}
