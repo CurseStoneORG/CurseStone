@@ -64,7 +64,10 @@ add_dependencies(plugin_api_suite cursestone-legacy-shell)
 # mirror) is complete enough to subclass the real entity classes.
 set(CS_SDK_INSTALL_DIR ${CMAKE_BINARY_DIR}/sdk-install)
 set(CS_PROBE_BUILD_DIR ${CMAKE_BINARY_DIR}/external/entity-probe)
-set(CS_PROBE_SO ${CS_PROBE_BUILD_DIR}/EntityProbe${CMAKE_SHARED_LIBRARY_SUFFIX})
+# MSBuild is multi-config: the DLL lands under <config>/ (the workflow's
+# plain --build defaults to Debug). Single-config generators keep the
+# flat path.
+set(CS_PROBE_SO ${CS_PROBE_BUILD_DIR}/$<$<BOOL:${CMAKE_CONFIGURATION_TYPES}>:$<CONFIG>>EntityProbe${CMAKE_SHARED_LIBRARY_SUFFIX})
 add_custom_target(entity_probe
     COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR} --prefix ${CS_SDK_INSTALL_DIR}
     COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/external/EntityProbe
@@ -77,9 +80,11 @@ add_custom_target(entity_probe
     VERBATIM
 )
 
+# Windows cannot exec a .py directly — run it through the interpreter.
 add_test(
     NAME plugin_api
     COMMAND
+        ${Python3_EXECUTABLE}
         ${CMAKE_SOURCE_DIR}/test/plugin_api/run_tests.py
         $<TARGET_FILE:CurseStone>
         $<TARGET_FILE:TestBase>
