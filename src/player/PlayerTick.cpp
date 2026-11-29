@@ -46,6 +46,7 @@
 #include "event/player/PlayerMoveEvent.h"
 #include "event/player/PlayerChatEvent.h"
 #include "event/player/PlayerInteractEvent.h"
+#include "event/player/PlayerInteractEntityEvent.h"
 #include "event/player/PlayerToggleSneakEvent.h"
 #include "event/player/PlayerToggleSprintEvent.h"
 #include "network/protocol/UpdateBlockPacket.h"
@@ -510,12 +511,51 @@ void Player::handlePlayerAction(int action, int x, int y, int z, int face) {
 void Player::handleInteract(int action, int64_t targetEid) {
     if (!spawned_.load(std::memory_order_relaxed))
         return;
-    if (action != network::protocol::InteractPacket::ACTION_LEFT_CLICK)
-        return;
     if (!srv_)
         return;
     if (isDead())
         return; // Dead players cannot attack.
+
+    // F10: the right-click (use) interaction fires the cancellable
+    // PlayerInteractEntityEvent before anything else — listeners can
+    // refuse it entirely. The left-click (attack) route keeps its own
+    // path: the melee hit lands in EntityDamageByEntityEvent.
+    if (action == network::protocol::InteractPacket::ACTION_RIGHT_CLICK) {
+        // Resolve the clicked body: connected players first, then the
+        // world's records, then the world's plugin entity objects.
+        std::shared_ptr<Player> target;
+        for (auto& other : srv_->playersSnapshotRef()) {
+            if (!other || other.get() == this)
+                continue;
+            if (other->runtimeId() == targetEid) {
+                target = other;
+                break;
+            }
+        }
+        if (target && (!target->spawned() || target->isDead()))
+            return;
+        world::World* lvl = getWorld();
+        int32_t recType = 0;
+        if (!target && lvl) {
+            world::MobEntity* rec = lvl->mob(targetEid);
+            if (rec)
+                recType = rec->type;
+        }
+        std::shared_ptr<entity::Entity> body;
+        if (lvl) {
+            if (auto obj = lvl->entityObject(targetEid))
+                body = std::move(obj);
+        }
+        if (!target && recType == 0 && !body)
+            return; // nothing clicked
+        auto ev = event::EventManager::get().fire<event::player::PlayerInteractEntityEvent>(
+            this, body.get(), targetEid, recType);
+        if (ev.isCancelled())
+            return;
+        return; // the era has no further vanilla use-on-entity action
+    }
+    if (action != network::protocol::InteractPacket::ACTION_LEFT_CLICK)
+        return;
 
     // Apply a server-side attack spam cooldown.
     uint64_t now_ms = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(

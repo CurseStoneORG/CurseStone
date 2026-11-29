@@ -64,6 +64,7 @@
 #include "event/player/PlayerJoinEvent.h"
 #include "event/player/PlayerQuitEvent.h"
 #include "event/player/PlayerChatEvent.h"
+#include "event/player/PlayerInteractEntityEvent.h"
 #include "event/player/PlayerDeathEvent.h"
 #include "event/player/PlayerRespawnEvent.h"
 #include "event/player/PlayerBedEnterEvent.h"
@@ -472,6 +473,19 @@ int l_events_on(lua_State* L) {
             fillItemStack(L, eIdx, "item", ev.item);
         };
         hook<event::player::PlayerInteractEvent>(pl, ref, f, {});
+    } else if (name == "PlayerInteractEntity") {
+        // F10: fired when a player right-clicks an entity (plugin NPC
+        // bodies included). Cancelling swallows the interaction.
+        auto f = [](lua_State* L, int eIdx, event::player::PlayerInteractEntityEvent& ev) {
+            fillPlayer<event::player::PlayerInteractEntityEvent>(L, eIdx, ev);
+            lua_pushinteger(L, (lua_Integer)ev.targetEid);
+            lua_setfield(L, eIdx, "targetEid");
+            lua_pushinteger(L, (lua_Integer)ev.targetType);
+            lua_setfield(L, eIdx, "targetType");
+            lua_pushboolean(L, ev.target != nullptr ? 1 : 0);
+            lua_setfield(L, eIdx, "hasBody");
+        };
+        hook<event::player::PlayerInteractEntityEvent>(pl, ref, f, {});
     } else if (name == "PlayerMove") {
         // Fired for each accepted player movement packet.
         auto f = [](lua_State* L, int eIdx, event::player::PlayerMoveEvent& ev) {
