@@ -260,6 +260,9 @@ bool Server::loadConfig() {
     (void)readBool(adv, "settings.advanced-log", false);
     mcp_debug_mode_set(debug_mode_); // C-shared flag (utils/DebugFlag.h)
     keep_inventory_ = readBool(adv, "gameplay.keep-inventory", false);
+    // Optional packet hooks (F6): OFF by default; an operator must
+    // enable them explicitly before any plugin can sniff packets.
+    packet_hooks_enabled_ = readBool(adv, "settings.plugin-packet-hooks", false);
     bed_spawn_enabled_ = readBool(adv, "gameplay.bed-spawn", true);
 
     // The motd in cursestone.yml defines the server name when set;

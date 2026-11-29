@@ -322,6 +322,14 @@ class CS_API Server {
     bool keepInventory() const {
         return keep_inventory_;
     }
+    // Master switch for the OPTIONAL PacketReceive/PacketSend hooks
+    // (cursestone.yml settings.plugin-packet-hooks). Plugins must ALSO
+    // opt in through cs::registries::enablePacketHooks(); both gates are
+    // required, which keeps the fire points at one relaxed atomic load
+    // for every server that never turned this on.
+    bool packetHooksEnabled() const {
+        return packet_hooks_enabled_;
+    }
     bool bedSpawnEnabled() const {
         return bed_spawn_enabled_;
     }
@@ -524,6 +532,7 @@ class CS_API Server {
 
     // Gameplay rules.
     bool keep_inventory_ = false;
+    bool packet_hooks_enabled_ = false;
     bool bed_spawn_enabled_ = true;
     TrafficLimits traffic_;
     int async_workers_ = 8;

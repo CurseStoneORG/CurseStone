@@ -42,6 +42,7 @@
 // THREADING: register/remove run on the main thread (plugin lifecycle);
 // the lookups are hot paths on the tick loop and take the same mutex.
 #pragma once
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -118,6 +119,16 @@ class PluginRegistries {
     /** @brief Effect display name for an id (registry or built-in), or nullptr. */
     const char* effectName(int32_t id) const;
 
+    // ---- packet hooks capability (F6) ----
+    /** @brief Opts @p owner into PacketReceive/PacketSend hooks. Refused
+     *  unless the operator enabled settings.plugin-packet-hooks. */
+    bool enablePacketHooks(void* owner);
+    /** @brief True when at least one armed plugin exists (the fire points'
+     *  cheap gate). */
+    bool packetHooksArmed() const {
+        return armed_hooks_.load(std::memory_order_relaxed) > 0;
+    }
+
     // ---- cleanup ----
     /** @brief Drops every removable entry owned by @p owner; returns the count. */
     size_t removeOwner(void* owner);
@@ -139,6 +150,8 @@ class PluginRegistries {
         void* owner = nullptr;
     };
     std::vector<EffectInfo> effects_;
+    std::vector<void*> hookOwners_;
+    std::atomic<size_t> armed_hooks_{0};
 };
 
 } // namespace cursestone::registry

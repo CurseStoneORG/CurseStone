@@ -30,6 +30,9 @@
 // generator, custom effect, custom recipe, subclassed command).
 #include "cursestone/Plugin.h"
 #include "cursestone/Registries.h"
+#include "event/EventManager.h"
+#include "event/EventPriority.h"
+#include "event/network/PacketReceiveEvent.h"
 #include "Server.h"                          // craftingManager()
 #include "command/Command.h"
 #include "command/CommandMap.h"
@@ -137,6 +140,22 @@ class TestBasePlugin : public cs::Plugin {
         recipe->setIngredients({17, 17, 17});
         bool rec = cs::registries::registerRecipe(this, std::move(recipe));
         getLogger().info("registry: recipe=%d", rec ? 1 : 0);
+
+        // F6: the OPTIONAL packet hooks capability. The operator flag
+        // decides; the plugin still has to opt in, and the fire points
+        // stay at one atomic load when nobody is armed.
+        bool hooks = cs::registries::enablePacketHooks(this);
+        getLogger().info("hooks: granted=%d armed=%d", hooks ? 1 : 0,
+                         cs::registries::packetHooksArmed() ? 1 : 0);
+        if (hooks) {
+            auto& em = cursestone::event::EventManager::get();
+            em.listen<cursestone::event::network::PacketReceiveEvent>(
+                this, [this](cursestone::event::network::PacketReceiveEvent& ev) {
+                    // Existence proof; no client connects in the suite, so
+                    // this stays silent unless real traffic arrives.
+                    getLogger().debug("hook: recv pid=%u", (unsigned)ev.packetId());
+                });
+        }
 
         // Subclassed command through the registry surface (reload/shutdown
         // remove it before the library closes).

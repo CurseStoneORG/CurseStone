@@ -224,6 +224,27 @@ const char* PluginRegistries::effectName(int32_t id) const {
     return nullptr;
 }
 
+// ---- packet hooks capability ----
+
+bool PluginRegistries::enablePacketHooks(void* owner) {
+    if (!owner)
+        return false;
+    // Operator gate: the capability exists only when the server config
+    // turned the hooks on (settings.plugin-packet-hooks).
+    if (!Server::getInstance().packetHooksEnabled()) {
+        log().warn("[Registry] packet hooks refused: settings.plugin-packet-hooks is off");
+        return false;
+    }
+    std::lock_guard<std::mutex> lk(mtx_);
+    for (void* o : hookOwners_)
+        if (o == owner)
+            return true; // already armed
+    hookOwners_.push_back(owner);
+    armed_hooks_.fetch_add(1, std::memory_order_relaxed);
+    log().info("[Registry] packet hooks armed for a plugin");
+    return true;
+}
+
 // ---- cleanup ----
 
 size_t PluginRegistries::removeOwner(void* owner) {
@@ -256,6 +277,16 @@ size_t PluginRegistries::removeOwner(void* owner) {
             ++removed;
         } else {
             ++eit;
+        }
+    }
+    auto hit = hookOwners_.begin();
+    while (hit != hookOwners_.end()) {
+        if (*hit == owner) {
+            hit = hookOwners_.erase(hit);
+            armed_hooks_.fetch_sub(1, std::memory_order_relaxed);
+            ++removed;
+        } else {
+            ++hit;
         }
     }
     return removed;

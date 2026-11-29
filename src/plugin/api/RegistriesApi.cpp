@@ -81,6 +81,16 @@ CS_API bool isValidEffectId(int32_t id) {
     return ::cursestone::registry::PluginRegistries::get().isValidEffectId(id);
 }
 
+CS_API bool packetHooksArmed() {
+    return ::cursestone::registry::PluginRegistries::get().packetHooksArmed();
+}
+
+CS_API bool enablePacketHooks(cs::Plugin* plugin) {
+    if (!plugin)
+        return false;
+    return ::cursestone::registry::PluginRegistries::get().enablePacketHooks(plugin);
+}
+
 namespace {
 
 // Wraps a plugin's Command so the CommandMap sees the registering

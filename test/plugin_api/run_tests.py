@@ -27,12 +27,10 @@ import sys
 import tempfile
 import time
 
-CURSESTONE_YML = """settings:
-  debug-mode: false
-world:
-  format: "anvil"
-  generator: "flat"
-"""
+def cursestone_yml(packet_hooks: bool) -> str:
+    return ("settings:\n  debug-mode: false\n  plugin-packet-hooks: "
+            + ("true" if packet_hooks else "false")
+            + "\nworld:\n  format: \"anvil\"\n  generator: \"flat\"\n")
 
 SERVER_PROPERTIES = (
     "motd=PluginApiTest\nserver-port=19156\nmax-players=5\n"
@@ -70,6 +68,9 @@ def main(argv):
         print(__doc__)
         return 2
     server_bin, test_base, test_dep, test_missing, test_events, lua_dir = argv[1:]
+    global PACKET_HOOKS
+    PACKET_HOOKS = os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") == "1"
+    label = "packet-hooks ON" if PACKET_HOOKS else "packet-hooks OFF"
 
     server_bin = os.path.abspath(server_bin)
     if not os.path.isfile(server_bin):
@@ -89,7 +90,7 @@ def main(argv):
     # Static config: flat world (fast boot), fixed port, tiny view
     # distance. The port is ours: ctest runs the suite serially.
     with open(os.path.join(runtime, "cursestone.yml"), "w") as f:
-        f.write(CURSESTONE_YML)
+        f.write(cursestone_yml(PACKET_HOOKS))
     with open(os.path.join(runtime, "server.properties"), "w") as f:
         f.write(SERVER_PROPERTIES)
 
@@ -192,6 +193,11 @@ def main(argv):
                 "plugtest: generator world=1"], 30):
             failures.append("F5 /plugtest command exercise incomplete")
 
+        # --- 2e. F6 capability gate: granted only when the operator flag is on ---
+        expected_hooks = "hooks: granted=1 armed=1" if PACKET_HOOKS else "hooks: granted=0 armed=0"
+        if not wait_for(log_path, [expected_hooks], 10):
+            failures.append(f"F6 packet-hooks gate marker missing (expected {expected_hooks!r})")
+
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:
             failures.append("missing-dependency diagnostic (code 1009) not reported")
@@ -228,4 +234,14 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    rc = main(sys.argv)
+    if rc == 0 and os.environ.get("PLUGIN_API_BOTH_BOOTS", "1") == "1" \
+            and os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") != "1":
+        # Second boot with the operator flag ON: the capability gate's
+        # granted path. Run from this driver so a single ctest entry
+        # covers both configurations.
+        env = dict(os.environ, PLUGIN_API_PACKET_HOOKS="1", PLUGIN_API_BOTH_BOOTS="0")
+        rc = subprocess.run([sys.executable, __file__] + sys.argv[1:], env=env).returncode
+        if rc == 0:
+            print("PASS plugin_api second boot (packet-hooks ON)")
+    sys.exit(rc)

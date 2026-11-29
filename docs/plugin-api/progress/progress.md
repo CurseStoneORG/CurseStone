@@ -343,3 +343,51 @@ Risks / notes:
 
 What is next: F6 — optional packet hooks (PacketReceive/PacketSend)
 behind a capability/permission.
+
+---
+
+## F6 — optional packet hooks behind a capability — DONE
+
+What was done:
+
+- `src/event/network/PacketReceiveEvent.h` + `PacketSendEvent.h`:
+  cancellable hooks carrying the Player* and the DataPacket*; the raw
+  body is a LAZY read-only view (payload() encodes once, cached — the
+  API never rewrites packets, cancel-only by design).
+- Fire points: Player::handleDataPacket (before the dispatcher applies
+  the packet) and Player::sendPacket (before one player's queue). Both
+  cost ONE relaxed atomic load per call while nobody is armed — the
+  disabled case is the default for every server.
+- Double gate ("capacidad/permiso"):
+  1. Operator: `settings.plugin-packet-hooks: true` in cursestone.yml
+     (default false; documented in the generated config).
+  2. Plugin: explicit `cs::registries::enablePacketHooks(plugin)` opt-in.
+  Both are required. Arming is owner-tracked and undone automatically on
+  plugin disable; `cs::registries::packetHooksArmed()` reports the state.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%): the driver now boots the server
+  TWICE — with the operator flag OFF the plugin's opt-in is refused
+  (`hooks: granted=0 armed=0`), with the flag ON it is granted and the
+  listener arms (`hooks: granted=1 armed=1`). All F2..F5 assertions
+  re-run in both boots.
+- Regression: the 4 pre-existing plugins load/shutdown cleanly (exit 0).
+
+Decisions:
+
+- Cancel-only hooks (no packet rewriting): the receive path hands out
+  decoded packet objects, so a rewrite contract would be misleading;
+  the lazy payload view covers inspection.
+- The gate is server-config + explicit opt-in (not the descriptor):
+  descriptor fields are frozen by ABI v1 compat rules, and an operator
+  switch is the honest "I trust my plugins with packet traffic" act.
+
+Risks / notes:
+
+- With hooks armed, every send/receive pays the event dispatch; the
+  0.15.10-era packet rate makes this negligible, and disarmed servers
+  pay nothing beyond the atomic load.
+
+What is next: F7 — inter-plugin API: getPlugin(name) and exportable
+services.

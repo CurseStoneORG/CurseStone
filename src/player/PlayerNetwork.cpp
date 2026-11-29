@@ -43,6 +43,9 @@
 #include "network/protocol/ContainerSetSlotPacket.h"
 #include "event/EventManager.h"
 #include "event/inventory/InventoryTransactionEvent.h"
+#include "event/network/PacketReceiveEvent.h"
+#include "event/network/PacketSendEvent.h"
+#include "registry/PluginRegistries.h"
 #include "network/protocol/ContainerClosePacket.h"
 #include "network/protocol/CraftingEventPacket.h"
 #include "network/protocol/InteractPacket.h"
@@ -102,6 +105,15 @@ void Player::sendPacket(const std::shared_ptr<network::protocol::DataPacket>& p,
         return;
     if (!connected_.load(std::memory_order_relaxed))
         return;
+    // OPTIONAL packet hook (F6): one relaxed atomic load when nobody is
+    // armed; cancellable, and a cancelled send is dropped for this
+    // player only.
+    if (registry::PluginRegistries::get().packetHooksArmed()) {
+        event::network::PacketSendEvent sev(this, p.get());
+        event::EventManager::get().call(sev);
+        if (sev.isCancelled())
+            return;
+    }
     if (!adv_iface_) {
         utils::MainLogger::get().warn("sendPacket: no interface for " + cfg_.username);
         return;
@@ -337,6 +349,14 @@ static void giveCreativeItem(cursestone::Player* player,
 void Player::handleDataPacket(network::protocol::DataPacket& p) {
     if (!connected_.load(std::memory_order_relaxed))
         return;
+    // OPTIONAL packet hook (F6): fires BEFORE the server applies the
+    // packet; cancelling drops it silently.
+    if (registry::PluginRegistries::get().packetHooksArmed()) {
+        event::network::PacketReceiveEvent rev(this, &p);
+        event::EventManager::get().call(rev);
+        if (rev.isCancelled())
+            return;
+    }
     uint8_t pid = p.pid();
 
     // Update activity time (the connection-alive clock the timeout sweep

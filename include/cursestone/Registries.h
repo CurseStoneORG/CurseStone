@@ -98,5 +98,15 @@ bool registerEffect(Plugin* plugin, int32_t id, const std::string& name);
 /** @brief True for vanilla effect ids and every registered custom id. */
 bool isValidEffectId(int32_t id);
 
+/** @brief Opts the plugin into the OPTIONAL PacketReceive/PacketSend
+ *  hooks. Refused while the operator has not enabled
+ *  settings.plugin-packet-hooks in cursestone.yml; arming is undone
+ *  automatically when the plugin is disabled. */
+bool enablePacketHooks(Plugin* plugin);
+
+/** @brief True while at least one armed plugin exists (the fire points'
+ *  cheap gate; also tells a plugin whether ITS arming took effect). */
+bool packetHooksArmed();
+
 } // namespace registries
 } // namespace cs
