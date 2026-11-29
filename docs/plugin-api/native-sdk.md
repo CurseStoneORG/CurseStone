@@ -90,6 +90,40 @@ The `plugin_api` test builds a probe plugin this way on every CI run
 `Entity`, `Living`, `Human`, `EntityItemDrop` and `Block` from the
 installed tree cannot silently rot.
 
+## Windows and packaging
+
+Windows is a supported platform and the plugin story is identical in
+shape: the SDK ships as `cursestone-sdk.dll` (+ the `cursestone-sdk.lib`
+import library and the `cursestone-sdk.pdb`) NEXT TO `CurseStone.exe`,
+and a plugin is a `MyPlugin.dll` linked against the import library.
+
+- The Windows loader finds the SDK dll in the executable's directory
+  (no PATH setup); on Linux/Android the same pair resolves through the
+  `$ORIGIN` RUNPATH baked into both binaries — drop the two files
+  anywhere and run.
+- Build a plugin with the same tooling as the server: MSVC + the same
+  toolset + the same CRT model (the release archives use the
+  `x64-windows-static-md` zlib triplet and the default dynamic CRT).
+  The ABI hash folds the compiler, its version and the CRT model in —
+  a mismatched pair is refused at load with the E1010 diagnostic that
+  names the fix.
+- `CS_PLUGIN` stamps the entry symbols with `CS_PLUGIN_EXPORT`
+  (dllexport on Windows). The rest of the exported classes carry
+  `CS_API`, which expands to dllimport for the plugin — the standard
+  consumer shape.
+- External plugin projects work the same way:
+  `find_package(CurseStone 1.0 REQUIRED)` +
+  `target_link_libraries(MyPlugin PRIVATE cursestone::sdk)` produces a
+  `.dll` that loads next to the server. The CI Windows job builds the
+  external EntityProbe against the installed SDK and runs the full
+  `ctest -R plugin_api` suite (in-tree plugins, Lua plugins, the C ABI
+  removal regression and the probe's entity drill) — the same gate the
+  Linux job runs, so a Windows-only break cannot land silently.
+- Release archives ship the launcher and the SDK together: one
+  `tar.gz` per Linux/Android platform (CurseStone +
+  `libcursestone-sdk.so.1` + `.so` for plugin dev linking) and one
+  `zip` for Windows (exe + pdb + dll + import lib + pdb).
+
 ## Entities, items and blocks (F10)
 
 The exported class set a plugin can subclass and call (vtables and

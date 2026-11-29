@@ -695,6 +695,58 @@ Risks / notes:
 
 ---
 
+## F9c — Windows and packaging — DONE
+
+What was done:
+
+- The launcher and `libcursestone-sdk` ship side by side on every
+  platform: `BUILD_RPATH`/`INSTALL_RPATH $ORIGIN` on both the sdk and
+  the `CurseStone` executable (Linux + Android; the Windows loader
+  searches the exe directory for `cursestone-sdk.dll` on its own).
+  Verified with a real boot from a clean directory holding only the two
+  files — `ldd` resolves the library through `$ORIGIN`, boot reaches a
+  clean stop (exit 0).
+- `.github/workflows/Build.yml` artifacts now carry the library on all
+  four platforms (Linux x86_64 / ARM64: `libcursestone-sdk.so*`;
+  Android ARM64: same; Windows: `cursestone-sdk.dll` + `.lib` + `.pdb`
+  next to the exe + pdb). The release job packages one archive per
+  platform (tar.gz for Linux/Android with the SONAME-named
+  `libcursestone-sdk.so.1` + the dev-linking `.so`; zip for Windows with
+  exe + pdb + dll + import lib + pdb) so release asset names stay unique
+  while the SONAME/RUNPATH lookup stays intact inside the archive.
+  Each build job boots the shipped layout before uploading.
+- build-windows: boot smoke test with the shipped exe+dll layout, the
+  full `ctest -R plugin_api` suite (in-tree test plugins, the external
+  EntityProbe built against the INSTALLED SDK, the Lua plugins and the
+  C-ABI removal regression) and the standalone `entity_probe` target —
+  the same gate the Linux job runs.
+- MSVC: `CS_PLUGIN` entry symbols stamp with the new `CS_PLUGIN_EXPORT`
+  (dllexport) — `CS_API` alone would be dllimport in a consumer build.
+  Every exported class carries `CS_API` correctly (F10 audit).
+- The ABI hash folds the toolchain in (MSVC version + CRT model;
+  compiler id + version elsewhere), so a plugin built with a different
+  compiler/CRT pair is refused with the E1010 diagnostic naming the
+  fix. Documented in native-sdk.md (Windows and packaging).
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%) with the toolchain-aware hash:
+  every stamped plugin (in-tree + external probe + Lua) rebuilt against
+  the new hash and loads; both packet-hook boots green.
+- Boot smoke: exe + `libcursestone-sdk.so.1` alone in a directory →
+  clean boot and stop, exit 0.
+- Workflow YAML validated (pyyaml); release packaging is a pure build
+  step (no branch/CI-runtime dependencies).
+
+Risks / notes:
+
+- The Windows job is the CI gate for MSVC; this sandbox cannot run it —
+  the Windows-specific risk lives in the workflow diff (validated YAML,
+  standard CMake props) and the plugin surface is verified by the suite
+  that now also runs there.
+
+---
+
 ## FINAL STATUS (all phases DONE)
 
 | Phase | Commit | Tests |
