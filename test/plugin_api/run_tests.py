@@ -87,8 +87,9 @@ def main(argv):
         probe_so = hits[0] if hits else None
 
     build_root = os.path.dirname(os.path.abspath(server_bin))
-    hello_cpp = os.path.join(build_root, "cursestone-example-cpp.so")
-    npc_demo = os.path.join(build_root, "NpcDemo.so")
+    lib_ext = ".dll" if os.name == "nt" else ".so"
+    hello_cpp = os.path.join(build_root, "cursestone-example-cpp" + lib_ext)
+    npc_demo = os.path.join(build_root, "NpcDemo" + lib_ext)
     global PACKET_HOOKS
     PACKET_HOOKS = os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") == "1"
     label = "packet-hooks ON" if PACKET_HOOKS else "packet-hooks OFF"
@@ -227,7 +228,7 @@ def main(argv):
         try:
             proc.stdin.write(b"plugtest\n")
             proc.stdin.flush()
-        except BrokenPipeError:
+        except (BrokenPipeError, OSError):
             failures.append("console stdin closed before 'plugtest' could be sent")
         if not wait_for(log_path, [
                 "plugtest: spawn eid=", " name=plugin_bot health=30",
@@ -292,7 +293,7 @@ def main(argv):
                 try:
                     proc.stdin.write(f"plugent {action}\n".encode())
                     proc.stdin.flush()
-                except BrokenPipeError:
+                except (BrokenPipeError, OSError):
                     failures.append(f"console stdin closed before 'plugent {action}'")
                 if not wait_for(log_path, needles, 30):
                     failures.append(f"F10 EntityProbe stage '{action}' markers missing")
@@ -364,7 +365,7 @@ def main(argv):
         try:
             proc.stdin.write(b"stop\n")
             proc.stdin.flush()
-        except BrokenPipeError:
+        except (BrokenPipeError, OSError):
             failures.append("console stdin closed before 'stop' could be sent")
         rc = proc.wait(timeout=60)
         if rc != 0:
@@ -396,6 +397,17 @@ def main(argv):
         # Preserve the runtime dir only on failure: it is the crash scene.
         if failures:
             print(f"runtime preserved at {runtime}")
+            # Show the last log lines: the usual failure is a missing
+            # marker, and the log IS the diagnostic (plugin load errors,
+            # Lua errors, crash dumps).
+            try:
+                with open(log_path, "r", errors="replace") as f:
+                    tail = f.read().splitlines()[-60:]
+                print(f"--- server.log tail ({log_path}) ---")
+                for line in tail:
+                    print(line)
+            except OSError as exc:
+                print(f"server.log tail unavailable: {exc}")
         else:
             shutil.rmtree(runtime, ignore_errors=True)
 
