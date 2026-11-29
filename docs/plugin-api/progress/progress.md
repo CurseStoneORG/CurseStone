@@ -852,6 +852,115 @@ Risks / notes:
 
 ---
 
+## F13 — finish the single-descriptor migration — IN PROGRESS
+
+### 1. Inventory of the hand-written `Bindings*.cpp` surface and its destination
+
+Every manual registration table below becomes a descriptor section; the
+generator owns registration, capability gating, the parity surface, the
+LuaLS stub and the API docs. `X` = generated typed trampoline calling
+the real member; `XB` = descriptor bridge row (committed lua_CFunction
+in `plugin/api/Bridges.h`, hand-written once because the behavior is
+more than a member call). Classes registered as GLOBALS (singleton
+tables, self = the plugin context) vs HANDLE classes (shared_ptr +
+generation metatables).
+
+BindingsCore.cpp:
+- log.info/warn/error            → global `log`  (Log), XB ×3
+- server.broadcast/players/getPlayer → global `server` (Server), XB ×3
+- player.* name-based (message, tip, popup, kick, teleport,
+  teleportWorld, getWorld, isOp, getHealth, setHealth, setPermission,
+  hasPermission, giveItem, getHeldItem, setNameTag, getNameTag,
+  setDisplayName, getDisplayName, getPosition, getRotation,
+  setRotation, setMotion, kill) → global `player` (PlayerApi), XB ×23
+- scheduler.later/every/cancel   → global `scheduler` (Scheduler), XB ×3
+- plugin.include/getResource/saveResource/listResources → global
+  `plugin` (PluginApi), XB ×4
+- CS.Player name-handle metatable + mirror dispatch (l_player_method
+  upvalue swap, getName/isOnline) → STAYS MANUAL (justified): the
+  self-healing name-keyed handle (re-resolves per call, never dangles)
+  with dispatch-by-name over the shared bridge functions.
+- plugin.api/name/author/version fields → STAY MANUAL (justified):
+  per-plugin metadata written from LuaPlugin state, not methods.
+- import(path) global function → STAYS MANUAL (justified): a bare
+  global function (not a table member); one call into LuaPlugin::import.
+
+BindingsWorld.cpp:
+- world name-keyed handle creation/resolution (pushWorld/resolveWorld,
+  __gc/__tostring) → STAYS MANUAL (handle type, not methods); the
+  CS.World __index chains to the generated `cs.world` table (descriptor
+  alias), so legacy handles keep every method with identical semantics.
+- 56 world methods (name, seed, dimension, generator, isDefault,
+  getTime, setTime, getBlock, getBlockMeta, setBlock, fill, setBlocks,
+  getBlocks, getSpawn, setSpawn, getPlayers, playerCount,
+  isChunkLoaded, chunkCount, save, spawnParticle,
+  spawnBlockParticles, spawnSplashParticles, spawnFloatingText,
+  moveFloatingText, setFloatingText, setFloatingTextTitle,
+  setFloatingTextBody, setFloatingTextVisible, setFloatingTextFollow,
+  setFloatingTextFollowPlayer, setFloatingTextViewers,
+  getFloatingTexts, removeFloatingText, spawnEntity, spawnHuman,
+  setEntityNameTag, getEntityNameTag, getEntitySkin, setEntitySkin,
+  lookAt, setEntityNoAi, getEntityNoAi, spawnEntityTo,
+  despawnEntityFrom, moveEntity, removeEntity, getEntity, getEntities,
+  entityTypes, unload, getEntityHealth, getEntityMaxHealth,
+  setEntityHealth, setEntityMaxHealth, damageEntity, afterTicks)
+  → class World, XB ×56 (each preserves its exact manual semantics:
+  cellCoord flooring, chunk forcing, viewer broadcasts, table
+  builders, multi-returns). The descriptor's 5 X rows whose names
+  overlap manual methods (setBlock, setTime, spawnEntity, removeEntity,
+  moveEntity, setEntityNameTag, damageEntity) are replaced by the
+  bridge rows so both handle kinds share one behavior; blockId and
+  entityObject stay X (generated-only conveniences).
+- server.worlds/getWorld/loadWorld/unloadWorld/isWorldLoaded/defaultWorld
+  → global `server` (Server), XB ×6.
+
+BindingsData.cpp: data.read/write/exists/delete/list/loadYml/saveYml/
+loadJson/saveJson → global `data` (DataApi), XB ×9.
+
+BindingsCommands.cpp: commands.register/registerAlias/unregisterAlias/
+reply → global `commands` (CommandsApi), XB ×4.
+
+BindingsEvents.cpp: events.on/fire → global `events` (EventsApi),
+XB ×2. events.on stays ONE bridge: the string→typed-event dispatch
+plus per-event fill/readBack is inherently dynamic (a descriptor row
+per event would change the Lua call shape). The CAUSE constant table
+STAYS MANUAL (justified): constants, not callables.
+
+BindingsRegistries.cpp: registries.registerEntity/registerItem/
+registerEffect/enablePacketHooks → global `registries` (RegistriesApi),
+XB ×4.
+
+Capabilities: recorded per descriptor row everywhere. For the global
+tables the mapping keeps every shipped sandboxed example working as-is
+(SpawnProtection, FloatingTextDemo, MultiWorldTest run WITHOUT
+`trusted: true` and use scheduler/player/commands/data/events/world
+writes) — those rows are Sandbox; clearly destructive ops no example
+uses (player.kick/kill/setHealth/setPermission/giveItem,
+server.broadcast) are Trusted. The F11 handle-class capability gate is
+untouched (damageEntity/entityObject stay Trusted+hidden in sandbox —
+asserted by TestLuaCaps).
+
+### 2–7. Migration groups (one commit each)
+
+G1 descriptor v2: XB rows + global classes + legacy-alias chain +
+csApiMethodKeys; generator + BindRuntime; parity walk goes generic
+(pairs(csApiDescriptor) → csApiMethodKeys[class]).
+G2 core globals: log/server/player/scheduler/plugin.
+G3 world: all 56 methods + server.world* via CS.World alias.
+G4 events/commands/data/registries.
+G5 tests (parity generic, capability checks, stale/cleanup for new
+groups, E1008 regression re-armed — add_test never passed
+LegacyShell to the driver), LuaLS/api-surface regenerated from build,
+docs + progress close.
+
+### Benchmark
+
+Before (this machine, e3ad44e): generated=0.20ms manual=0.18ms per
+1000 Lua→C++ block reads (parity present=21 missing=0). After-G5
+numbers land below.
+
+---
+
 ## Paso 0 — CI baseline (Build.yml dispatched on the branch) — DONE
 
 Why: `Build.yml` push/pull_request triggers do not list
