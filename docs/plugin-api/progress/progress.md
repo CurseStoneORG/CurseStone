@@ -1068,7 +1068,9 @@ on the fresh build; CI re-dispatched to confirm all four platforms.
 | F10 entities/items/blocks | 710f959 | plugin_api (external probe, NPC demo, factory, interaction) |
 | F11 descriptor spike | ae4fb46 | plugin_api (parity, benchmark, stale, caps) |
 | F12 src/plugin reorg | e3ad44e | plugin_api (whole surface after moves) |
-| F13 single-descriptor migration | (G1 7c05e84 → G5 this commit) | plugin_api (parity 132/0, caps, stale diag, E1008) |
+| F13 single-descriptor migration | G1 7c05e84 → G5 6bba4d5 | plugin_api (parity 132/0, caps, stale diag, E1008) |
+| Paso 0 CI baseline (dispatched) | d5961a0 + d831d44 + 6cf1735 | Build.yml: Linux/Android/ARM64 green; Windows green pending the 6cf1735 gate |
+| F14 linguist-vendored hygiene | 2e6b96c | .gitattributes (no build effect) |
 
 `ctest -R plugin_api` is green end to end; the legacy plugin set and the
 examples all boot and shut down with exit 0. Windows (core lib + minimal
