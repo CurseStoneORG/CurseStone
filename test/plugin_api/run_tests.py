@@ -48,6 +48,9 @@ def wait_for(log_path, needles, timeout, all_of=True):
 
     Returns True on success, False on timeout. The log file may not
     exist yet during the first milliseconds — treat that as empty.
+    On a timeout the log tail is printed IMMEDIATELY: ctest carries it
+    even when a later stage (or the 300s ceiling) kills the driver, and
+    the log IS the diagnostic on a foreign platform.
     """
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -61,6 +64,14 @@ def wait_for(log_path, needles, timeout, all_of=True):
         if hit:
             return True
         time.sleep(0.2)
+    print(f"--- wait_for TIMEOUT ({timeout}s) for {needles} ---")
+    try:
+        with open(log_path, "r", errors="replace") as f:
+            tail = f.read().splitlines()[-40:]
+        for line in tail:
+            print(f"    {line}")
+    except OSError as exc:
+        print(f"    server.log tail unavailable: {exc}")
     return False
 
 
