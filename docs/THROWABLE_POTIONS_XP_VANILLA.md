@@ -95,7 +95,7 @@ Detalles de diseño:
 - Los orbes y botellas XP siguen el patrón existente de `SplashPotionEntity`/`ArrowEntity`: registro por eid con su propio mutex, snapshot por tick, `RemoveEntityPacket` de difusión al romper/recoger/expirar. Nunca se sostiene el lock del mapa mientras se envían paquetes (los envíos van sobre el snapshot de jugadores).
 - La XP se otorga **solo en el servidor** (`Player::addExperience`); el cliente nunca reporta XP (no hay handler de cliente que la otorgue).
 - `Player::addExperience` acota amounts enormes (1e6) y la subida de niveles en bucle (256 niveles por llamada) para evitar overflow/estados inconsistentes.
-- El ABI del plugin (`CsPluginApi::setExperience(name, exp0_100, level)`) se conserva: se interpreta como nivel + porcentaje y recalcula el progreso real.
+- El ABI del plugin (`setExperience(name, exp0_100, level)`, hoy en la superficie SDK) se conserva: se interpreta como nivel + porcentaje y recalcula el progreso real.
 
 ## 9. Comparación con Genisys 0.15.0 (tag ec716b0ea4)
 

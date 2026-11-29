@@ -36,7 +36,7 @@
 // drive onEnable/onDisable; the dtor deletes the plugin object and
 // dlclose()s the library.
 //
-// SAFETY: opened with RTLD_LOCAL like NativePlugin (plugins stay
+// SAFETY: opened with RTLD_LOCAL (plugins stay
 // symbol-isolated from each other); every hook runs on the main thread.
 #pragma once
 #include "PluginBase.h"
@@ -87,13 +87,12 @@ class SdkPlugin : public PluginBase {
     }
 
     // Loads and reads ONLY the descriptor of a candidate library without
-    // constructing the plugin (dlopen RTLD_LAZY + dlclose). Returns false
-    // when the library is not a class-based plugin (no desc symbol) or
-    // cannot be opened at all. classApi distinguishes the two native
-    // ABIs: true = class-based (this file), false = legacy C vtable.
+    // constructing the plugin (dlopen RTLD_LAZY + dlclose). Returns
+    // ok=false when the library is not an SDK plugin (no descriptor
+    // symbol — legacy C ABI libraries land here since their removal) or
+    // cannot be opened at all.
     struct Peek {
         bool ok = false;
-        bool classApi = false;
         std::string name;
         std::vector<std::string> depend;
         std::vector<std::string> softdepend;

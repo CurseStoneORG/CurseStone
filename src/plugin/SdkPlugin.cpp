@@ -23,9 +23,8 @@
 
 // SdkPlugin — implementation of the class-based plugin backend.
 #include "SdkPlugin.h"
-#include "NativeAPI.h"
 #include "registry/PluginRegistries.h"
-#include "event/EventManager.h" // CS_PLUGIN_ENTRY (legacy vtable symbol)
+#include "event/EventManager.h"
 #include "LuaBindings.h" // apiCompatible() + CURSESTONE_API
 #include "PathSafe.h"
 #include "Server.h"
@@ -109,10 +108,8 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
 
 #if defined(_WIN32)
     void* descSym = (void*)GetProcAddress((HMODULE)lib, kDescEntry);
-    void* legacySym = (void*)GetProcAddress((HMODULE)lib, CS_PLUGIN_ENTRY);
 #else
     void* descSym = dlsym(lib, kDescEntry);
-    void* legacySym = dlsym(lib, CS_PLUGIN_ENTRY);
 #endif
 
     if (descSym) {
@@ -126,18 +123,15 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
         }
         if (desc) {
             out.ok = true;
-            out.classApi = true;
             out.name = desc->name ? desc->name : "";
             out.depend = desc->depend;
             out.softdepend = desc->softdepend;
             out.loadBefore = desc->loadBefore;
         }
-    } else if (legacySym) {
-        // Legacy C-ABI vtable plugin: a real identity for the dependency
-        // graph but no descriptor fields to order by.
-        out.ok = true;
-        out.classApi = false;
     }
+    // No descriptor symbol = not a CurseStone SDK plugin. The legacy C
+    // ABI v1 was removed (its CurseStonePlugin_entry is history); load()
+    // refuses the file with the actionable diagnostic (code 1008).
 
 #if defined(_WIN32)
     FreeLibrary((HMODULE)lib);
@@ -192,10 +186,16 @@ bool SdkPlugin::load() {
         d.severity = diagnostics::DiagSeverity::Error;
         d.title = "Failed to load native plugin '" + stem_ + "'";
         d.file = libPath_;
-        d.notes.push_back(std::string("missing the CS_PLUGIN entry symbols (") + kDescEntry +
-                          " / " + kCreateEntry + ")");
-        d.help.push_back("Add the CS_PLUGIN(Class, ...) macro to the plugin's "
-                         "translation unit, or rebuild against this SDK.");
+        d.notes.push_back(std::string("this .so is not a CurseStone SDK plugin: the "
+                                      "entry symbols ") +
+                          kDescEntry + " / " + kCreateEntry + " are missing");
+        d.notes.push_back("A library that only exports the old legacy C ABI "
+                          "entry (CurseStonePlugin_entry) is no longer loadable: "
+                          "the legacy C ABI v1 was removed.");
+        d.help.push_back("This .so is not a plugin of the CurseStone SDK: "
+                         "rebuild it against cursestone::sdk (link cursestone::sdk "
+                         "and add the CS_PLUGIN(Class, ...) macro to the plugin's "
+                         "translation unit).");
         diagnostics::DiagEngine::emit(d);
         return false;
     }

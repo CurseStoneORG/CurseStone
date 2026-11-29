@@ -22,7 +22,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // PluginBase — the language-agnostic plugin contract PluginManager
-// holds. LuaPlugin and NativePlugin both implement it, so the manager
+// holds. LuaPlugin and SdkPlugin both implement it, so the manager
 // scans, enables, disables and lists them through one vector without
 // knowing which runtime backs each entry.
 //

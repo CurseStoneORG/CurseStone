@@ -19,6 +19,7 @@ observable behavior in the server log:
 Usage:
   run_tests.py <server-binary> <TestBase.so> <TestDep.so> \
                <TestMissingDep.so> <TestEvents.so> <TestWrongHash.so> <lua-plugins-dir>
+               [EntityProbe.so] [LegacyShell.so]
 """
 import os
 import shutil
@@ -67,16 +68,16 @@ def main(argv):
     # Optional 9th argument: the external EntityProbe .so built as a
     # standalone CMake project against the INSTALLED SDK (F10). When
     # present it rides every boot and the F10 stages run.
-    if len(argv) not in (8, 9):
+    if len(argv) not in (8, 9, 10):
         print(__doc__)
         return 2
     server_bin, test_base, test_dep, test_missing, test_events, test_wrong_hash, lua_dir = \
         argv[1:8]
-    probe_so = argv[8] if len(argv) == 9 else None
+    probe_so = argv[8] if len(argv) >= 9 else None
+    legacy_shell = argv[9] if len(argv) == 10 else None
 
     build_root = os.path.dirname(os.path.abspath(server_bin))
     hello_cpp = os.path.join(build_root, "cursestone-example-cpp.so")
-    hello_native = os.path.join(build_root, "cursestone-example-plugin.so")
     npc_demo = os.path.join(build_root, "NpcDemo.so")
     global PACKET_HOOKS
     PACKET_HOOKS = os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") == "1"
@@ -108,14 +109,21 @@ def main(argv):
     # lua dir (each subdirectory is one Lua plugin, copied by name).
     for so in (test_base, test_dep, test_missing, test_events, test_wrong_hash):
         shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
-    # The two shipped examples ride every boot: HelloCpp proves the
-    # class-based migration path, HelloNative proves the deprecated
-    # legacy ABI still loads.
-    for so in (hello_cpp, hello_native, npc_demo):
+    # The shipped examples ride every boot (HelloCpp = class-based SDK,
+    # NpcDemo = entity factory surface).
+    for so in (hello_cpp, npc_demo):
         if os.path.isfile(so):
             shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
         else:
             print(f"WARN: example plugin not built, booting without it: {so}")
+    # The C-ABI-removal regression: a bare .so without the SDK entry must
+    # be refused with the actionable diagnostic (code 1008).
+    if legacy_shell:
+        if not os.path.isfile(legacy_shell):
+            print(f"FAIL: legacy shell library not found: {legacy_shell}")
+            return 2
+        shutil.copy(legacy_shell,
+                    os.path.join(runtime, "plugins", os.path.basename(legacy_shell)))
     for entry in os.listdir(lua_dir):
         src = os.path.join(lua_dir, entry)
         if os.path.isdir(src):
@@ -248,14 +256,15 @@ def main(argv):
         if "MUST NOT HAPPEN" in text:
             failures.append("TestWrongHash hooks ran despite the hash mismatch")
 
-        # --- 2i. F9 migration examples ---
-        # The deprecation warning fires BEFORE the descriptor is read, so
-        # it carries the pre-load display name (the file stem).
-        if not wait_for(log_path, ["Plugin enabled: HelloCpp v1.0.0 [native] by CurseStoneORG",
-                                   "[Deprecation] 'cursestone-example-plugin' uses the legacy C ABI v1",
-                                   "Plugin enabled: HelloNative v1.0.0 [native]"], 10):
-            failures.append("F9 migration markers missing (HelloCpp enabled / "
-                            "HelloNative deprecation + load)")
+        # --- 2h2. the legacy C ABI removal: a bare .so without the SDK
+        # entry symbols is refused with the actionable diagnostic ---
+        if legacy_shell and ("this .so is not a CurseStone SDK plugin" not in text or
+                             "rebuild it against cursestone::sdk" not in text):
+            failures.append("legacy C ABI rejection diagnostic (code 1008) missing")
+
+        # --- 2i. F9 examples ---
+        if not wait_for(log_path, ["Plugin enabled: HelloCpp v1.0.0 [native] by CurseStoneORG"], 10):
+            failures.append("F9 migration markers missing (HelloCpp enabled)")
 
         # --- 2j. F10 entity API: external probe + NPC demo ---
         # The external EntityProbe (built against the installed SDK)

@@ -31,7 +31,7 @@
 
 #ifndef CURSESTONE_API
     /** @brief Server plugin API this SDK is built against, e.g. "1.0.3". */
-    #define CURSESTONE_API "1.0.3"
+    #define CURSESTONE_API "2.0.0"
 #endif
 
 // The ABI hash is INJECTED by the build (the SDK's CMake computes it from

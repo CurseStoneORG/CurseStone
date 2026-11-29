@@ -615,7 +615,7 @@ class CS_API Player : public IPlayer,
     // cost curve and rolls level-ups in a loop, then pushes both HUD
     // attributes (player.experience, player.level).
     // exp: 0..100 progress percent within the level (attribute carries 0..1).
-    // Kept for the plugin ABI (CsPluginApi::setExperience documents percent).
+    // Kept for the plugin ABI (the SDK setExperience documents percent).
     void setExperience(int exp, int level);
     void sendExperience(int exp);
     void sendExperienceLevel(int level);

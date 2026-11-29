@@ -13,9 +13,9 @@ ADD things to that the software does not ship.
 | [lua-api.md](lua-api.md) | The Lua surface: sandbox vs `trusted: true`, `events.on` with priority, plugin-defined custom events, the `registries` table. |
 | [registries.md](registries.md) | Everything a plugin can REGISTER: entity types, items, blocks, recipes, generators, effects, commands, services, packet-hook arming. |
 | [events.md](events.md) | The event families, priorities, cancellation rules, custom events, and the packet hooks. |
-| [versioning.md](versioning.md) | ABI stability: `CS_PLUGIN_ABI_VERSION`, the ABI hash, `apiSize`, what may move and what never does. |
-| [migration.md](migration.md) | Porting guide: legacy C ABI v1 (deprecated) and old Lua plugins to the new surface. |
-| [examples.md](examples.md) | The shipped examples and the test suite: what they prove and how to run them. |
+| [versioning.md](versioning.md) | ABI stability: the API version, the ABI hash, what may move and what never does. |
+| [migration.md](migration.md) | Porting guide: the removed legacy C ABI v1 and old Lua plugins to the current surface. |
+| [versioning.md](versioning.md) | ABI stability: the API version, the ABI hash, what may move and what never does. |
 
 ## The one-paragraph version
 
@@ -27,10 +27,10 @@ server orders loads by the dependency graph (`depend` / `softdepend` /
 (`World*`, `Player*`, the managers) and every callback runs on the main
 thread with error isolation. Lua plugins run in a sandboxed VM by
 default; `trusted: true` removes the sandbox and the VM limits. Both
-languages write into the same extension registries, and the legacy C ABI
-v1 keeps loading with a deprecation warning.
+languages write into the same extension registries (the legacy C ABI v1
+was removed — see migration.md).
 
 ## Status
 
 See [progress/progress.md](progress/progress.md) for the phase-by-phase
-log (F1..F9), what was tested and the open risks.
+log (F1..F10), what was tested and the open risks.

@@ -26,7 +26,7 @@
 //      script under src/ — loaded by the LuaPlugin backend.
 //   2. FILE plugins (native): a bare plugins/<Name>.so or .dll dropped
 //      directly into plugins/ — no folder, no plugin.yml; the vtable
-//      descriptor inside the library is the manifest (NativePlugin).
+//      descriptor inside the library is the manifest (SdkPlugin).
 //
 // Both kinds load, enable and disable in one pass ordered by the
 // dependency graph (plugin.yml depend/softdepend/loadBefore for Lua,

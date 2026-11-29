@@ -21,8 +21,7 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// HelloCpp — the class-based successor of HelloNative (the legacy C ABI
-// v1 example). Same feature set, PMMP-style surface:
+// HelloCpp — the class-based SDK example. PMMP-style surface:
 //
 //   - lifecycle hooks on a cs::Plugin subclass
 //   - events through the real EventManager (priority + ignoreCancelled)

@@ -25,7 +25,6 @@
 #include "LuaBindings.h" // CURSESTONE_API
 #include "LuaPlugin.h"
 #include "MiniYaml.h"    // leer the field `name` of plugin.yml
-#include "NativePlugin.h"
 #include "SdkPlugin.h"
 #include "event/EventManager.h"
 #include "event/plugin/PluginEnableEvent.h"
@@ -156,7 +155,7 @@ const char* const kNativeOtherExt = ".dll";
 #endif
 
 // Removes the commands a discarded plugin registered during onLoad from
-// the CommandMap. The NativeCommand/LuaCommand bridges are reload-safe
+// the CommandMap. The LuaCommand bridge is reload-safe
 // (they re-resolve their plugin per execution), so this is map hygiene:
 // a plugin that never made it into plugins_ must not leave /<cmd> behind.
 void dropPluginCommands(PluginBase* p) {
@@ -217,7 +216,6 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         std::string main;   // Lua only: manifest main field.
         // Dependency lists (Lua manifest or native descriptor peek) and
         // the backend split inside the native family.
-        bool classApi = false; // native only: CS_PLUGIN backend vs legacy vtable.
         bool peeked = false;   // native only: descriptor peek succeeded.
         std::vector<std::string> depend;
         std::vector<std::string> softdepend;
@@ -332,7 +330,6 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         SdkPlugin::Peek p = SdkPlugin::peek(c.path);
         if (!p.ok)
             continue; // not openable / not a plugin: load() reports the reason
-        c.classApi = p.classApi;
         c.peeked = true;
         c.depend = std::move(p.depend);
         c.softdepend = std::move(p.softdepend);
@@ -491,10 +488,11 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
 
     // ---- 3. load + enable those that remain, in dependency order.
     //         Folder candidates run on the Lua backend; bare files run on
-    //         the native one — class-based plugins (CS_PLUGIN macro) on
-    //         SdkPlugin, legacy C vtable plugins on NativePlugin. Those
-    //         that fail are discarded (the log already dijo by what). A
-    //         native descriptor name colliding with an already-accepted
+    //         the native SDK backend (the CS_PLUGIN class surface — the
+    //         legacy C ABI v1 was removed, a native library without the
+    //         descriptor entry is refused with the 1008 diagnostic).
+    //         Plugins that fail are discarded (the log already said why).
+    //         A native descriptor name colliding with an already-accepted
     //         plugin is rejected here too — the name is unknowable before
     //         the library was opened.
     std::map<std::string, std::string> takenNames; // lowercase name -> loaded from path
@@ -503,23 +501,10 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
             continue;
         const Cand& cand = cands[idx];
         std::unique_ptr<PluginBase> p;
-        if (cand.native) {
-            if (cand.classApi)
-                p = std::make_unique<SdkPlugin>(cand.path, dataRoot);
-            else {
-                // The legacy C ABI v1 is DEPRECATED (F9): the vtable-style
-                // surface no longer grows, and new plugins should use the
-                // class-based SDK (include/cursestone/Plugin.h). It keeps
-                // loading — the warning is the migration nudge.
-                log().warn("[Deprecation] '" + cand.name +
-                           "' uses the legacy C ABI v1 (CurseStonePlugin_entry). It still "
-                           "loads, but new plugins should use the class-based SDK "
-                           "(include/cursestone/Plugin.h).");
-                p = std::make_unique<NativePlugin>(cand.path, dataRoot);
-            }
-        } else {
+        if (cand.native)
+            p = std::make_unique<SdkPlugin>(cand.path, dataRoot);
+        else
             p = std::make_unique<LuaPlugin>(cand.path, dataRoot);
-        }
         if (!p->load() || !p->enable()) {
             dropPluginCommands(p.get());
             // The reason is already on the console as a Diagnostic Engine
@@ -574,7 +559,7 @@ void PluginManager::unloadAll() {
         for (auto& p : plugins_)
             map->unregisterByOwner(p.get());
     }
-    // destroy each plugin (~LuaPlugin closes the state, ~NativePlugin calls
+    // destroy each plugin (~LuaPlugin closes the state, ~SdkPlugin calls
     // onUnload + dlclose). the disable already is hizo (reloadAll ->
     // disableAll); if someone flame unloadAll to pelo, the dtors igualmente
     // disable those that sigan activos.

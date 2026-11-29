@@ -15,7 +15,7 @@
 # Pulls in the server binary and every test plugin. The Lua test plugins
 # are plain files: run_tests.py copies them from the source tree.
 add_custom_target(plugin_api_suite
-    DEPENDS CurseStone cursestone-example-cpp cursestone-example-plugin
+    DEPENDS CurseStone cursestone-example-cpp
     COMMENT "Building the plugin_api test suite (server + test plugins)"
 )
 
@@ -46,6 +46,14 @@ add_dependencies(plugin_api_suite entity_probe)
 # run_tests.py boots the real server against a throwaway data dir that
 # contains the test plugins, drives the console through stdin, and
 # asserts the ordering/refusal markers in the server log.
+# ---- C ABI removal regression (LegacyShell) ----
+# A bare shared library with no CurseStone SDK entry symbols: what an old
+# legacy-C-ABI plugin looks like now. The loader must refuse it with the
+# actionable 1008 diagnostic.
+add_library(cursestone-legacy-shell SHARED plugins/LegacyShell.c)
+set_target_properties(cursestone-legacy-shell PROPERTIES PREFIX "")
+add_dependencies(plugin_api_suite cursestone-legacy-shell)
+
 # ---- F10 external SDK consumer (EntityProbe) ----
 # A standalone CMake project built against the INSTALLED SDK (its own
 # find_package(CurseStone) run, zero access to the source tree): the

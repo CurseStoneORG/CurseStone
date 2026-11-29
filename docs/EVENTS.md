@@ -25,15 +25,16 @@ events.on("PlayerExhaust", function(e)
 end)
 ```
 
-From a native plugin (`plugin/NativeAPI.h`):
+From a native plugin (class-based SDK):
 
-```c
-static void onExhaust(CsEvent* ev, void* ud) {
-    if (ev->cause && strcmp(ev->cause, "mining") == 0)
-        ev->cancelled = true;             // no mining exhaustion today
-}
-// inside onLoad:
-api->events->on(api, "PlayerExhaust", onExhaust, nullptr);
+```cpp
+getServer()->getEventManager()->listen<cursestone::event::player::PlayerExhaustEvent>(
+    this,
+    [](cursestone::event::player::PlayerExhaustEvent& ev) {
+        if (ev.cause == cursestone::event::player::ExhaustReason::MINING)
+            ev.setCancelled(true);        // no mining exhaustion today
+    },
+    cursestone::event::EventPriority::NORMAL);
 ```
 
 Writable fields per event are listed in the table at the end. Listener

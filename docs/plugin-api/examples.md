@@ -4,7 +4,7 @@
 
 | Plugin | Backend | Demonstrates |
 | ------ | ------- | ------------ |
-| `HelloNative` | legacy C ABI v1 (deprecated) | the vtable surface: lifecycle hooks, join/chat monitors, a status command, a heartbeat task, data-folder writes. Built by `cursestone-example-plugin`. |
+| `NpcDemo` | native SDK (F10) | the entity factory: a Human subclass with skin + nametag riding the HumanNpc wire face, spawned by type, a floating text and the look-at task. Built by `cursestone-example-npc`. |
 | `HelloCpp` | class-based SDK | the SAME feature set through `cs::Plugin`: facade access, real-event listeners with MONITOR priority, a subclassed `/hcpp` command via `cs::registries::registerCommand`, a custom entity type via the shared registry, a repeating scheduler task cancelled on disable. Built by `cursestone-example-cpp`. |
 | `SpawnProtection`, `FloatingTextDemo`, `MultiWorldTest` | Lua | the established Lua surface; they run unchanged on the new loader (and `TestLuaDep`-style manifests may declare `depend`). |
 

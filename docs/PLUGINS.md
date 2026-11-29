@@ -3,7 +3,7 @@
 > The PMMP-style plugin API refactor (class-based `cs::Plugin` SDK,
 > registries, dependency-ordered loading, trusted Lua) is documented in
 > [plugin-api/README.md](plugin-api/README.md). This document remains
-> the per-call reference for the Lua surface and the legacy C ABI.
+> the per-call reference for the Lua surface and the native SDK (C++).
 
 CurseStone plugins come in two load types, distinguished by what an
 operator puts into the `plugins/` folder:
@@ -359,115 +359,56 @@ end)
 events emit (`"fall"`, `"projectile"`, ...), a numeric `events.CAUSE`
 constant, or nothing for `"entity_attack"`.
 
-## File plugins (C++ via .so / .dll)
+## Native plugins (C++ SDK)
 
 ### Structure
 
-The final plugin is ONE file, named after the plugin:
-
-```
-plugins/
-  SpawnProtection/          <- Lua plugin: folder + plugin.yml
-    plugin.yml
-    src/main.lua
-  HelloNative.so            <- C++ plugin: the file itself
-  HelloNative.dll           <- its Windows flavor (optional, may sit side by side)
-```
-
-- **No `plugin.yml`**: name, version, author and the API the plugin was
-  built for come from the `CsPluginDesc` the vtable returns.
-- **No folder**: the file sits directly in `plugins/`. The file **stem**
-  (`HelloNative` from `HelloNative.so`) owns the private data folder
-  `data_pl/<stem>/` and doubles as the fallback display name.
-- **Cross-platform flavors**: `HelloNative.so` and `HelloNative.dll` may
-  sit side by side; each platform picks its own extension. A lone
-  foreign-extension file is skipped with a hint (`MyPlugin.dll` on Linux,
-  `MyPlugin.so` on Windows) instead of a cryptic loader error.
-- **Naming rules**: the stem must be unique per server (case-insensitive),
-  and the descriptor `name` must not collide with another loaded plugin —
-  duplicates disable the copies involved with a warning.
-
-The library exports ONE symbol:
-
-```cpp
-const CsPluginVTable* CurseStonePlugin_entry(void);
-```
-
-`src/plugin/NativeAPI.h` is the complete SDK header — copy it (or point
-`-I` at the server `src/`) and compile against it. The plugin links
-nothing: the entire server surface arrives as function-pointer groups in
-the `CsPluginApi*` handed to `onLoad`.
-
-### Minimal complete plugin
-
-```cpp
-#include "plugin/NativeAPI.h"
-
-extern "C" {   // required so the entry symbol is exported unmangled
-
-static CsPluginApi* g_api = nullptr;
-
-static void onJoin(CsEvent* ev, void* ud) {
-    g_api->player->sendMessage(ev->player, "welcome!");
-}
-
-static void helloCmd(const CsCommandSender* s, int argc, const char* const* argv, void* ud) {
-    g_api->commands->reply(s, "hi from C++");
-}
-
-CS_PLUGIN_EXPORT const CsPluginDesc* myDesc(void) {
-    static const CsPluginDesc desc = {CS_PLUGIN_ABI_VERSION, "MyPlugin", "1.0.0",
-                                      "YourName", "1.0.3"};
-    return &desc;
-}
-
-CS_PLUGIN_EXPORT int myOnLoad(CsPluginApi* api) {
-    g_api = api;
-    api->events->on(api, "PlayerJoin", onJoin, nullptr);
-    api->commands->add(api, "hello", "Greet", "/hello", nullptr, helloCmd, nullptr);
-    api->scheduler->every(api, 100, heartbeat, nullptr);
-    return 0;   // non-zero discards the plugin
-}
-
-CS_PLUGIN_EXPORT void myOnEnable(void)  {}
-CS_PLUGIN_EXPORT void myOnDisable(void) {}
-CS_PLUGIN_EXPORT void myOnUnload(void)  { g_api = nullptr; }
-
-CS_PLUGIN_EXPORT const CsPluginVTable* CurseStonePlugin_entry(void) {
-    static const CsPluginVTable vt = {CS_PLUGIN_ABI_VERSION, myDesc, myOnLoad,
-                                      myOnEnable, myOnDisable, myOnUnload};
-    return &vt;
-}
-
-} // extern "C"
-```
-
-`onLoad` / `desc` are required; the other hooks may be `NULL`. The
-descriptor is the manifest: keep `name` non-empty and unique, and set
-`api` to the `CURSESTONE_API` you built against (an empty value means
-"this SDK"; an incompatible claim refuses the load).
-
-### Building
-
-```sh
-# Linux / macOS / Android NDK
-c++ -shared -fPIC -O2 -I<repo>/src -o MyPlugin.so src/MyPlugin.cpp
-
-# Windows (MSVC, x64)
-cl /LD /O2 /I<repo>\src src\MyPlugin.cpp
-```
-
-Or with CMake (see `plugins/HelloNative/` and the `cursestone-example-plugin`
-target):
+A native plugin is a class-based shared library built against the
+`cursestone::sdk` CMake package. The descriptor the `CS_PLUGIN` macro
+stamps IS the manifest: there is no `plugin.yml` for native plugins.
 
 ```cmake
+find_package(CurseStone 1.0 REQUIRED)
 add_library(MyPlugin SHARED src/MyPlugin.cpp)
-target_include_directories(MyPlugin PRIVATE <repo>/src)
+target_link_libraries(MyPlugin PRIVATE cursestone::sdk)
 set_target_properties(MyPlugin PROPERTIES PREFIX "")   # MyPlugin.so, not libMyPlugin.so
+target_compile_definitions(MyPlugin PRIVATE
+    CURSESTONE_ABI_HASH="${CurseStone_ABI_HASH}")
 ```
 
-For Android use the NDK toolchain (`-DANDROID_ABI=arm64-v8a` and friends);
-for MSVC make sure the platform matches the server build (x64 vs x86).
+```cpp
+#include "cursestone/Plugin.h"
+
+class MyPluginImpl : public cs::Plugin {
+  public:
+    bool onLoad() override {
+        getServer()->getEventManager()->listen<cursestone::event::player::PlayerJoinEvent>(
+            this, [this](cursestone::event::player::PlayerJoinEvent& ev) {
+                if (ev.player)
+                    ev.player->sendMessage("welcome!");
+            });
+        return true;
+    }
+    bool onEnable() override { return true; }
+    void onDisable() override {}
+};
+CS_PLUGIN(MyPluginImpl, "MyPlugin", "1.0.0", "YourName")
+```
+
+Drop the produced `MyPlugin.so` (Linux) or `MyPlugin.dll` (Windows) into
+`plugins/`. The file stem owns the private data folder
+(`data_pl/<stem>/`) and doubles as the fallback display name. The
+descriptor `name` must be unique per server.
+
+The full class surface (Server, World, Player, Entity/Living/Human,
+events, scheduler, commands, registries) is documented in
+[plugin-api/native-sdk.md](plugin-api/native-sdk.md); the worked C-ABI
+migration table lives in [plugin-api/migration.md](plugin-api/migration.md).
+
+A library that exports NO SDK entry symbols (for example an old legacy
+C ABI v1 build — that ABI was removed) is refused at load with the
+actionable diagnostic 1008: "this .so is not a CurseStone SDK plugin;
+rebuild it against cursestone::sdk".
 
 ### Data folder
 
@@ -477,157 +418,18 @@ backslashes. The Lua sandbox uses the same root, keyed by folder name.
 
 ### Rules and guarantees
 
-- **ABI version**: `CS_PLUGIN_ABI_VERSION` (currently 1) is checked right
-  after the entry lookup; a mismatch refuses the library with a clear log
-  line. It only moves when an existing field changes meaning, type or
-  order — new surface is appended to the end of the group structs.
-- **Older/newer servers**: a plugin built against a newer header than the
-  server detects that through `api->apiSize` — compare it with
-  `sizeof(CsPluginApi)` as compiled before calling any appended function.
-- **Threading**: every callback (events, tasks, commands) runs on the
-  main thread. Never block inside a callback.
+- **API + ABI hash**: the descriptor carries the `CURSESTONE_API` the
+  plugin was built against and the hash of the SDK headers (both stamped
+  by `CS_PLUGIN`). An incompatible API claim or a hash mismatch refuses
+  the load with a diagnostic naming both sides (codes 1002 / 1010).
+- **Threading**: every hook (events, tasks, commands) runs on the main
+  thread. Never block inside a hook.
 - **Safety**: the library opens with `RTLD_LOCAL` (symbol-isolated from
-  other plugins); every callback is wrapped so an exception is logged,
-  not fatal; the command bridge re-resolves the plugin by name and
-  registration id each execution, so `/plugins reload` can never call a
-  pointer from a `dlclose()`d library.
-- **Context-bound groups**: `log.*`, `scheduler.*`, `commands.*`,
-  `events.*` and `data.*` take the `CsPluginApi*` first; `server.*`,
-  `player.*` and `world.*` are context-free.
-- **Permissions** mirror the Lua `commands.register` vocabulary:
-  `NULL`/`""` = public, `"op"` = operators + console, any other string =
-  permission node.
-- **String ownership**: strings handed OUT by the API are valid only
-  until the callback returns; buffers the plugin fills are caller-owned.
-
-### API reference (native)
-
-All functions return `bool`/`int` failure markers (`false` / `-1` / `0`)
-instead of raising anything; invalid arguments never crash the server.
-
-**log** (context-bound)
-
-| Function | Notes |
-| -------- | ----- |
-| `info/warn/error(api, fmt, ...)` | printf-style, `[PluginName]` prefix; malformed formats are logged as-is |
-
-**scheduler** (context-bound; tasks run on the main thread, cancelled on disable)
-
-| Function | Notes |
-| -------- | ----- |
-| `later(api, ticks, fn, ud) -> id` | one-shot; `0` on invalid input |
-| `every(api, ticks, fn, ud) -> id` | repeating |
-| `cancel(api, id) -> bool` | |
-
-**commands** (context-bound; names case-insensitive, stored lowercase)
-
-| Function | Notes |
-| -------- | ----- |
-| `add(api, name, description, usage, permission, fn, ud) -> bool` | permission: `NULL`/`""` public, `"op"`, or a node |
-| `addAlias(api, alias, target) -> bool` | shortcut: `/alias` dispatches `/target`; target may carry fixed args, sender's args are appended; the target command's permission applies; dies with the plugin |
-| `removeAlias(api, alias) -> bool` | removes ONE alias THIS plugin added earlier; native and foreign aliases are out of reach |
-| `reply(sender, msg)` | console → log, player → chat |
-
-**events** (context-bound; names identical to the Lua `events.on()` list above)
-
-| Function | Notes |
-| -------- | ----- |
-| `on(api, eventName, fn, ud) -> bool` | `false` on unknown names; writable fields: `message`, `amount`, `cancelled`; mob damage/death events carry `entityType` (canonical mob name, "" for players) |
-
-**server** (context-free)
-
-| Function | Notes |
-| -------- | ----- |
-| `broadcast(msg)` | chat line to every player |
-| `broadcastTip(msg)` / `broadcastPopup(msg)` | tip/popup flavor to every player |
-| `playerCount()` / `playerNameAt(idx, out, cap)` / `isPlayerOnline(name)` | player list queries |
-| `tps() -> 0..20` / `mspt() -> double` / `currentTick() -> u64` | tick statistics |
-| `dispatchCommand(line) -> bool` | runs `/line` as console |
-| `motd(out, cap)` | configured MOTD |
-| `maxPlayers()` / `difficulty()` / `whitelistEnabled()` | server.properties reads |
-| `isBanned(name)` / `setBanned(name, value)` | name bans; banning kicks the player |
-| `worldCount()` / `worldNameAt(idx, out, cap)` / `worldExists(name)` | loaded-world queries |
-| `loadWorld(name, generator)` / `unloadWorld(name)` | unload fails for the default world; names/generators are validated, new worlds persist in the manifest |
-| `defaultWorldName(out, cap)` | default (spawn) world name — batch 9 |
-
-**player** (context-free; every call fails for offline players)
-
-| Function | Notes |
-| -------- | ----- |
-| `sendMessage` / `sendTip` / `sendPopup(name, msg)` | chat flavors |
-| `kick(name, reason)` / `kill(name)` | |
-| `getHealth -> 0..20` / `setHealth(name, hp)` | hearts |
-| `getGamemode -> 0..3` / `setGamemode(name, gm)` | 0 survival / 1 creative / 2 adventure / 3 spectator |
-| `addEffect(name, effectId, durationTicks, amplifier)` / `removeEffect(name, effectId)` | vanilla ids, Speed=1 .. Saturation=23 |
-| `getExperienceLevel -> int` / `setExperience(name, exp, level)` | exp is 0..100 progress percent |
-| `getAddress(name, out, cap)` | `"ip:port"` |
-| `teleport(name, x, y, z)` / `teleportWorld(name, world, x, y, z)` | |
-| `getWorld(name, out, cap)` / `getPosition(name, out[3])` | |
-| `getRotation(name, out[2])` / `setRotation(name, yaw, pitch)` | camera re-sync included |
-| `setMotion(name, x, y, z)` | protocol-84 self-motion form |
-| `setPermission(name, node, value)` / `hasPermission(name, node)` | |
-| `giveItem(name, id, count, meta, customName)` | count ≤ 2304; full inventory resync |
-| `setNameTag` / `getNameTag` / `setDisplayName` / `getDisplayName` | |
-| `getSpawnPoint(name, out[3])` / `setSpawnPoint(name, x, y, z)` | personal spawn, persisted |
-| `setOnFire(name, seconds)` | `0` extinguishes |
-
-**world** (context-free; fails for unloaded worlds)
-
-| Function | Notes |
-| -------- | ----- |
-| `seed(world) -> i64` / `dimension(world) -> int` | |
-| `getTime -> int` / `setTime(world, t)` | normalized to 0..23999 |
-| `getBlock(world, x, y, z) -> id` / `getBlockMeta(...) -> 0..15` | `0` for unloaded chunks / invalid y |
-| `setBlock(world, x, y, z, id, meta)` | forces the chunk resident first; refreshes every viewer of the cell |
-| `fillBlocks(world, x1, y1, z1, x2, y2, z2, id, meta)` | bulk /fill write, vanilla 32768-cell cap; cells written, -1 over cap — batch 10 |
-| `setBlocks(world, cells, cellCount)` | bulk cell-list write, 5 int32 per cell (x, y, z, id, meta); later entries win; cells written, -1 over cap — batch 11 |
-| `getBlocks(world, x1, y1, z1, x2, y2, z2, out, outCap)` | bulk region read, (id, meta) int32 pairs y-major; forces cold chunks resident; cells read, -1 over cap/buffer — batch 11 |
-| `getSpawn(world, out[3])` / `setSpawnPoint(world, x, y, z)` | compass spawn |
-| `getWeather -> 0..2` / `setWeather(world, state)` | 0 clear / 1 rain / 2 thunder |
-| `spawnLightning(world, x, y, z, fire)` | |
-| `isChunkLoaded(world, cx, cz)` | chunk-residency probe |
-| `chunkCount(world) -> int` | resident chunks (cache size), -1 unloaded — batch 9 |
-| `save(world)` | persists dirty chunks + level.dat; costly — schedule it, do not spam it |
-| `spawnItem(world, x, y, z, id, count, meta)` | visible drop; count 1..64 |
-| `spawnParticle(world, x, y, z, type, data)` | one generic particle, `type` = `CsParticleType` 1..32; see the Lua particles table for `data` packing; unrenderable payloads return 0, never broadcast |
-| `spawnBlockParticles(world, x, y, z, blockId, meta)` | break burst + dig sound (LevelEvent 2001) |
-| `spawnSplashParticles(world, x, y, z, rgb)` | splash shatter (LevelEvent 2002); `rgb` 0xRRGGBB |
-| `spawnFloatingText(world, x, y, z, text, ttlTicks)` | floating text (one invisible fake-player carrier; first `\n` line = title, rest = body, client-side stacked); entity id, or -1 at the cap; ttl 0 = until removed |
-| `moveFloatingText(world, id, x, y, z)` | repositions a floating text |
-| `setFloatingText(world, id, text)` | re-texts a floating text (one metadata packet); false for unknown ids |
-| `setFloatingTextTitle(world, id, title)` | Genisys setTitle: replaces the top line; one metadata packet |
-| `setFloatingTextBody(world, id, text)` | Genisys setText: replaces the body lines; one metadata packet |
-| `setFloatingTextVisible(world, id, visible)` | hide (one Remove per viewer) / show (re-arm now) |
-| `setFloatingTextFollow(world, id, targetEid)` | anchor over one entity/player (0 = fixed spot); one move packet past the threshold, auto-remove on target loss |
-| `setFloatingTextViewers(world, id, names, count)` | viewer allow list (NULL/0 = everyone); dropped viewers despawn at once |
-| `removeFloatingText(world, id)` | despawns a floating text; 0 for unknown ids |
-| `getFloatingTexts(world, out, max)` | copies `{id, x, y, z, text}` snapshots (ordered by id) into a `CsFloatingTextInfo` array; returns how many were written |
-| `getFloatingTextEx(world, id, out)` | one-text snapshot with the Genisys pair separated (`CsFloatingTextInfoEx`: title, body, visible, follow, viewers) |
-| `spawnEntity(world, type, x, y, z, yaw, pitch)` | standing mob (no AI, zero per-tick cost); entity id, or -1 for an invalid type/position or at the cap; y is feet |
-| `moveEntity(world, id, x, y, z, yaw, pitch)` | repositions a standing mob |
-| `removeEntity(world, id)` | despawns a standing mob; 0 for unknown ids |
-| `getEntity(world, id, outType, outPos[3], outRot[2])` | reads a mob back (type, feet position, yaw/pitch) |
-| `getEntityHealth(world, id)` / `getEntityMaxHealth(world, id)` | mob health, or -1 for an unknown id |
-| `setEntityHealth(world, id, hp)` / `setEntityMaxHealth(world, id, max)` | direct writes (clamped); zero health runs the death sequence; false for unknown/dying mobs |
-| `damageEntity(world, id, amount, cause)` | full cancellable pipeline; 0 cancelled, 1 hurt, 2 killed, -1 unknown mob; cause NULL = "custom" |
-| `entityTypeFromName(name, outId)` / `entityTypeName(type)` | the shared mob registry, same names the Lua `entityTypes()` maps |
-| `playerCount(world)` | players currently in that world |
-
-**data** (context-bound; jailed to `data_pl/<stem>`)
-
-| Function | Notes |
-| -------- | ----- |
-| `exists(api, rel)` / `remove(api, rel)` | |
-| `readFile(api, rel, void** out, uint32_t* size)` | server-allocated buffer; release with `data.free` |
-| `writeFile(api, rel, data, size)` | creates parent folders |
-| `list(api, rel, out, cap) -> count` | entry names joined with `\n` |
-| `free(ptr)` | releases `readFile` buffers across allocator boundaries |
-
-### Versioning
-
-`CS_PLUGIN_ABI_VERSION` stays at 1 while fields are only appended; the
-server's plugin API version (`CURSESTONE_API`, currently `1.0.3`) only
-moves at release time, not per change.
+  other plugins); hooks are wrapped so an exception is logged, not
+  fatal; plugin commands are removed from the CommandMap BEFORE the
+  library closes (`/plugins reload` can never call a pointer from a
+  `dlclose()`d library).
+- **Permissions** mirror the Lua `commands.register` vocabulary.
 
 ## Commands
 
@@ -638,6 +440,7 @@ moves at release time, not per change.
 
 ## Reference implementation
 
-`plugins/HelloNative/` — build with the `cursestone-example-plugin`
-CMake target or the one-liner above, then drop the produced
-`HelloNative.so` / `HelloNative.dll` directly into `plugins/`.
+`plugins/HelloCpp/` (class-based SDK, entity surface) and
+`plugins/NpcDemo/` (the F10 NPC example) — build with the
+`cursestone-example-cpp` / `cursestone-example-npc` CMake targets, then
+drop the produced `.so` / `.dll` directly into `plugins/`.

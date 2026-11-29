@@ -34,7 +34,7 @@ Per-version changelogs, in English and Spanish, are in [`../changelogs/`](../cha
 | Component | Description |
 |---|---|
 | [`plugins/SpawnProtection`](../plugins/SpawnProtection/README.md) | Example Lua plugin that protects the spawn area. |
-| [`plugins/HelloNative`](../plugins/HelloNative/README.md) | Reference native C++ plugin (.so/.dll) with build instructions. |
+| [`plugins/HelloCpp`](../plugins/HelloCpp/) + [`plugins/NpcDemo`](../plugins/NpcDemo/) | Reference native C++ SDK plugins (class surface, entity factory). |
 | [`test/bot`](../test/bot/README.md) | Protocol-84 test client used to exercise a running server. |
 
 ## External documentation

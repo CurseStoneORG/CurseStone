@@ -278,7 +278,7 @@ if(ANDROID)
 endif()
 
 # ---- ABI hash (F8) ----
-# MD5 over the sorted public headers + the legacy C ABI contract header:
+# MD5 over the sorted public headers:
 # ANY header change (a new function, a re-ordered field) changes the hash,
 # and plugins stamped by the CS_PLUGIN macro refuse to load against a
 # server whose SDK differs. In-tree targets get the define here; external
@@ -290,8 +290,7 @@ endif()
 # headers the <cursestone/core/...> mirror installs (entity, world,
 # player, block, item, event, scheduler, command...). Both trees are
 # hashed, so a plugin built against one layout refuses to load against a
-# server whose layout differs. (The legacy C ABI contract header rides
-# inside src/plugin/ until that ABI is retired.)
+# server whose layout differs.
 file(GLOB_RECURSE CS_ABI_HEADER_FILES
     ${CMAKE_SOURCE_DIR}/include/cursestone/*.h
     ${CMAKE_SOURCE_DIR}/src/*.h
@@ -419,28 +418,9 @@ endif()
 enable_testing()
 add_subdirectory(test/plugin_api)
 
-# ---- Example native plugin (legacy C ABI .so/.dll; opt-in build) ----
-# Compiles plugins/HelloNative against the legacy C ABI header so a
-# plugin-side break of the NativeAPI.h contract shows up in CI. Kept out
-# of the default build on purpose; produce the library with:
-#   cmake --build . --target cursestone-example-plugin
-# (The class-based successor lives in plugins/HelloCpp/, built by
-# test/plugin_api/CMakeLists.txt alongside the API test suite.)
-add_library(cursestone-example-plugin SHARED EXCLUDE_FROM_ALL
-    plugins/HelloNative/src/HelloNative.cpp
-)
-
-target_include_directories(cursestone-example-plugin PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
-)
-
-target_compile_definitions(cursestone-example-plugin PRIVATE
-    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
-)
-
 # ---- Example class-based plugin (F2 SDK; opt-in build) ----
 # The HelloCpp example exercises the PMMP-style surface end to end and is
-# compile-checked in CI like its legacy sibling. Produce it with:
+# compile-checked in CI. Produce it with:
 #   cmake --build . --target cursestone-example-cpp
 add_library(cursestone-example-cpp SHARED EXCLUDE_FROM_ALL
     plugins/HelloCpp/src/HelloCpp.cpp
@@ -478,6 +458,3 @@ target_compile_definitions(cursestone-example-npc PRIVATE
 )
 target_link_libraries(cursestone-example-npc PRIVATE cursestone::sdk)
 
-# HelloNative.so / HelloNative.dll — no "lib" prefix, matching the bare
-# file name operators drop directly into plugins/.
-set_target_properties(cursestone-example-plugin PROPERTIES PREFIX "")

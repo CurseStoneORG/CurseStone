@@ -644,6 +644,57 @@ Risks / notes:
 
 ---
 
+## F9b — legacy C ABI v1 removed — DONE
+
+What was done:
+
+- Deleted with `git rm`: `src/plugin/NativeAPI.h`,
+  `src/plugin/NativePlugin.{h,cpp}`, `src/plugin/NativeCommand.{h,cpp}`,
+  `tools/native_plugin_check.py` and `plugins/HelloNative/`. No shim and
+  no dead code anywhere else (the repository grep is empty outside the
+  historical mentions in this file, changelogs/api-v2.0.0 and
+  plugin-api/migration.md).
+- `SdkPlugin`: the `CS_PLUGIN_ENTRY` (dlsym/GetProcAddress) detection is
+  gone. A native library without the SDK entry symbols is refused with
+  the actionable diagnostic 1008 — "this .so is not a CurseStone SDK
+  plugin ... rebuild it against cursestone::sdk" — plus the explicit
+  note that a legacy C ABI library is no longer loadable.
+- `PluginManager`: the `NativePlugin` backend, the `classApi` dispatch
+  and the deprecation warning are gone; native candidates always run on
+  `SdkPlugin`.
+- Regression test: `test/plugin_api/plugins/LegacyShell.c` builds a bare
+  shared library with no SDK entry; the driver copies it into every boot
+  and asserts the 1008 diagnostic (both the "not a CurseStone SDK
+  plugin" note and the "rebuild it against cursestone::sdk" help line).
+  The HelloNative deprecation assertions are gone; HelloCpp, NpcDemo,
+  EntityProbe and the Lua plugins keep loading.
+- `CURSESTONE_API` bumped 1.0.3 -> 2.0.0 (major: breaking removal);
+  every plugin.yml (shipped Lua examples + test plugins) moved to the
+  new major. versioning.md rewritten (the C ABI row is gone; the
+  removal is documented under "REMOVED"); changelogs/api-v2.0.0/
+  carries the English + Spanish breaking note; migration.md explains
+  the removal and keeps the worked port table.
+- Docs scrubbed: docs/PLUGINS.md (the native section is now the SDK
+  story), docs/EVENTS.md, docs/README.md, CONTRIBUTING.md,
+  .claude/rules/*, docs/plugin-api/* and the HelloCpp header comment.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%), both boots: the Lua plugins
+  load with `api: 2.0.0`, the bare LegacyShell.so is refused with the
+  1008 diagnostic, every F2..F10 stage re-runs green.
+- The verification grep (`grep -rIn "NativeAPI\|NativePlugin\|
+  NativeCommand\|CS_PLUGIN_ENTRY\|HelloNative\|CsPluginApi\|
+  CsPluginVTable\|CS_PLUGIN_ABI"`) matches only the historical entries
+  in progress.md, changelogs/api-v2.0.0 and plugin-api/migration.md.
+
+Risks / notes:
+
+- Operators with legacy v1 plugins must rebuild them against the SDK;
+  the load diagnostic says exactly that.
+
+---
+
 ## FINAL STATUS (all phases DONE)
 
 | Phase | Commit | Tests |

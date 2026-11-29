@@ -1,9 +1,24 @@
 # Migration guide
 
-## Legacy C ABI v1 (`CurseStonePlugin_entry`) -> class-based SDK
+## Legacy C ABI v1 (`CurseStonePlugin_entry`) — REMOVED
 
-The legacy surface still loads (with a deprecation warning) and keeps
-working. When you are ready to move:
+The legacy C ABI v1 (a pure-C header with pointer tables) was REMOVED
+from the codebase: `src/plugin/NativeAPI.h` and its loader
+(`NativePlugin` / `NativeCommand`) are gone, and there is no shim. A
+library that only exports the old `CurseStonePlugin_entry` is refused at
+load with the actionable diagnostic 1008:
+
+```
+error[E1008]: Failed to load native plugin '<stem>'
+  this .so is not a CurseStone SDK plugin: the entry symbols
+  cursestone_plugin_desc / cursestone_plugin_create are missing
+  help: This .so is not a plugin of the CurseStone SDK: rebuild it
+        against cursestone::sdk (link cursestone::sdk and add the
+        CS_PLUGIN(Class, ...) macro to the plugin's translation unit).
+```
+
+The class-based SDK (this directory's native-sdk.md) replaces the whole
+surface, and the port is mechanical:
 
 1. **Identity**: replace the `CsPluginDesc` vtable entry with the
    `CS_PLUGIN(Class, Name, Version, Author)` macro — the descriptor is
@@ -26,17 +41,19 @@ working. When you are ready to move:
    | `api->world->setBlock(world, x, y, z, id, meta)` | `world->setBlock(x, y, z, id, meta)` (real object) |
    | `api->data->writeFile(api, rel, ...)` | keep using the data folder via `getDataFolder()` or the Lua-style `data.*` equivalents |
 
-4. **Build**: link `cursestone::sdk` instead of only including
-   `NativeAPI.h`; stamp `CURSESTONE_ABI_HASH` (the config file carries
-   it). Note the class API REQUIRES the hash claim to match when set.
+4. **Build**: link `cursestone::sdk` (the include path, the exported
+   classes and the ABI hash all arrive through the installed package);
+   stamp `CURSESTONE_ABI_HASH` (the config file carries it). Note the
+   class API REQUIRES the hash claim to match when set.
 5. **Cleanup contract**: cancel your scheduler tasks in `onDisable`
    (the shutdown purge removes cancelled bodies before libraries close —
    a task you did not cancel would outlive your library).
 
-Worked examples: `plugins/HelloNative` (legacy, kept) and
-`plugins/HelloCpp` (the port of the same feature set — lifecycle, join/
-chat monitors, a `/hcpp` status command, a custom entity type, a
-repeating heartbeat).
+Worked example: `plugins/HelloCpp` (the port of the legacy HelloNative
+feature set — lifecycle, join/chat monitors, a `/hcpp` status command, a
+custom entity type, a repeating heartbeat). The legacy library itself is
+deleted; its last shipped source remains reachable in the git history
+(`plugins/HelloNative/` up to the C ABI removal commit).
 
 ## Lua plugins
 
@@ -61,5 +78,5 @@ Existing Lua plugins keep working unchanged. What the new surface adds:
 - `settings.plugin-packet-hooks` (cursestone.yml, default false) gates
   the packet hooks; a plugin that wants them tells you (its arming is
   refused and logged while the flag is off).
-- Legacy ABI plugins announce themselves:
-  `[Deprecation] '<name>' uses the legacy C ABI v1...`.
+- Legacy C ABI v1 libraries no longer load at all: the loader refuses
+  them with the diagnostic 1008 and the rebuild instructions above.

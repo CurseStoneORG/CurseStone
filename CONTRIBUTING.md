@@ -177,7 +177,7 @@ If you find a security problem, do not post it publicly: contact the maintainers
 
 ## 10. Plugins
 
-CurseStone supports two plugin load types: **Lua plugins** (a folder with `plugin.yml`) and **native C++ plugins** (a bare `.so`/`.dll` file, no manifest). The full API reference and build instructions live in [docs/PLUGINS.md](docs/PLUGINS.md); working examples are [`plugins/SpawnProtection/`](plugins/SpawnProtection/README.md) (Lua) and [`plugins/HelloNative/`](plugins/HelloNative/README.md) (C++).
+CurseStone supports two plugin load types: **Lua plugins** (a folder with `plugin.yml`) and **native C++ plugins** (class-based SDK libraries built against the installed `cursestone::sdk` package). The full API reference and build instructions live in [docs/PLUGINS.md](docs/PLUGINS.md) and [docs/plugin-api/native-sdk.md](docs/plugin-api/native-sdk.md); working examples are [`plugins/SpawnProtection/`](plugins/SpawnProtection/) (Lua) and [`plugins/HelloCpp/`](plugins/HelloCpp/) + [`plugins/NpcDemo/`](plugins/NpcDemo/) (C++).
 
 ---
 

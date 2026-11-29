@@ -4,9 +4,8 @@
 
 | Value | What it governs | Where |
 | ----- | --------------- | ----- |
-| `CURSESTONE_API` (currently `1.0.3`) | the plugin-facing surface version, moves at release time | `src/CurseStone.h` / `include/cursestone/Version.h` |
-| `CS_PLUGIN_ABI_VERSION` (1) | the legacy C ABI struct layouts (`CsPluginDesc`, `CsPluginApi`, group structs) | `src/plugin/NativeAPI.h` |
-| `CURSESTONE_ABI_HASH` (MD5) | the class-based SDK: an exact header-content fingerprint | computed by CMake over the public headers + NativeAPI.h |
+| `CURSESTONE_API` (currently `2.0.0`) | the plugin-facing surface version; major moved to 2.0.0 when the legacy C ABI v1 was removed | `src/CurseStone.h` / `include/cursestone/Version.h` |
+| `CURSESTONE_ABI_HASH` (MD5) | the class-based SDK: an exact header-content fingerprint | computed by CMake over every plugin-facing header (facades + the `<cursestone/core/...>` mirror) |
 
 ## The ABI hash (class-based SDK)
 
@@ -19,8 +18,9 @@ server compares the claim against its own computed hash:
 - Different — REFUSED with diagnostic code 1010 naming BOTH hashes and
   the fix (rebuild against this SDK).
 
-The value is computed at configure time from the sorted list of public
-headers (`include/cursestone/*.h`) plus `src/plugin/NativeAPI.h`, so ANY
+The value is computed at configure time from the sorted list of plugin
+facing headers (`include/cursestone/*.h` plus every core header the
+`<cursestone/core/...>` mirror installs), so ANY
 header change (a new function, a re-ordered field, a changed comment is
 NOT included — comments change the hash too, which is fine: the hash is
 conservative) invalidates plugins built against the old headers. Editing
@@ -32,26 +32,18 @@ find_package(CurseStone 1.0 REQUIRED)
 target_compile_definitions(MyPlugin PRIVATE CURSESTONE_ABI_HASH="${CurseStone_ABI_HASH}")
 ```
 
-## The legacy C ABI v1 (deprecated)
+## The legacy C ABI v1 (REMOVED)
 
-`CS_PLUGIN_ABI_VERSION` stays 1 and the vtable surface stays FROZEN: new
-surface is appended to the END of the `CsPluginApi` group structs and
-guarded by `apiSize` (a newer plugin compares `sizeof(CsPluginApi)` as
-compiled against the server's `apiSize` before touching appended
-fields). The legacy path keeps loading with a deprecation warning; it
-receives bug fixes but NO new surface. The descriptor does NOT gain an
-ABI-hash field (it has no size guard, so a trailing field would read
-past v1 structs) — legacy validation stays `CURSESTONE_API`-only
-(`apiCompatible`, exact or compatible claim).
+The C ABI v1 (the pure-C pointer-table surface with its version macro
+and `apiSize` guard) was REMOVED in the 2.0.0 API generation: the header
+and its loader are gone, and its version macro no longer exists. `CURSESTONE_API` moved 1.0.3 -> 2.0.0 (major) to mark the
+break: a descriptor claiming `1.x` is refused by the major-version
+check. See [migration.md](migration.md) for the port.
 
 ## Consumer-side checks a plugin should make
 
 ```cpp
-// cs:: API: the loader refuses API/hash mismatches for you. Nothing to
-// check at runtime; the load either happened or produced a diagnostic.
-
-// legacy C ABI: check the apiSize before touching appended functions:
-if (api->apiSize < sizeof(CsPluginApi)) {
-    // older server: only use the fields your header's prefix covers
-}
+// The loader refuses API and hash mismatches for you (codes 1002 /
+// 1010). Nothing to check at runtime: the load either happened or
+// produced a diagnostic explaining both sides.
 ```

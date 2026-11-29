@@ -46,7 +46,7 @@
 #include "math/AxisAlignedBB.h"
 
 // CurseStone version information.
-#define CURSESTONE_API "1.0.3"
+#define CURSESTONE_API "2.0.0"
 #define CURSESTONE_NAME "CurseStone"
 
 // Minecraft compatibility.
