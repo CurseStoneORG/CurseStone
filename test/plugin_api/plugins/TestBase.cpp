@@ -119,9 +119,10 @@ class TestBasePlugin : public cs::Plugin {
                                                         {"pbot", "bot"}, 30.0f);
         bool etypeDup = cs::registries::registerEntityType(this, kPluginBotId, "other_bot", {},
                                                            10.0f);
+        // MSVC has no GNU elvis (a ?: b) — spell the conditional out.
+        const char* zName = mobTypeName(cursestone::entity::EntityTypeId::ZOMBIE);
         getLogger().info("registry: entity=%d dupRefused=%d vanillaZombie=%s",
-                         etype ? 1 : 0, etypeDup ? 0 : 1,
-                         mobTypeName(cursestone::entity::EntityTypeId::ZOMBIE) ?: "?");
+                         etype ? 1 : 0, etypeDup ? 0 : 1, zName ? zName : "?");
 
         // Custom generator: name must not collide with the built-ins.
         bool gen = cs::registries::registerGenerator(
