@@ -747,6 +747,73 @@ Risks / notes:
 
 ---
 
+## F11 — the single export surface (descriptor) — DONE (spike landed, migration ongoing)
+
+What was done:
+
+- The descriptor (`src/plugin/descriptor/ApiDescriptor.h`): one X-macro
+  line per exposed method with name, typed signature, capability
+  (Sandbox/Trusted) and the real C++ member. `CSX_HIDE` documents
+  deliberately hidden members. No external tools: the generator is
+  Python 3 stdlib only.
+- The generator (`tools/gen_lua_bindings.py`) emits into the BUILD dir
+  (never committed): the Lua trampolines (typed conversions through the
+  hand-written TypeTraits vocabulary), the `csApi` handle getters, the
+  LuaLS stub and the API docs. Generated trampolines reference the real
+  members → SDK parity enforced at COMPILE time.
+- Handles with generation: shared_ptr-backed userdata whose counter
+  bumps on world unload / entity despawn / player quit — a stale handle
+  is a clean Lua error. Generated functions accept the legacy
+  name-string handles too (compat), so existing plugins keep working.
+- Capabilities: the generated binder registers per-VM tables — a
+  sandboxed VM gets ONLY the Sandbox rows (hidden, not stubbed).
+- Callbacks: the registry converts a Lua function to a plugin-owned
+  std::function; the closure refuses to fire after disable;
+  `LuaPlugin::disable` drops every ref (no references past the plugin).
+- Migration status: the descriptor covers World + Player + a minimal
+  Entity block (the spike scope). The remaining manual `Bindings*.cpp`
+  surface stays as-is this phase — names keep working as aliases (the
+  generated names overwrite the manual entries where both exist, with
+  legacy-handle compat), and hand-written entries remain only where the
+  ergonomics demand it (e.g. `world:afterTicks`, the callback bridge).
+
+Spike numbers (the gate the prompt set):
+
+- Performance: 1000 Lua→C++ block reads = 0.14 ms through the generated
+  path vs 0.13 ms through the manual name-keyed path (~0.15 µs per
+  call, both far below any budget; the generated path avoids the manual
+  per-call string lookup by holding the World* directly).
+- Compile time: one extra small translation unit in the SDK build
+  (generated CsGeneratedBindings.cpp); the descriptor itself is DATA
+  (compiled nowhere). Suite build time unchanged at the noise floor.
+- Verdict: the approach holds — no reason to stop.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%), both boots: parity walk
+  present=21 missing=0, benchmark numbers logged and asserted sane,
+  stale entity handle refused=1, sandbox capability hiding verified
+  (damageEntity/entityObject absent, blockId present), callback fired +
+  cleanup marker at disable.
+
+Decisions:
+
+- Handles own a shared_ptr + generation: lifetime-safe by construction
+  AND stale-detecting by policy (an object can be logically dead while
+  a Lua table still holds it).
+- The legacy name-string handles stay first-class (compat branch in
+  every generated checker) — the migration is gradual, nothing breaks
+  on adopt.
+- Callbacks stay hand-written (special ergonomics per the prompt).
+
+Risks / notes:
+
+- Extending the descriptor over the full manual surface is mechanical
+  now but touches every Bindings*.cpp table — tracked as follow-up, not
+  part of this phase's green gate.
+
+---
+
 ## FINAL STATUS (all phases DONE)
 
 | Phase | Commit | Tests |

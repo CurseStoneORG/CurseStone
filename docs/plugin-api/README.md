@@ -14,6 +14,7 @@ ADD things to that the software does not ship.
 | [registries.md](registries.md) | Everything a plugin can REGISTER: entity types, items, blocks, recipes, generators, effects, commands, services, packet-hook arming. |
 | [events.md](events.md) | The event families, priorities, cancellation rules, custom events, and the packet hooks. |
 | [versioning.md](versioning.md) | ABI stability: the API version, the ABI hash, what may move and what never does. |
+| [descriptor.md](descriptor.md) | The single export surface: descriptor entries, generated Lua bindings, handles, capabilities and parity. |
 | [migration.md](migration.md) | Porting guide: the removed legacy C ABI v1 and old Lua plugins to the current surface. |
 | [versioning.md](versioning.md) | ABI stability: the API version, the ABI hash, what may move and what never does. |
 
@@ -33,4 +34,4 @@ was removed — see migration.md).
 ## Status
 
 See [progress/progress.md](progress/progress.md) for the phase-by-phase
-log (F1..F10), what was tested and the open risks.
+log (F1..F11), what was tested and the open risks.
