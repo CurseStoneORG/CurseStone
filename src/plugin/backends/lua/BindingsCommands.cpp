@@ -74,8 +74,12 @@ namespace cursestone::plugin {
 
 namespace {
 
+} // namespace
+
+namespace csbridge {
+
 // commands.register(name, opts, fn) -> boolean
-int l_commands_register(lua_State* L) {
+int commands_register(lua_State* L) {
     // 1. Name (required), lowercased.
     std::string name = utils::toLower(luaL_checkstring(L, 1));
 
@@ -156,7 +160,7 @@ int l_commands_register(lua_State* L) {
 //
 //   commands.registerAlias("spawn", "tp world spawn")
 //   commands.registerAlias("gmc", "gamemode 1")
-int l_commands_register_alias(lua_State* L) {
+int commands_register_alias(lua_State* L) {
     const char* alias = luaL_checkstring(L, 1);
     const char* target = luaL_checkstring(L, 2);
     LuaPlugin* pl = LuaPlugin::from(L);
@@ -184,7 +188,7 @@ int l_commands_register_alias(lua_State* L) {
 // or re-pointing a shortcut). The software's native aliases and other
 // plugins' aliases cannot be dropped through it; false means the name was
 // not an owned alias.
-int l_commands_unregister_alias(lua_State* L) {
+int commands_unregister_alias(lua_State* L) {
     const char* alias = luaL_checkstring(L, 1);
     LuaPlugin* pl = LuaPlugin::from(L);
     lua_pushboolean(
@@ -193,7 +197,7 @@ int l_commands_unregister_alias(lua_State* L) {
 }
 
 // commands.reply(sender, msg)
-int l_commands_reply(lua_State* L) {
+int commands_reply(lua_State* L) {
     luaL_checktype(L, 1, LUA_TTABLE);
     const char* msg = luaL_checkstring(L, 2);
 
@@ -218,17 +222,11 @@ int l_commands_reply(lua_State* L) {
     return 0;
 }
 
-} // namespace
+} // namespace csbridge
 
 void bindCommands(lua_State* L) {
-    static const luaL_Reg cmdsF[] = {{"register", l_commands_register},
-                                     {"registerAlias", l_commands_register_alias},
-                                     {"unregisterAlias", l_commands_unregister_alias},
-                                     {"reply", l_commands_reply},
-                                     {nullptr, nullptr}};
-    lua_newtable(L);
-    luaL_setfuncs(L, cmdsF, 0);
-    lua_setglobal(L, "commands");
+    // G4: commands.* is descriptor-created (CommandsApi bridges).
+    (void)L;
 }
 
 } // namespace cursestone::plugin

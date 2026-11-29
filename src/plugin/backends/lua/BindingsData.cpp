@@ -101,7 +101,11 @@ bool writeWholeFile(const std::string& path, const std::string& data, std::strin
 }
 
 // data.read(archivo) -> contenido | nil, err
-int l_data_read(lua_State* L) {
+} // namespace
+
+namespace csbridge {
+
+int data_read(lua_State* L) {
     std::string content, err;
     if (!readWholeFile(resolveDataPath(L, 1), content, err)) {
         lua_pushnil(L);
@@ -113,7 +117,7 @@ int l_data_read(lua_State* L) {
 }
 
 // data.write(archivo, contenido) -> true | nil, err
-int l_data_write(lua_State* L) {
+int data_write(lua_State* L) {
     size_t len = 0;
     const char* data = luaL_checklstring(L, 2, &len);
     std::string err;
@@ -127,14 +131,14 @@ int l_data_write(lua_State* L) {
 }
 
 // data.exists(archivo) -> bool
-int l_data_exists(lua_State* L) {
+int data_exists(lua_State* L) {
     std::error_code ec;
     lua_pushboolean(L, fs::exists(resolveDataPath(L, 1), ec) ? 1 : 0);
     return 1;
 }
 
 // data.delete(file) -> bool (false if it did not exist or failed)
-int l_data_delete(lua_State* L) {
+int data_delete(lua_State* L) {
     std::error_code ec;
     bool ok = fs::remove(resolveDataPath(L, 1), ec);
     lua_pushboolean(L, (ok && !ec) ? 1 : 0);
@@ -142,7 +146,7 @@ int l_data_delete(lua_State* L) {
 }
 
 // data.list() -> { nombres... } (archivos y subcarpetas, planos)
-int l_data_list(lua_State* L) {
+int data_list(lua_State* L) {
     std::string dir = LuaPlugin::from(L)->dataDir();
     lua_createtable(L, 0, 0);
     int i = 1;
@@ -158,7 +162,7 @@ int l_data_list(lua_State* L) {
 }
 
 // data.loadYml(archivo) -> valor | nil, err
-int l_data_loadYml(lua_State* L) {
+int data_loadYml(lua_State* L) {
     std::string content, err;
     if (!readWholeFile(resolveDataPath(L, 1), content, err)) {
         lua_pushnil(L);
@@ -175,7 +179,7 @@ int l_data_loadYml(lua_State* L) {
 
 // data.saveYml(archivo, valor) -> true | nil, err
 // (accepts a nested table or a root scalar; non-string keys error out)
-int l_data_saveYml(lua_State* L) {
+int data_saveYml(lua_State* L) {
     resolveDataPath(L, 1); // valida la ruta primero
     std::string text, err;
     if (!yaml::fromLua(L, 2, text, err)) {
@@ -193,7 +197,7 @@ int l_data_saveYml(lua_State* L) {
 }
 
 // data.loadJson(archivo) -> valor | nil, err
-int l_data_loadJson(lua_State* L) {
+int data_loadJson(lua_State* L) {
     std::string content, err;
     if (!readWholeFile(resolveDataPath(L, 1), content, err)) {
         lua_pushnil(L);
@@ -209,7 +213,7 @@ int l_data_loadJson(lua_State* L) {
 }
 
 // data.saveJson(archivo, tabla) -> true | nil, err
-int l_data_saveJson(lua_State* L) {
+int data_saveJson(lua_State* L) {
     resolveDataPath(L, 1); // valida la ruta primero
     std::string text, err;
     if (!json::fromLua(L, 2, text, err)) {
@@ -226,21 +230,12 @@ int l_data_saveJson(lua_State* L) {
     return 1;
 }
 
-} // namespace
+} // namespace csbridge
 
 void bindData(lua_State* L) {
-    static const luaL_Reg dataF[] = {{"read", l_data_read},         {"write", l_data_write},
-                                     {"exists", l_data_exists},     {"delete", l_data_delete},
-                                     {"list", l_data_list},         {"loadYml", l_data_loadYml},
-                                     {"saveYml", l_data_saveYml},   {"loadJson", l_data_loadJson},
-                                     {"saveJson", l_data_saveJson}, {nullptr, nullptr}};
-
-    lua_newtable(L);
-    luaL_setfuncs(L, dataF, 0);
-    // Campo fijo: data.folder (ruta de la carpeta de datos de este plugin).
-    lua_pushstring(L, LuaPlugin::from(L)->dataDir().c_str());
-    lua_setfield(L, -2, "folder");
-    lua_setglobal(L, "data");
+    // G4: data.* is descriptor-created (DataApi bridges); nothing to
+    // register by hand here anymore.
+    (void)L;
 }
 
 } // namespace cursestone::plugin

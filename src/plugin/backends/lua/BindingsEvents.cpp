@@ -117,7 +117,7 @@ template <typename EventT>
 void hook(LuaPlugin* pl, int fnRef, std::function<void(lua_State*, int /*eIdx*/, EventT&)> fill,
           std::function<void(lua_State*, int /*eIdx*/, EventT&)> readBack) {
     // Priority + ignoreCancelled come from events.on's optional arguments
-    // (parsed into the plugin's registration context by l_events_on).
+    // (parsed into the plugin's registration context by events_on).
     event::EventManager::get().listen<EventT>(
         pl, // The plugin owns the listener.
         [pl, fnRef, fill, readBack](EventT& ev) {
@@ -336,8 +336,12 @@ void parseRegistrationArgs(LuaPlugin* pl, lua_State* L) {
         pl->pendingIgnoreCancelled_ = lua_toboolean(L, 4);
 }
 
+} // namespace
+
+namespace csbridge {
+
 // Registers a Lua event listener.
-int l_events_on(lua_State* L) {
+int events_on(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     std::string name = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
@@ -755,7 +759,7 @@ int l_events_on(lua_State* L) {
 // events.fire(name, table) — dispatches a plugin-defined custom event to
 // every handler registered through events.on for that name. The table is
 // passed by reference, so handler mutations are visible down the chain.
-int l_events_fire(lua_State* L) {
+int events_fire(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     const char* name = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TTABLE);
@@ -780,14 +784,18 @@ int l_events_fire(lua_State* L) {
     return 0;
 }
 
-} // namespace
+} // namespace csbridge
 
-void bindEvents(lua_State* L) {
-    static const luaL_Reg evF[] = {{"on", l_events_on}, {"fire", l_events_fire}, {nullptr, nullptr}};
-    lua_newtable(L);
-    luaL_setfuncs(L, evF, 0);
+namespace {
 
-    // Export damage cause constants to Lua.
+// events.CAUSE — the DamageCause constant table. STAYS HAND-WRITTEN
+// (justified in docs/plugin-api/): constants, not callables — the
+// descriptor describes method surfaces. Stamped onto the descriptor-
+// created `events` global after bindGenerated runs.
+void bindEventsCause(lua_State* L) {
+    lua_getglobal(L, "events");
+    if (!lua_istable(L, -1))
+        return;
     lua_createtable(L, 0, 12);
     int ci = lua_gettop(L);
     auto setCause = [L, ci](const char* n, event::entity::DamageCause c) {
@@ -807,8 +815,17 @@ void bindEvents(lua_State* L) {
     setCause("VOID", event::entity::DamageCause::VOID);
     setCause("PROJECTILE", event::entity::DamageCause::PROJECTILE);
     lua_setfield(L, -2, "CAUSE");
+    lua_pop(L, 1);
+}
 
-    lua_setglobal(L, "events");
+} // namespace
+
+void bindEvents(lua_State* L) {
+    // G4: events.on/fire are descriptor-created (EventsApi bridges —
+    // the string->typed-event dispatch is one dynamic bridge). This
+    // function now only registers the CAUSE constant table and runs
+    // AFTER bindGenerated created the global (see registerApi).
+    bindEventsCause(L);
 }
 
 } // namespace cursestone::plugin

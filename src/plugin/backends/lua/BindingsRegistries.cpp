@@ -42,8 +42,12 @@ namespace cursestone::plugin {
 
 namespace {
 
+} // namespace
+
+namespace csbridge {
+
 // registries.registerEntity(id, name, aliases, maxHealth)
-int l_register_entity(lua_State* L) {
+int register_entity(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     int32_t id = (int32_t)luaL_checkinteger(L, 1);
     const char* name = luaL_checkstring(L, 2);
@@ -66,7 +70,7 @@ int l_register_entity(lua_State* L) {
 }
 
 // registries.registerItem(id)
-int l_register_item(lua_State* L) {
+int register_item(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     int32_t id = (int32_t)luaL_checkinteger(L, 1);
     if (id <= 0 || id > 65535) {
@@ -80,7 +84,7 @@ int l_register_item(lua_State* L) {
 }
 
 // registries.registerEffect(id, name)
-int l_register_effect(lua_State* L) {
+int register_effect(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     int32_t id = (int32_t)luaL_checkinteger(L, 1);
     const char* name = luaL_checkstring(L, 2);
@@ -90,27 +94,19 @@ int l_register_effect(lua_State* L) {
 }
 
 // registries.enablePacketHooks()
-int l_enable_packet_hooks(lua_State* L) {
+int enable_packet_hooks(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     bool ok = registry::PluginRegistries::get().enablePacketHooks(pl);
     lua_pushboolean(L, ok);
     return 1;
 }
 
-const luaL_Reg registriesF[] = {
-    {"registerEntity", l_register_entity},
-    {"registerItem", l_register_item},
-    {"registerEffect", l_register_effect},
-    {"enablePacketHooks", l_enable_packet_hooks},
-    {nullptr, nullptr},
-};
-
-} // namespace
+} // namespace csbridge
 
 void bindRegistries(lua_State* L) {
-    lua_newtable(L);
-    luaL_setfuncs(L, registriesF, 0);
-    lua_setglobal(L, "registries");
+    // G4: registries.* is descriptor-created (RegistriesApi bridges);
+    // the registrations are owner-tracked exactly as before.
+    (void)L;
 }
 
 } // namespace cursestone::plugin

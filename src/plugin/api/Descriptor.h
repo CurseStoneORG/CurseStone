@@ -107,6 +107,44 @@ CS_DESC_GLOBAL(PluginApi, "plugin")
     XB(PluginApi, "saveResource",  Sandbox, plugin_saveResource)                              \
     XB(PluginApi, "listResources", Sandbox, plugin_listResources)
 
+// ---- DataApi (global `data`; per-plugin data folder, sanitized) ----
+CS_DESC_GLOBAL(DataApi, "data")
+#define CS_DESC_DATA_API(X, XB)                                                               \
+    XB(DataApi, "read",     Sandbox, data_read)                                               \
+    XB(DataApi, "write",    Sandbox, data_write)                                              \
+    XB(DataApi, "exists",   Sandbox, data_exists)                                             \
+    XB(DataApi, "delete",   Sandbox, data_delete)                                             \
+    XB(DataApi, "list",     Sandbox, data_list)                                               \
+    XB(DataApi, "loadYml",  Sandbox, data_loadYml)                                            \
+    XB(DataApi, "saveYml",  Sandbox, data_saveYml)                                            \
+    XB(DataApi, "loadJson", Sandbox, data_loadJson)                                           \
+    XB(DataApi, "saveJson", Sandbox, data_saveJson)
+
+// ---- CommandsApi (global `commands`) ----
+CS_DESC_GLOBAL(CommandsApi, "commands")
+#define CS_DESC_COMMANDS_API(X, XB)                                                           \
+    XB(CommandsApi, "register",         Sandbox, commands_register)                           \
+    XB(CommandsApi, "registerAlias",    Sandbox, commands_register_alias)                     \
+    XB(CommandsApi, "unregisterAlias",  Sandbox, commands_unregister_alias)                   \
+    XB(CommandsApi, "reply",            Sandbox, commands_reply)
+
+// ---- RegistriesApi (global `registries` — shared extension registries;
+// Trusted: these mutate server-wide build surfaces) ----
+CS_DESC_GLOBAL(RegistriesApi, "registries")
+#define CS_DESC_REGISTRIES_API(X, XB)                                                         \
+    XB(RegistriesApi, "registerEntity",   Trusted, register_entity)                           \
+    XB(RegistriesApi, "registerItem",     Trusted, register_item)                             \
+    XB(RegistriesApi, "registerEffect",   Trusted, register_effect)                           \
+    XB(RegistriesApi, "enablePacketHooks", Trusted, enable_packet_hooks)
+
+// ---- EventsApi (global `events`; the string->typed-event dispatch is
+// ONE dynamic bridge — a row per event would change the call shape).
+// events.CAUSE stays hand-stamped (constants, not callables). ----
+CS_DESC_GLOBAL(EventsApi, "events")
+#define CS_DESC_EVENTS_API(X, XB)                                                             \
+    XB(EventsApi, "on",   Sandbox, events_on)                                                 \
+    XB(EventsApi, "fire", Sandbox, events_fire)
+
 // ---- World (48 XB bridges = the exact manual bodies; blockId and
 // entityObject stay generated X rows: generated-only conveniences) ----
 CS_DESC_ALIAS(World, "CS.World")

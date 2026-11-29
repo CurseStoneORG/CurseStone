@@ -107,21 +107,20 @@ bool apiCompatible(const std::string& pluginApi, bool* exact) {
 }
 
 void registerApi(lua_State* L, LuaPlugin* pl) {
-    bindCore(L);     // log, server, player, scheduler + tabla plugin
-    bindWorld(L);    // server.worlds/getWorld/loadWorld/defaultWorld + object world
-    bindData(L);     // data.read/write/exists/delete/list + loadYml/saveYml/loadJson/saveJson
-    bindCommands(L); // commands.register / commands.reply
-    bindEvents(L);   // events.on / events.fire
-    bindRegistries(L); // registries.registerEntity/registerItem/registerEffect
-    // F11: the descriptor-generated surface (handle classes + the
-    // migrated singleton globals, capability split by trusted). Runs
-    // LAST: it merges into the metatables the manual binders just
-    // created and creates the global tables it owns.
+    bindCore(L);       // the name-keyed player handle + `import` (manual remainder)
+    bindWorld(L);      // the CS.World legacy handle metatable (methods via alias chain)
+    bindData(L);       // no-op since G4 (kept for the binder symmetry)
+    bindCommands(L);   // no-op since G4
+    bindRegistries(L); // no-op since G4
+    // F11/F13: the descriptor-generated surface — handle classes AND the
+    // migrated singleton globals, capability split by trusted. It merges
+    // into the metatables the manual binders created and creates the
+    // global tables it owns.
     bindGenerated(L, pl ? pl->isTrusted() : false);
-    // G2: the per-plugin `plugin` metadata fields ride the descriptor-
-    // created table (the fields are state, not methods, so they stay
-    // hand-stamped).
+    // Manual stamps onto descriptor-created globals (state/constants,
+    // not methods): plugin metadata fields + events.CAUSE.
     bindPluginFields(L);
+    bindEvents(L);
 }
 
 } // namespace cursestone::plugin

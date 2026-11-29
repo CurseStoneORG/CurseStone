@@ -57,6 +57,33 @@ int player_setRotation(lua_State* L);
 int player_setMotion(lua_State* L);
 int player_kill(lua_State* L);
 
+// ---- DataApi (global `data`) -------------------------------------------
+int data_read(lua_State* L);
+int data_write(lua_State* L);
+int data_exists(lua_State* L);
+int data_delete(lua_State* L);
+int data_list(lua_State* L);
+int data_loadYml(lua_State* L);
+int data_saveYml(lua_State* L);
+int data_loadJson(lua_State* L);
+int data_saveJson(lua_State* L);
+
+// ---- CommandsApi (global `commands`) -----------------------------------
+int commands_register(lua_State* L);
+int commands_register_alias(lua_State* L);
+int commands_unregister_alias(lua_State* L);
+int commands_reply(lua_State* L);
+
+// ---- RegistriesApi (global `registries`) -------------------------------
+int register_entity(lua_State* L);
+int register_item(lua_State* L);
+int register_effect(lua_State* L);
+int enable_packet_hooks(lua_State* L);
+
+// ---- EventsApi (global `events`) ---------------------------------------
+int events_on(lua_State* L);
+int events_fire(lua_State* L);
+
 // ---- World (handle class; self at index 1, both handle kinds) ----------
 int world_name(lua_State* L);
 int world_seed(lua_State* L);
