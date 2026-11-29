@@ -68,6 +68,8 @@
 #include "network/protocol/AddPlayerPacket.h"
 #include "network/protocol/PlayerListPacket.h"
 #include "network/protocol/MovePlayerPacket.h"
+#include "network/protocol/MobArmorEquipmentPacket.h"
+#include "item/ItemStack.h"
 #include <array>
 #include "world/particle/Particle.h"
 #include "world/particle/FloatingTextParticle.h"
@@ -1977,6 +1979,37 @@ buildEntityAddFace(const world::MobEntity& m,
         meta->eid = m.eid;
         meta->entries = buildPluginEntityMetadata(*obj);
         face.push_back(std::move(meta));
+        // Held item rides the spawn packet's own slot fields (F10: the
+        // Human-level held-item API reads the same stack back).
+        if (h) {
+            const item::ItemStack held = h->heldItem();
+            add->itemId = (int16_t)held.id;
+            add->itemCount = held.isEmpty() ? 0 : (uint8_t)held.count;
+            add->itemDamage = (int16_t)held.meta;
+            // Armor rides one equipment packet after the metadata.
+            const item::ItemStack helm = h->armorAt(0);
+            const item::ItemStack chest = h->armorAt(1);
+            const item::ItemStack legs = h->armorAt(2);
+            const item::ItemStack boots = h->armorAt(3);
+            if (!helm.isEmpty() || !chest.isEmpty() || !legs.isEmpty() ||
+                !boots.isEmpty()) {
+                auto armor = std::make_shared<MobArmorEquipmentPacket>();
+                armor->eid = m.eid;
+                armor->helmetId = (int16_t)helm.id;
+                armor->helmetCount = helm.isEmpty() ? 0 : (uint8_t)helm.count;
+                armor->helmetDamage = (int16_t)helm.meta;
+                armor->chestplateId = (int16_t)chest.id;
+                armor->chestplateCount = chest.isEmpty() ? 0 : (uint8_t)chest.count;
+                armor->chestplateDamage = (int16_t)chest.meta;
+                armor->leggingsId = (int16_t)legs.id;
+                armor->leggingsCount = legs.isEmpty() ? 0 : (uint8_t)legs.count;
+                armor->leggingsDamage = (int16_t)legs.meta;
+                armor->bootsId = (int16_t)boots.id;
+                armor->bootsCount = boots.isEmpty() ? 0 : (uint8_t)boots.count;
+                armor->bootsDamage = (int16_t)boots.meta;
+                face.push_back(std::move(armor));
+            }
+        }
         return face;
     }
     if (obj && kind == registry::EntityWireKind::Item) {
@@ -2479,6 +2512,22 @@ bool World::setEntityNameTag(int64_t eid, const std::string& tag) {
     upd->entries.push_back(Meta::Entry{Meta::PROP_NAMETAG, Meta::TYPE_STRING, 0, 0.0f, tag});
     upd->entries.push_back(
         Meta::Entry{Meta::PROP_SHOW_NAMETAG, Meta::TYPE_BYTE, 1, 0.0f, std::string()});
+    sendToChunkViewers(this, copy.cx, copy.cz, upd);
+    return true;
+}
+
+bool World::setEntityNoAi(int64_t eid, bool noAi) {
+    std::shared_ptr<entity::Entity> obj = entityObject(eid);
+    const MobEntity* snap = mob(eid);
+    if (!obj || !snap)
+        return false;
+    obj->setNoAi(noAi);
+    MobEntity copy = *snap;
+    using Meta = network::protocol::SetEntityDataPacket;
+    auto upd = std::make_shared<Meta>();
+    upd->eid = eid;
+    upd->entries.push_back(
+        Meta::Entry{Meta::PROP_NO_AI, Meta::TYPE_BYTE, noAi ? 1 : 0, 0.0f, std::string()});
     sendToChunkViewers(this, copy.cx, copy.cz, upd);
     return true;
 }

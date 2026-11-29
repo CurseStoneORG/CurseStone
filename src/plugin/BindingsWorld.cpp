@@ -175,6 +175,8 @@
 #include "world/World.h"
 #include "world/particle/ParticleNames.h"
 #include "entity/EntityTypes.h"
+#include "registry/PluginRegistries.h"
+#include "entity/Human.h"
 #include "event/entity/EntityDamageEvent.h"
 #include "utils/Utils.hpp"
 #include <string>
@@ -738,7 +740,15 @@ int resolveEntityType(lua_State* L, int idx) {
     if (!lua_isnumber(L, idx))
         return -1;
     lua_Integer id = lua_tointeger(L, idx);
-    return entity::isValidMobType((int32_t)id) ? (int32_t)id : -1;
+    // Vanilla ids and F10 plugin factory types both spawn: the registry
+    // fall-through is the authoritative check for anything the built-in
+    // table does not answer.
+    if (entity::isValidMobType((int32_t)id))
+        return (int32_t)id;
+    return registry::PluginRegistries::get().findEntityType((int32_t)id) &&
+                   registry::PluginRegistries::get().findEntityType((int32_t)id)->factory
+               ? (int32_t)id
+               : -1;
 }
 
 // Pushes the table shape shared by getEntity and getEntities, or nil for
@@ -768,6 +778,159 @@ int pushMobTable(lua_State* L, const world::MobEntity* m) {
     lua_setfield(L, -2, "yaw");
     lua_pushnumber(L, (lua_Number)m->pitch);
     lua_setfield(L, -2, "pitch");
+    return 1;
+}
+
+// ---------- F10 entity-object surface (Lua) ----------
+
+// world.spawnHuman(x, y, z, name [, skinId [, skinData [, noAi]]]) -> eid | false
+// The core NPC: a named, skinned Human body with NoAI (overridable).
+int l_world_spawnhuman(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Number x = luaL_checknumber(L, 2);
+    lua_Number y = luaL_checknumber(L, 3);
+    lua_Number z = luaL_checknumber(L, 4);
+    const char* name = luaL_optstring(L, 5, "NPC");
+    const char* skinId = luaL_optstring(L, 6, "");
+    const char* skinData = luaL_optstring(L, 7, "");
+    // NoAI defaults to true; only an explicit false turns physics on.
+    bool noAi = true;
+    if (lua_type(L, 8) == LUA_TBOOLEAN)
+        noAi = lua_toboolean(L, 8) != 0;
+    int64_t eid = w->spawnHuman((double)x, (double)y, (double)z, name, skinId, skinData,
+                                noAi);
+    if (eid < 0) {
+        lua_pushboolean(L, 0);
+    } else {
+        lua_pushinteger(L, (lua_Integer)eid);
+    }
+    return 1;
+}
+
+// world.setEntityNameTag(eid, tag) -> bool — object field + live wire resync.
+int l_world_setentitynametag(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    const char* tag = luaL_checkstring(L, 3);
+    lua_pushboolean(L, w->setEntityNameTag((int64_t)id, tag) ? 1 : 0);
+    return 1;
+}
+
+// world.getEntityNameTag(eid) -> string | nil (plugin bodies only).
+int l_world_getentitynametag(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    auto obj = w->entityObject((int64_t)id);
+    if (!obj) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, obj->getNameTag().c_str());
+    return 1;
+}
+
+// world.getEntitySkin(eid) -> table | nil — {id, data} of a Human body.
+int l_world_getentityskin(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    auto obj = w->entityObject((int64_t)id);
+    auto* h = obj ? dynamic_cast<entity::Human*>(obj.get()) : nullptr;
+    if (!h) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 2);
+    lua_pushstring(L, h->skinId().c_str());
+    lua_setfield(L, -2, "id");
+    lua_pushstring(L, h->skinData().c_str());
+    lua_setfield(L, -2, "data");
+    return 1;
+}
+
+// world.setEntitySkin(eid, skinId, skinData) -> bool — object pair; the
+// new skin rides every later add face (fresh viewers / re-adds).
+int l_world_setentityskin(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    const char* skinId = luaL_checkstring(L, 3);
+    const char* skinData = luaL_checkstring(L, 4);
+    auto obj = w->entityObject((int64_t)id);
+    auto* h = obj ? dynamic_cast<entity::Human*>(obj.get()) : nullptr;
+    if (!h) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    h->setSkin(skinId, skinData);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// world.lookAt(eid, x, y, z) -> bool — turns a plugin body to face the
+// point (rotation + broadcast through the record path).
+int l_world_lookat(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    lua_Number x = luaL_checknumber(L, 3);
+    lua_Number y = luaL_checknumber(L, 4);
+    lua_Number z = luaL_checknumber(L, 5);
+    auto obj = w->entityObject((int64_t)id);
+    if (!obj) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    cursestone::math::Vector3 target{x, y, z};
+    lua_pushboolean(L, obj->lookAt(target) ? 1 : 0);
+    return 1;
+}
+
+// world.setEntityNoAi(eid, bool) / world.getEntityNoAi(eid) -> live NoAI.
+int l_world_setentitynoai(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    bool v = lua_toboolean(L, 3) != 0;
+    lua_pushboolean(L, w->setEntityNoAi((int64_t)id, v) ? 1 : 0);
+    return 1;
+}
+
+int l_world_getentitynoai(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    auto obj = w->entityObject((int64_t)id);
+    if (!obj) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushboolean(L, obj->noAi() ? 1 : 0);
+    return 1;
+}
+
+// world.spawnEntityTo(eid, playerName) / world.despawnEntityFrom(eid,
+// playerName) -> bool — the per-viewer spawn/despawn surface.
+int l_world_spawnentityto(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    const char* name = luaL_checkstring(L, 3);
+    for (auto& p : Server::getInstance().playersSnapshotRef()) {
+        if (p && !p->isPendingRemoval() && p->getName() == name) {
+            lua_pushboolean(L, w->spawnEntityTo((int64_t)id, p.get()) ? 1 : 0);
+            return 1;
+        }
+    }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+int l_world_despawnentityfrom(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer id = luaL_checkinteger(L, 2);
+    const char* name = luaL_checkstring(L, 3);
+    for (auto& p : Server::getInstance().playersSnapshotRef()) {
+        if (p && !p->isPendingRemoval() && p->getName() == name) {
+            lua_pushboolean(L, w->despawnEntityFrom((int64_t)id, p.get()) ? 1 : 0);
+            return 1;
+        }
+    }
+    lua_pushboolean(L, 0);
     return 1;
 }
 
@@ -1022,6 +1185,16 @@ const luaL_Reg kWorldMethods[] = {
     {"getFloatingTexts", l_world_getfloatingtexts},
     {"removeFloatingText", l_world_removefloatingtext},
     {"spawnEntity", l_world_spawnentity},
+    {"spawnHuman", l_world_spawnhuman},
+    {"setEntityNameTag", l_world_setentitynametag},
+    {"getEntityNameTag", l_world_getentitynametag},
+    {"getEntitySkin", l_world_getentityskin},
+    {"setEntitySkin", l_world_setentityskin},
+    {"lookAt", l_world_lookat},
+    {"setEntityNoAi", l_world_setentitynoai},
+    {"getEntityNoAi", l_world_getentitynoai},
+    {"spawnEntityTo", l_world_spawnentityto},
+    {"despawnEntityFrom", l_world_despawnentityfrom},
     {"moveEntity", l_world_moveentity},
     {"removeEntity", l_world_removeentity},
     {"getEntity", l_world_getentity},

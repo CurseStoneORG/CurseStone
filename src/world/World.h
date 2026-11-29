@@ -853,6 +853,9 @@ class CS_API World {
     // Updates the wire nametag of a plugin entity (object field + one
     // SetEntityDataPacket to the current viewers).
     bool setEntityNameTag(int64_t eid, const std::string& tag);
+    // F10: flips the NoAI metadata of a plugin entity live (object field
+    // + one SetEntityDataPacket to the current viewers).
+    bool setEntityNoAi(int64_t eid, bool noAi);
     // Registry teardown: despawns every entity whose record type is in
     // @p types (the plugin disable/reload path).
     void despawnEntitiesOfTypes(const std::vector<int32_t>& types);
