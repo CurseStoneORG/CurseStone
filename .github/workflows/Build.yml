@@ -324,11 +324,19 @@ jobs:
         # names the first one that crashes, printing log tail + dump.
         run: |
           cmake --build build/windows-release --target plugin_api_suite --parallel
-          python build/windows-release/../../test/plugin_api/isolate_boot.py \
-            build/windows-release/CurseStone.exe \
-            build/windows-release/test/plugin_api/TestBase.dll \
-            build/windows-release/test/plugin_api/TestDep.dll \
-            test/plugin_api/lua/TestLuaDep
+          $exe = "build/windows-release/CurseStone.exe"
+          $tp = "build/windows-release/test/plugin_api"
+          $probe = (Get-ChildItem "build/windows-release/external/entity-probe" -Recurse -Filter "EntityProbe.dll" | Select-Object -First 1).FullName
+          $demo = "build/windows-release/NpcDemo.dll"
+          $ex = "build/windows-release/cursestone-example-cpp.dll"
+          python test/plugin_api/isolate_boot.py $exe $tp/TestBase.dll $tp/TestDep.dll test/plugin_api/lua/TestLuaDep
+          python test/plugin_api/isolate_boot.py $exe $tp/TestEvents.dll
+          python test/plugin_api/isolate_boot.py $exe $tp/TestWrongHash.dll
+          python test/plugin_api/isolate_boot.py $exe $tp/TestMissingDep.dll
+          python test/plugin_api/isolate_boot.py $exe $probe
+          python test/plugin_api/isolate_boot.py $exe $demo $ex
+          python test/plugin_api/isolate_boot.py $exe $tp/TestBase.dll $tp/TestDep.dll $tp/TestEvents.dll $tp/TestMissingDep.dll $tp/TestWrongHash.dll $probe $demo $ex
+          python test/plugin_api/isolate_boot.py $exe $tp/TestBase.dll $tp/TestDep.dll $tp/TestEvents.dll $tp/TestMissingDep.dll $tp/TestWrongHash.dll $probe $demo $ex test/plugin_api/lua/TestLuaDep test/plugin_api/lua/TestLuaCaps test/plugin_api/lua/TestLuaRegistries test/plugin_api/lua/TestLuaSandbox test/plugin_api/lua/TestLuaSurface
 
       - name: Run the plugin API test suite (ctest -R plugin_api)
         # Builds the in-tree test plugins, the external EntityProbe
