@@ -1,0 +1,5 @@
+name: TestLuaCaps
+version: "1.0.0"
+author: CurseStoneCI
+api: 2.0.0
+main: src/main.lua

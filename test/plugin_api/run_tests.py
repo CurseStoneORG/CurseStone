@@ -297,6 +297,29 @@ def main(argv):
                     "[NpcDemo] floating text id="], 10):
                 failures.append("F10 NpcDemo spawn/subclass/floating-text markers missing")
 
+        # --- 2k. F11 descriptor surface: parity, benchmark, stale
+        # handles, capabilities and the callback bridge ---
+        if not wait_for(log_path, [
+                "[TestLuaSurface] parity ok world+player+entity present=",
+                "[TestLuaSurface] benchmark: generated=",
+                "[TestLuaSurface] stale entity handle refused=1",
+                "[TestLuaSurface] callback fired",
+                "[TestLuaCaps] sandbox blockId=1 damageEntity=0 entityObject=0"], 30):
+            failures.append("F11 descriptor surface markers missing (parity/benchmark/"
+                            "stale/caps)")
+
+        # The generated-vs-manual benchmark: both paths must complete the
+        # 1000-call loop in under a loose second (they are C++ calls).
+        _t = open(log_path, errors="replace").read()
+        import re as _re
+        _m = _re.search(r"benchmark: generated=([0-9.]+)ms manual=([0-9.]+)ms", _t)
+        if _m:
+            gen, man = float(_m.group(1)), float(_m.group(2))
+            if gen > 1000 or man > 1000:
+                failures.append(f"F11 benchmark regression: generated={gen}ms manual={man}ms")
+        else:
+            failures.append("F11 benchmark numbers missing")
+
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:
             failures.append("missing-dependency diagnostic (code 1009) not reported")
@@ -328,6 +351,10 @@ def main(argv):
                 failures.append("F10 NpcDemo teardown missing (type survived)")
             if "[Registry] despawned " not in text2:
                 failures.append("F10 NpcDemo teardown missing (no despawn line)")
+        # F11 teardown: the callback refs were dropped with the plugin.
+        text2 = open(log_path, errors="replace").read()
+        if "[TestLuaSurface] disabled (callback refs dropped)" not in text2:
+            failures.append("F11 callback cleanup marker missing")
     finally:
         if proc is not None and proc.poll() is None:
             proc.kill()
