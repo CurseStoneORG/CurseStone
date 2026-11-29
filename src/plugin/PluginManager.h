@@ -28,8 +28,11 @@
 //      directly into plugins/ — no folder, no plugin.yml; the vtable
 //      descriptor inside the library is the manifest (NativePlugin).
 //
-// Both kinds load, enable and disable in one alphabetical pass and are
-// disabled again on server shutdown.
+// Both kinds load, enable and disable in one pass ordered by the
+// dependency graph (plugin.yml depend/softdepend/loadBefore for Lua,
+// cs::PluginDescriptor fields for class-based natives: hard deps first,
+// missing deps or hard cycles refuse the plugin) and are disabled again
+// on server shutdown.
 //
 // duplicates: two folders declaring the same plugin name, two folders
 // with the same name, two native files with the same stem, or any

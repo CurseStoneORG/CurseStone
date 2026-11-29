@@ -1,0 +1,62 @@
+/*
+ _____                     _____ _
+/  __ \                   /  ___| |
+| /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
+| \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
+ \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___|
+
+ * CurseStone | Open Source Server Software
+ *
+ * Copyright (C) 2026 CurseStoneORG
+ *
+ * Developed by CurseStoneORG.
+ * Built for an open and extensible Minecraft server ecosystem.
+ *
+ * Licensed under the GNU Lesser General Public License v3.0 or later.
+ * You may study, modify, and redistribute this software under its license.
+ *
+ * License: https://www.gnu.org/licenses/lgpl-3.0.html
+ * Repository: https://github.com/CurseStoneORG/CurseStone
+ *
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+// PluginDescriptor — the static metadata the CS_PLUGIN macro stamps
+// into a native plugin. It IS the manifest (there is no plugin.yml for
+// native plugins); the server reads it right after dlopen, before any
+// plugin object exists.
+//
+// Load order: `depend` entries are hard requirements — a plugin whose
+// dependency is missing is refused with a diagnostic, and dependencies
+// always load first (cycles are refused). `softdepend` and `loadBefore`
+// are ordering hints only: when the named plugin exists in plugins/ it
+// is ordered around this one, when it does not nothing happens.
+//
+// Case-insensitive everywhere: names are matched lowercased, like the
+// rest of the plugin system.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace cs {
+
+struct PluginDescriptor {
+    /** @brief Unique plugin name; NULL/"" falls back to the file stem. */
+    const char* name;
+    /** @brief Plugin version string (may be ""). */
+    const char* version;
+    /** @brief Plugin author (may be ""). */
+    const char* author;
+    /** @brief Server plugin API built against; NULL/"" = this SDK (CURSESTONE_API). */
+    const char* api;
+
+    /** @brief Hard dependencies: must exist and load before this plugin. */
+    std::vector<std::string> depend;
+    /** @brief Soft dependencies: load before this plugin when present. */
+    std::vector<std::string> softdepend;
+    /** @brief Plugins that must load AFTER this one, when they exist. */
+    std::vector<std::string> loadBefore;
+};
+
+} // namespace cs

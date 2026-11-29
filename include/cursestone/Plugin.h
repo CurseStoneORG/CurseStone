@@ -1,0 +1,167 @@
+/*
+ _____                     _____ _
+/  __ \                   /  ___| |
+| /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
+| \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
+ \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___|
+
+ * CurseStone | Open Source Server Software
+ *
+ * Copyright (C) 2026 CurseStoneORG
+ *
+ * Developed by CurseStoneORG.
+ * Built for an open and extensible Minecraft server ecosystem.
+ *
+ * Licensed under the GNU Lesser General Public License v3.0 or later.
+ * You may study, modify, and redistribute this software under its license.
+ *
+ * License: https://www.gnu.org/licenses/lgpl-3.0.html
+ * Repository: https://github.com/CurseStoneORG/CurseStone
+ *
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+// Plugin — the PMMP-style base class of a native CurseStone plugin.
+//
+// A plugin subclasses cs::Plugin, overrides the lifecycle hooks it
+// needs, and stamps its metadata with the CS_PLUGIN macro:
+//
+//   class Teleport : public cs::Plugin {
+//     public:
+//       bool onLoad() override { getLogger().info("ready"); return true; }
+//       bool onEnable() override { return true; }
+//       void onDisable() override {}
+//   };
+//   CS_PLUGIN(Teleport, "Teleport", "1.0.0", "YourName")
+//
+// LIFECYCLE (mirrors PluginBase, single thread — the main thread):
+//   onLoad()   descriptor ready, server pointer valid; false discards.
+//   onEnable() after every onLoad() ran (dependencies first); false
+//              disables and discards the plugin.
+//   onDisable() before the library is unloaded; undo what onEnable did
+//              (listeners, tasks, commands are NOT cleaned up for you —
+//              the services you registered die with you, but anything
+//              you allocated is yours to release).
+//
+// The hooks run in dependency order: a plugin with `depend` entries
+// sees every dependency enabled before its own onLoad(). Callbacks that
+// throw are caught by the core and logged; the server never unwinds.
+#pragma once
+
+#include "Config.h"
+#include "PluginDescriptor.h"
+#include "CsExport.h"
+#include "Forward.h"
+#include "Logger.h"
+#include "Version.h"
+
+#include <string>
+
+namespace cursestone {
+namespace plugin {
+class SdkPlugin;
+}
+}
+
+namespace cs {
+
+class CS_API Plugin {
+  public:
+    Plugin() = default;
+    virtual ~Plugin();
+
+    Plugin(const Plugin&) = delete;
+    Plugin& operator=(const Plugin&) = delete;
+
+    /** @brief Called once after the library loads, before enable. False discards. */
+    virtual bool onLoad() {
+        return true;
+    }
+    /** @brief Called when the plugin is enabled (after onLoad). False discards. */
+    virtual bool onEnable() {
+        return true;
+    }
+    /** @brief Called on disable (/plugins reload, shutdown). */
+    virtual void onDisable() {}
+
+    /** @brief The live server object; valid for the whole plugin lifetime. */
+    cursestone::Server* getServer() const {
+        return server_;
+    }
+    /** @brief The plugin's own "[Name]"-prefixed logger. */
+    Logger& getLogger() const {
+        return *logger_;
+    }
+    /** @brief The plugin's config.yml (created empty on first save). */
+    Config& getConfig() const {
+        return *config_;
+    }
+    /** @brief The plugin's private data folder (data_pl/<plugin>). */
+    const std::string& getDataFolder() const {
+        return dataFolder_;
+    }
+
+    /** @brief Descriptor name (file stem when the descriptor left it empty). */
+    const std::string& getName() const {
+        return name_;
+    }
+    /** @brief Descriptor version ("" when unset). */
+    const std::string& getVersion() const {
+        return version_;
+    }
+    /** @brief Descriptor author ("" when unset). */
+    const std::string& getAuthor() const {
+        return author_;
+    }
+
+    /** @brief True between successful onEnable() and onDisable(). */
+    bool isEnabled() const {
+        return enabled_;
+    }
+
+  private:
+    friend class ::cursestone::plugin::SdkPlugin;
+
+    cursestone::Server* server_ = nullptr;
+    Logger* logger_ = nullptr;
+    Config* config_ = nullptr;
+    std::string dataFolder_;
+    std::string name_;
+    std::string version_;
+    std::string author_;
+    bool enabled_ = false;
+};
+
+} // namespace cs
+
+// ---- registration macros ----
+//
+// CS_PLUGIN(Class, Name, Version, Author)
+//   The plugin has no dependencies.
+//
+// CS_PLUGIN_DEPENDS(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)
+//   Full form: the three dependency arguments are braced initializer
+//   lists of plugin names (may be {}):
+//
+//     CS_PLUGIN_DEPENDS(Economy, "Economy", "2.1.0", "You",
+//                       {"Teleport"},            // hard: refuse without it
+//                       {"ChatChannels"},        // soft: order when present
+//                       {"Motd"})                // Motd loads after Economy
+//
+// Both macros export the two CS_API entry symbols the server looks up
+// after dlopen (cursestone_plugin_desc / cursestone_plugin_create).
+#define CS_PLUGIN_INTERNAL(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)   \
+    extern "C" CS_API const cs::PluginDescriptor* cursestone_plugin_desc(void) {           \
+        static const cs::PluginDescriptor desc{                                            \
+            Name, Version, Author, CURSESTONE_API, Depend, SoftDepend, LoadBefore};        \
+        return &desc;                                                                      \
+    }                                                                                      \
+    extern "C" CS_API cs::Plugin* cursestone_plugin_create(void) {                         \
+        return new Class();                                                                \
+    }
+
+#define CS_PLUGIN(Class, Name, Version, Author)                                            \
+    CS_PLUGIN_INTERNAL(Class, Name, Version, Author, {}, {}, {})
+
+#define CS_PLUGIN_DEPENDS(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)    \
+    CS_PLUGIN_INTERNAL(Class, Name, Version, Author, Depend, SoftDepend, LoadBefore)

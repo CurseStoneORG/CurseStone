@@ -3,21 +3,49 @@
 # Every target here is registered with CTest under a plugin_api* name so
 # the suite runs with:  ctest -R plugin_api
 # Populated across the plugin-API refactor phases:
-#   F1: SDK boundary link test (external consumer shape).
-#   F2: plugin base class + dependency load order (native + ABI hash).
-#   F4: event priority / cancellation / custom events.
-#   F5: registries (commands, entities, items).
-#   F8: Lua sandbox vs trusted + execution limits.
-enable_testing()
+#   F2: class-based plugins (CS_PLUGIN), dependency ordering, missing-dep
+#       refusal, config round-trip — driven by run_tests.py against a
+#       real server boot.
+#   F4/F5/F8: events, registries, Lua sandbox vs trusted (later phases).
+#
+# Build everything the suite needs with:
+#   cmake --build <build> --target plugin_api_suite
 
-# ---- SDK boundary (F1) ----
-# An external consumer shape: link the exported target, include only the
-# public include dir plus the in-tree core headers, address the exported
-# singletons, and never define anything. A missing CS_API mark shows up
-# here as an undefined reference at link time.
-add_executable(plugin_api_sdk_link SdkLink.cpp)
-target_include_directories(plugin_api_sdk_link PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
+# ---- suite target ----
+# Pulls in the server binary and every test plugin. The Lua test plugins
+# are plain files: run_tests.py copies them from the source tree.
+add_custom_target(plugin_api_suite
+    DEPENDS CurseStone
+    COMMENT "Building the plugin_api test suite (server + test plugins)"
 )
-target_link_libraries(plugin_api_sdk_link PRIVATE cursestone::sdk)
-add_test(NAME plugin_api_sdk_link COMMAND plugin_api_sdk_link)
+
+# ---- native test plugins (class-based CS_PLUGIN backend) ----
+# Real shared libraries built exactly like a third-party plugin: against
+# the public SDK headers, linked to cursestone::sdk, no "lib" prefix.
+foreach(name IN ITEMS TestBase TestDep TestMissingDep)
+    add_library(${name} SHARED plugins/${name}.cpp)
+    set_target_properties(${name} PROPERTIES
+        PREFIX ""
+        CXX_VISIBILITY_PRESET hidden
+    )
+    target_link_libraries(${name} PRIVATE cursestone::sdk)
+    add_dependencies(plugin_api_suite ${name})
+endforeach()
+
+# ---- the integration test ----
+# run_tests.py boots the real server against a throwaway data dir that
+# contains the test plugins, drives the console through stdin, and
+# asserts the ordering/refusal markers in the server log.
+add_test(
+    NAME plugin_api
+    COMMAND
+        ${CMAKE_SOURCE_DIR}/test/plugin_api/run_tests.py
+        $<TARGET_FILE:CurseStone>
+        $<TARGET_FILE:TestBase>
+        $<TARGET_FILE:TestDep>
+        $<TARGET_FILE:TestMissingDep>
+        ${CMAKE_SOURCE_DIR}/test/plugin_api/lua
+)
+set_tests_properties(plugin_api PROPERTIES
+    TIMEOUT 180
+)

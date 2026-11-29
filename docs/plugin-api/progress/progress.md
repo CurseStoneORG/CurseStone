@@ -69,3 +69,76 @@ Risks / notes:
 What is next: F2 — `cs::Plugin` base class, `CS_PLUGIN` macro, plugin
 descriptor with depend/softdepend/loadBefore and dependency-ordered
 loading.
+
+---
+
+## F2 — cs::Plugin + CS_PLUGIN + dependency-ordered loading — DONE
+
+What was done:
+
+- Public headers (include/cursestone/): `Version.h` (guarded
+  CURSESTONE_API), `Forward.h` (light forward decls of the REAL server
+  classes), `Logger.h` (`cs::Logger`, printf-style, "[Name]" prefix),
+  `Config.h` (`cs::Config`, flat config.yml in the data folder, typed
+  getters, sorted save), `PluginDescriptor.h` (`cs::PluginDescriptor`:
+  name/version/author/api + `depend` / `softdepend` / `loadBefore`
+  lists), `Plugin.h` (`cs::Plugin` base class with onLoad/onEnable/
+  onDisable, getServer/getLogger/getConfig/getDataFolder/getName/...
+  and the `CS_PLUGIN(Class, ...)` / `CS_PLUGIN_DEPENDS(Class, ...,
+  {hard}, {soft}, {before})` macros that export
+  `cursestone_plugin_desc` / `cursestone_plugin_create`).
+- Core: `src/plugin/SdkPlugin.{h,cpp}` — the new PluginBase backend for
+  class-based native .so plugins (dlopen RTLD_LOCAL, descriptor IS the
+  manifest, same api-claim rule as the legacy backend, context injected
+  into the cs::Plugin before onLoad, every hook catch-guarded, dtor
+  deletes the object and dlclose()s). `src/plugin/PluginApi.cpp` —
+  Logger/Config implementation inside the core (plugins never touch the
+  logger/YAML internals).
+- PluginManager: reads `depend`/`softdepend`/`loadBefore` from
+  plugin.yml (string or list form) and peeks native libraries (RTLD_LAZY
+  dlopen + descriptor read + dlclose) to learn their backend (class API
+  vs legacy vtable) and dependency lists. Kahn topological sort with an
+  alphabetical tie-break: hard deps load first, a missing hard dep is
+  refused with the new code-1009 diagnostic ("missing required
+  dependency"), hard cycles are refused ("circular dependency"),
+  softdepend/loadBefore only order when the target exists. Reproducible
+  order across boots.
+- Tests: `test/plugin_api/` grew the real integration suite:
+  `plugins/TestBase.cpp` (config round-trip), `plugins/TestDep.cpp`
+  (hard dep on TestBase, sorts alphabetically first — only the graph
+  can put TestBase ahead), `plugins/TestMissingDep.cpp` (must be
+  refused, hooks must never run), `lua/TestLuaDep/` (plugin.yml
+  `depend: [TestBase]`), and `run_tests.py` which boots the REAL server
+  against a throwaway data dir, drives the console through stdin and
+  asserts ordering/refusal/config markers in server.log. Suite builds
+  with `--target plugin_api_suite`.
+
+Tests run:
+
+- `ctest -R plugin_api` → `1/1 plugin_api ... Passed` (100%): dep order
+  (native + Lua), config round-trip values, E1009 missing-dep refusal
+  with zero hooks run, clean console shutdown.
+- Regression: SpawnProtection, FloatingTextDemo, MultiWorldTest (Lua)
+  and HelloNative.so (legacy C ABI, auto-routed to the NativePlugin
+  backend) all load and enable on a real boot.
+
+Decisions:
+
+- The legacy C vtable ABI stays untouched and is selected per-library
+  by symbol lookup (cursestone_plugin_desc present -> SdkPlugin, else
+  CurseStonePlugin_entry -> NativePlugin); no existing .so changes hands.
+- cs::Config is deliberately FLAT (documented contract); structured
+  configs stay the plugin's own file inside getDataFolder().
+- Dependency resolution happens on pre-load display names (stems /
+  manifest names); the post-load duplicate check still catches
+  descriptor renames.
+
+Risks / notes:
+
+- SdkPlugin::peek() executes the plugin's descriptor hook (static data
+  return) inside a RTLD_LAZY open before the load decision — same trust
+  level as loading the library itself, documented in the header.
+
+What is next: F3 — public `cs::Server` surface (getPluginManager /
+getScheduler / getCommandMap / getEventManager, worlds and players as
+objects).

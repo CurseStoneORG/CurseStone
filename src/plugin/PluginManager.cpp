@@ -26,6 +26,7 @@
 #include "LuaPlugin.h"
 #include "MiniYaml.h"    // leer the field `name` of plugin.yml
 #include "NativePlugin.h"
+#include "SdkPlugin.h"
 #include "Server.h"      // getCommandMap() for /plugins reload
 #include "command/CommandMap.h"
 #include "diagnostics/DiagnosticEngine.h"
@@ -35,6 +36,8 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <queue>
+#include <set>
 #include <system_error>
 
 namespace cursestone::plugin {
@@ -52,13 +55,36 @@ std::string toLowerAscii(std::string s) {
     return s;
 }
 
-// reads the fields `name` and `main` of the plugin.yml of a folder using a
-// lua_State temporal: parsea the YAML (parser interno of the binario) but not
-// executes nothing of the plugin. `name`/`main` stay "" when not is pudo leer.
+// reads the fields of the plugin.yml of a folder using a lua_State
+// temporal: parsea the YAML (parser interno of the binario) but not
+// executes nothing of the plugin. `name`/`main` stay "" when not is pudo
+// leer; the dependency lists stay empty.
 struct ManifestFields {
     std::string name;
     std::string main;
+    std::vector<std::string> depend;
+    std::vector<std::string> softdepend;
+    std::vector<std::string> loadBefore;
 };
+
+// Reads a plugin.yml field that may be a single string or a list of
+// strings; anything else stays empty.
+std::vector<std::string> manifestStringList(lua_State* L, int tableIdx, const char* key) {
+    std::vector<std::string> out;
+    lua_getfield(L, tableIdx, key);
+    if (lua_istable(L, -1)) {
+        lua_pushnil(L);
+        while (lua_next(L, -2)) {
+            if (lua_isstring(L, -1))
+                out.emplace_back(lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    } else if (lua_isstring(L, -1)) {
+        out.emplace_back(lua_tostring(L, -1));
+    }
+    lua_pop(L, 1);
+    return out;
+}
 
 ManifestFields manifestFields(const std::string& dir) {
     namespace fs = std::filesystem;
@@ -84,6 +110,9 @@ ManifestFields manifestFields(const std::string& dir) {
         };
         out.name = field("name");
         out.main = field("main");
+        out.depend = manifestStringList(L, -1, "depend");
+        out.softdepend = manifestStringList(L, -1, "softdepend");
+        out.loadBefore = manifestStringList(L, -1, "loadBefore");
     }
     lua_pop(L, lua_gettop(L)); // stack clean before close the state temporal
     lua_close(L);
@@ -172,8 +201,9 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
     // ---- 1. scan — two discovery paths in one alphabetically ordered
     //         candidate list:
     //           * folders carrying plugin.yml -> Lua candidates;
-    //           * bare .so/.dll files -> native candidates (the vtable
-    //             descriptor inside is the manifest, nothing else).
+    //           * bare .so/.dll files -> native candidates (the CS_PLUGIN
+    //             descriptor or the legacy vtable inside is the manifest,
+    //             nothing else).
     //         Loose main.lua folders keep their migration warning; random
     //         folders and non-library files are silently ignored.
     struct Cand {
@@ -182,6 +212,13 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         std::string key;    // folder name (Lua) or file stem (native): the data_pl identity.
         std::string name;   // pre-load display name: manifest name or stem.
         std::string main;   // Lua only: manifest main field.
+        // Dependency lists (Lua manifest or native descriptor peek) and
+        // the backend split inside the native family.
+        bool classApi = false; // native only: CS_PLUGIN backend vs legacy vtable.
+        bool peeked = false;   // native only: descriptor peek succeeded.
+        std::vector<std::string> depend;
+        std::vector<std::string> softdepend;
+        std::vector<std::string> loadBefore;
     };
     std::vector<Cand> cands;
 
@@ -275,6 +312,138 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         return a.path < b.path;
     });
 
+    // killed[i] = refused (missing dep, duplicate, cycle): shared by the
+    // duplicate pass and the dependency graph below.
+    std::vector<bool> killed(cands.size(), false);
+
+    // ---- 2b. dependency graph. Native candidates are peeked (dlopen +
+    //          descriptor read, closed again) to learn their backend and
+    //          dependency lists; Lua candidates carry theirs from
+    //          plugin.yml. Then Kahn's algorithm orders the surviving
+    //          candidates: hard deps load first (a missing dep or a hard
+    //          cycle refuses the plugin with a diagnostic), soft deps and
+    //          loadBefore only order when the named plugin exists.
+    for (auto& c : cands) {
+        if (!c.native)
+            continue;
+        SdkPlugin::Peek p = SdkPlugin::peek(c.path);
+        if (!p.ok)
+            continue; // not openable / not a plugin: load() reports the reason
+        c.classApi = p.classApi;
+        c.peeked = true;
+        c.depend = std::move(p.depend);
+        c.softdepend = std::move(p.softdepend);
+        c.loadBefore = std::move(p.loadBefore);
+    }
+
+    // lowercase name -> candidate index, from the pre-load display name.
+    // (A class-based native may rename itself in its descriptor; the
+    // load-time duplicate check still catches that after load.)
+    std::map<std::string, std::vector<size_t>> candByName;
+    for (size_t i = 0; i < cands.size(); ++i)
+        candByName[toLowerAscii(cands[i].name)].push_back(i);
+
+    // edges[dep] = candidates that must load after dep; order receives
+    // the dependency-respecting load sequence (subset of candidates).
+    std::vector<std::vector<size_t>> edges(cands.size());
+    std::vector<size_t> order;
+    order.reserve(cands.size());
+
+    auto findCand = [&](const std::string& depName) -> long {
+        auto it = candByName.find(toLowerAscii(depName));
+        if (it == candByName.end() || it->second.empty())
+            return -1;
+        // Deterministic: same-name candidates are already killed as
+        // duplicates, so at most one survivor is ever referenced here.
+        for (size_t idx : it->second)
+            if (!killed[idx])
+                return static_cast<long>(idx);
+        return -1;
+    };
+
+    // Hard edges dep -> dependent; a missing hard dep refuses the
+    // candidate right away (code 1009).
+    for (size_t i = 0; i < cands.size(); ++i) {
+        if (killed[i])
+            continue;
+        for (const std::string& dep : cands[i].depend) {
+            long d = findCand(dep);
+            if (d < 0) {
+                diagnostics::Diagnostic dgn;
+                dgn.code = 1009;
+                dgn.severity = diagnostics::DiagSeverity::Error;
+                dgn.title = "Failed to load plugin '" + cands[i].name + "'";
+                dgn.file = cands[i].path;
+                dgn.notes.push_back("missing required dependency '" + dep + "'");
+                dgn.help.push_back("Install the dependency, or move it to "
+                                   "softdepend if it is optional.");
+                diagnostics::DiagEngine::emit(dgn);
+                killed[i] = true;
+            } else if (static_cast<size_t>(d) != i) {
+                edges[static_cast<size_t>(d)].push_back(i);
+            }
+        }
+    }
+
+    // Hint edges: softdepend orders only when the target exists;
+    // loadBefore X creates the edge i -> X (i loads first).
+    for (size_t i = 0; i < cands.size(); ++i) {
+        if (killed[i])
+            continue;
+        for (const std::string& dep : cands[i].softdepend) {
+            long d = findCand(dep);
+            if (d >= 0 && static_cast<size_t>(d) != i)
+                edges[static_cast<size_t>(d)].push_back(i);
+        }
+        for (const std::string& later : cands[i].loadBefore) {
+            long l = findCand(later);
+            if (l >= 0 && static_cast<size_t>(l) != i)
+                edges[i].push_back(static_cast<size_t>(l));
+        }
+    }
+
+    // Kahn's algorithm with an alphabetical tie-break (by path) so the
+    // order is reproducible across boots.
+    {
+        std::vector<size_t> indeg(cands.size(), 0);
+        for (size_t i = 0; i < cands.size(); ++i)
+            for (size_t j : edges[i])
+                ++indeg[j];
+        auto cmp = [&](size_t a, size_t b) { return cands[a].path > cands[b].path; };
+        std::priority_queue<size_t, std::vector<size_t>, decltype(cmp)> ready(cmp);
+        for (size_t i = 0; i < cands.size(); ++i)
+            if (!killed[i] && indeg[i] == 0)
+                ready.push(i);
+        while (!ready.empty()) {
+            size_t i = ready.top();
+            ready.pop();
+            order.push_back(i);
+            for (size_t j : edges[i])
+                if (--indeg[j] == 0)
+                    ready.push(j);
+        }
+    }
+
+    // Whatever Kahn could not schedule is stuck in a hard-dependency
+    // cycle (soft edges point at real survivors of the same graph, they
+    // cannot close a cycle on their own): refuse those too.
+    std::vector<bool> ordered(cands.size(), false);
+    for (size_t i : order)
+        ordered[i] = true;
+    for (size_t i = 0; i < cands.size(); ++i) {
+        if (killed[i] || ordered[i])
+            continue;
+        diagnostics::Diagnostic d;
+        d.code = 1009;
+        d.severity = diagnostics::DiagSeverity::Error;
+        d.title = "Failed to load plugin '" + cands[i].name + "'";
+        d.file = cands[i].path;
+        d.notes.push_back("circular dependency involving this plugin");
+        d.help.push_back("Break the depend cycle between the plugins listed above.");
+        diagnostics::DiagEngine::emit(d);
+        killed[i] = true;
+    }
+
     // ---- 2. duplicates. is marks for disable (not load) all the
     //         implicados, with warning claro. two claves sobre el MISMO
     //         namespace: a) same data identity (folder name or file stem,
@@ -286,7 +455,6 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         byDataKey[toLowerAscii(cands[i].key)].push_back(i);
         byName[toLowerAscii(cands[i].name)].push_back(i);
     }
-    std::vector<bool> killed(cands.size(), false);
     for (const auto& [key, idxs] : byDataKey) {
         if (idxs.size() < 2)
             continue;
@@ -318,27 +486,34 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
             killed[i] = true;
     }
 
-    // ---- 3. load + enable those that remain. Folder candidates run on
-    //         the Lua backend; bare files run on the native one. Those
+    // ---- 3. load + enable those that remain, in dependency order.
+    //         Folder candidates run on the Lua backend; bare files run on
+    //         the native one — class-based plugins (CS_PLUGIN macro) on
+    //         SdkPlugin, legacy C vtable plugins on NativePlugin. Those
     //         that fail are discarded (the log already dijo by what). A
     //         native descriptor name colliding with an already-accepted
     //         plugin is rejected here too — the name is unknowable before
     //         the library was opened.
     std::map<std::string, std::string> takenNames; // lowercase name -> loaded from path
-    for (size_t i = 0; i < cands.size(); ++i) {
-        if (killed[i])
+    for (size_t idx : order) {
+        if (killed[idx])
             continue;
+        const Cand& cand = cands[idx];
         std::unique_ptr<PluginBase> p;
-        if (cands[i].native)
-            p = std::make_unique<NativePlugin>(cands[i].path, dataRoot);
-        else
-            p = std::make_unique<LuaPlugin>(cands[i].path, dataRoot);
+        if (cand.native) {
+            if (cand.classApi)
+                p = std::make_unique<SdkPlugin>(cand.path, dataRoot);
+            else
+                p = std::make_unique<NativePlugin>(cand.path, dataRoot);
+        } else {
+            p = std::make_unique<LuaPlugin>(cand.path, dataRoot);
+        }
         if (!p->load() || !p->enable()) {
             dropPluginCommands(p.get());
             // The reason is already on the console as a Diagnostic Engine
             // block (what failed, where, why, how to fix). Just log the
             // discard quietly for the file.
-            log().debug("Plugin discarded: " + cands[i].path);
+            log().debug("Plugin discarded: " + cand.path);
             continue;
         }
         auto taken = takenNames.find(toLowerAscii(p->name()));
@@ -348,12 +523,12 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
             d.code = 1007;
             d.severity = diagnostics::DiagSeverity::Error;
             d.title = "Failed to load plugin '" + p->name() + "'";
-            d.file = cands[i].path;
+            d.file = cand.path;
             d.notes.push_back("duplicates the plugin already loaded from " + taken->second);
             diagnostics::DiagEngine::emit(d);
             continue;
         }
-        takenNames.emplace(toLowerAscii(p->name()), cands[i].path);
+        takenNames.emplace(toLowerAscii(p->name()), cand.path);
         // One line per plugin: name, version and the enabled state. The
         // "loaded!" wording split load and enable across two lines; the
         // enable decision is the one that matters to the operator.

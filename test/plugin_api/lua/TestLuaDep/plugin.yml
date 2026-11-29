@@ -1,0 +1,6 @@
+name: TestLuaDep
+main: src/main.lua
+api: 1.0.3
+version: 1.0.0
+author: CurseStoneCI
+depend: [TestBase]

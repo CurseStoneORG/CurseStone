@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""plugin_api — the CurseStone plugin API test suite driver (F2).
+
+Boots the real server binary against a throwaway data dir that contains
+the class-based test plugins (TestBase, TestDep, TestMissingDep), the
+Lua dependency test plugin (TestLuaDep) and a legacy C ABI smoke plugin
+when one is provided, drives the console through stdin, and asserts the
+observable behavior in the server log:
+
+  1. TestBase loads and enables BEFORE TestDep and TestLuaDep even
+     though both sort alphabetically first — the dependency graph is
+     what ordered them (native descriptor + plugin.yml sources).
+  2. TestBase's config round-trip (set/save/reload/read back) logs the
+     stored values.
+  3. TestMissingDep is REFUSED: the code-1009 missing-dependency
+     diagnostic appears and none of its hooks run.
+  4. Everything shuts down cleanly on the console "stop" command.
+
+Usage:
+  run_tests.py <server-binary> <TestBase.so> <TestDep.so> \
+               <TestMissingDep.so> <lua-plugins-dir>
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+CURSESTONE_YML = """settings:
+  debug-mode: false
+world:
+  format: "anvil"
+  generator: "flat"
+"""
+
+SERVER_PROPERTIES = (
+    "motd=PluginApiTest\nserver-port=19156\nmax-players=5\n"
+    "view-distance=4\ngamemode=1\nworld-name=world\n"
+)
+
+# server.log is written in the data path (see MainLogger init in
+# Server::start); this test never needs the console mirror.
+LOG_CANDIDATES = ("server.log", "logs/server.log")
+
+
+def wait_for(log_path, needles, timeout, all_of=True):
+    """Poll the log until every (all_of) or any needle appears.
+
+    Returns True on success, False on timeout. The log file may not
+    exist yet during the first milliseconds — treat that as empty.
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with open(log_path, "r", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        hit = all(needle in text for needle in needles) if all_of else any(
+            needle in text for needle in needles)
+        if hit:
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def main(argv):
+    if len(argv) != 6:
+        print(__doc__)
+        return 2
+    server_bin, test_base, test_dep, test_missing, lua_dir = argv[1:]
+
+    server_bin = os.path.abspath(server_bin)
+    if not os.path.isfile(server_bin):
+        print(f"FAIL: server binary not found: {server_bin}")
+        return 2
+    for so in (test_base, test_dep, test_missing):
+        if not os.path.isfile(so):
+            print(f"FAIL: test plugin not found: {so}")
+            return 2
+    if not os.path.isdir(lua_dir):
+        print(f"FAIL: lua plugins dir not found: {lua_dir}")
+        return 2
+
+    runtime = tempfile.mkdtemp(prefix="plugin_api_")
+    os.makedirs(os.path.join(runtime, "plugins"))
+
+    # Static config: flat world (fast boot), fixed port, tiny view
+    # distance. The port is ours: ctest runs the suite serially.
+    with open(os.path.join(runtime, "cursestone.yml"), "w") as f:
+        f.write(CURSESTONE_YML)
+    with open(os.path.join(runtime, "server.properties"), "w") as f:
+        f.write(SERVER_PROPERTIES)
+
+    # Plugins: the three class-based natives + every folder under the
+    # lua dir (each subdirectory is one Lua plugin, copied by name).
+    for so in (test_base, test_dep, test_missing):
+        shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
+    for entry in os.listdir(lua_dir):
+        src = os.path.join(lua_dir, entry)
+        if os.path.isdir(src):
+            shutil.copytree(src, os.path.join(runtime, "plugins", entry))
+
+    failures = []
+    proc = None
+    try:
+        log_path = None
+        proc = subprocess.Popen(
+            [server_bin, "--data", runtime],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            cwd=runtime,
+        )
+        # The log lands in the data path root; detect the exact name once
+        # it appears (candidates above, server may nest under logs/).
+        deadline = time.time() + 20
+        while time.time() < deadline and log_path is None:
+            for cand in LOG_CANDIDATES:
+                p = os.path.join(runtime, cand)
+                if os.path.isfile(p):
+                    log_path = p
+                    break
+            time.sleep(0.2)
+        if log_path is None:
+            print("FAIL: server never wrote a log file")
+            return 1
+
+        # --- 1. all expected plugins report enabled ---
+        # Native backends log "Plugin enabled: ..." (info); the Lua
+        # backend logs it at debug level only, so its observable line is
+        # the stage item "+ <Name> v<version> Enabled!" (info level).
+        # TestBase must come BEFORE TestDep and TestLuaDep despite the
+        # alphabetical scan order putting TestDep/TestLuaDep first.
+        if not wait_for(log_path, ["Plugin enabled: TestBase",
+                                   "Plugin enabled: TestDep",
+                                   "+ TestLuaDep v1.0.0 Enabled!"], 120):
+            failures.append("not every expected plugin reached 'Plugin enabled:'")
+        text = open(log_path, errors="replace").read()
+        i_base = text.find("Plugin enabled: TestBase")
+        i_dep = text.find("Plugin enabled: TestDep")
+        i_lua = text.find("+ TestLuaDep v1.0.0 Enabled!")
+        if i_base != -1 and i_dep != -1 and i_base > i_dep:
+            failures.append("dependency order broken: TestDep enabled before TestBase")
+        if i_base != -1 and i_lua != -1 and i_base > i_lua:
+            failures.append("dependency order broken: TestLuaDep enabled before TestBase")
+
+        # --- 2. config round-trip values ---
+        if not wait_for(log_path, [
+                "enabled: config.greeting=hello from the base plugin answer=42 flag=1"], 10):
+            failures.append("TestBase config round-trip values missing from log")
+
+        # --- 3. missing dependency refused, no hooks ran ---
+        if "missing required dependency 'NoSuchPlugin'" not in text:
+            failures.append("missing-dependency diagnostic (code 1009) not reported")
+        if "TestMissingDep" in text and "MUST NOT HAPPEN" in text:
+            failures.append("TestMissingDep hooks ran despite the missing dependency")
+
+        # --- 4. clean console shutdown ---
+        try:
+            proc.stdin.write(b"stop\n")
+            proc.stdin.flush()
+        except BrokenPipeError:
+            failures.append("console stdin closed before 'stop' could be sent")
+        rc = proc.wait(timeout=60)
+        if rc != 0:
+            failures.append(f"server exited with code {rc} on console 'stop'")
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        # Preserve the runtime dir only on failure: it is the crash scene.
+        if failures:
+            print(f"runtime preserved at {runtime}")
+        else:
+            shutil.rmtree(runtime, ignore_errors=True)
+
+    if failures:
+        print("FAIL plugin_api:")
+        for f in failures:
+            print(f"  - {f}")
+        return 1
+    print("PASS plugin_api (dependency order, config round-trip, "
+          "missing-dep refusal, console shutdown)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
