@@ -113,10 +113,15 @@ void registerApi(lua_State* L, LuaPlugin* pl) {
     bindCommands(L); // commands.register / commands.reply
     bindEvents(L);   // events.on / events.fire
     bindRegistries(L); // registries.registerEntity/registerItem/registerEffect
-    // F11: the descriptor-generated surface (World + Player methods,
-    // csApi handles, capability split by trusted). Runs LAST: it merges
-    // into the metatables the manual binders just created.
+    // F11: the descriptor-generated surface (handle classes + the
+    // migrated singleton globals, capability split by trusted). Runs
+    // LAST: it merges into the metatables the manual binders just
+    // created and creates the global tables it owns.
     bindGenerated(L, pl ? pl->isTrusted() : false);
+    // G2: the per-plugin `plugin` metadata fields ride the descriptor-
+    // created table (the fields are state, not methods, so they stay
+    // hand-stamped).
+    bindPluginFields(L);
 }
 
 } // namespace cursestone::plugin

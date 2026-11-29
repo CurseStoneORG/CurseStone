@@ -27,5 +27,47 @@ int log_info(lua_State* L);
 int log_warn(lua_State* L);
 int log_error(lua_State* L);
 
+// ---- Server (global `server`) ------------------------------------------
+int server_broadcast(lua_State* L);
+int server_players(lua_State* L);
+int server_getplayer(lua_State* L);
+
+// ---- PlayerApi (global `player`, name-keyed) ---------------------------
+int player_message(lua_State* L);
+int player_tip(lua_State* L);
+int player_popup(lua_State* L);
+int player_kick(lua_State* L);
+int player_teleport(lua_State* L);
+int player_teleportWorld(lua_State* L);
+int player_getWorld(lua_State* L);
+int player_isOp(lua_State* L);
+int player_getHealth(lua_State* L);
+int player_setHealth(lua_State* L);
+int player_setPermission(lua_State* L);
+int player_hasPermission(lua_State* L);
+int player_giveItem(lua_State* L);
+int player_gethelditem(lua_State* L);
+int player_setNameTag(lua_State* L);
+int player_getNameTag(lua_State* L);
+int player_setDisplayName(lua_State* L);
+int player_getDisplayName(lua_State* L);
+int player_getPosition(lua_State* L);
+int player_getRotation(lua_State* L);
+int player_setRotation(lua_State* L);
+int player_setMotion(lua_State* L);
+int player_kill(lua_State* L);
+
+// ---- Scheduler (global `scheduler`) ------------------------------------
+int scheduler_later(lua_State* L);
+int scheduler_every(lua_State* L);
+int scheduler_cancel(lua_State* L);
+
+// ---- PluginApi (global `plugin`) ---------------------------------------
+int plugin_include(lua_State* L);
+int plugin_getResource(lua_State* L);
+int plugin_saveResource(lua_State* L);
+int plugin_listResources(lua_State* L);
+int plugin_import(lua_State* L); // registered manually (bare global fn)
+
 } // namespace csbridge
 } // namespace cursestone::plugin

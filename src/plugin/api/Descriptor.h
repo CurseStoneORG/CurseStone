@@ -49,6 +49,58 @@ CS_DESC_GLOBAL(Log, "log")
     XB(Log, "warn",  Sandbox, log_warn)                                                       \
     XB(Log, "error", Sandbox, log_error)
 
+// ---- Server (global `server`; G3 extends it with the world rows) ----
+CS_DESC_GLOBAL(Server, "server")
+#define CS_DESC_SERVER(X, XB)                                                                 \
+    XB(Server, "broadcast", Trusted, server_broadcast)                                        \
+    XB(Server, "players",   Sandbox, server_players)                                          \
+    XB(Server, "getPlayer", Sandbox, server_getplayer)
+
+// ---- PlayerApi (global `player` — the NAME-KEYED surface; every call
+// resolves the live player from the string argument, so a stale name
+// answers false/nil instead of ever holding a pointer) ----
+CS_DESC_GLOBAL(PlayerApi, "player")
+#define CS_DESC_PLAYER_API(X, XB)                                                             \
+    XB(PlayerApi, "message",        Sandbox, player_message)                                 \
+    XB(PlayerApi, "tip",            Sandbox, player_tip)                                     \
+    XB(PlayerApi, "popup",          Sandbox, player_popup)                                   \
+    XB(PlayerApi, "kick",           Trusted, player_kick)                                    \
+    XB(PlayerApi, "teleport",       Trusted, player_teleport)                                \
+    XB(PlayerApi, "teleportWorld",  Sandbox, player_teleportWorld)                            \
+    XB(PlayerApi, "getWorld",       Sandbox, player_getWorld)                                \
+    XB(PlayerApi, "isOp",           Sandbox, player_isOp)                                    \
+    XB(PlayerApi, "getHealth",      Sandbox, player_getHealth)                               \
+    XB(PlayerApi, "setHealth",      Trusted, player_setHealth)                               \
+    XB(PlayerApi, "setPermission",  Trusted, player_setPermission)                           \
+    XB(PlayerApi, "hasPermission",  Sandbox, player_hasPermission)                           \
+    XB(PlayerApi, "giveItem",       Trusted, player_giveItem)                                \
+    XB(PlayerApi, "getHeldItem",    Sandbox, player_gethelditem)                             \
+    XB(PlayerApi, "setNameTag",     Trusted, player_setNameTag)                              \
+    XB(PlayerApi, "getNameTag",     Sandbox, player_getNameTag)                              \
+    XB(PlayerApi, "setDisplayName", Trusted, player_setDisplayName)                           \
+    XB(PlayerApi, "getDisplayName", Sandbox, player_getDisplayName)                           \
+    XB(PlayerApi, "getPosition",    Sandbox, player_getPosition)                              \
+    XB(PlayerApi, "getRotation",    Sandbox, player_getRotation)                              \
+    XB(PlayerApi, "setRotation",    Trusted, player_setRotation)                              \
+    XB(PlayerApi, "setMotion",      Trusted, player_setMotion)                               \
+    XB(PlayerApi, "kill",           Trusted, player_kill)
+
+// ---- Scheduler (global `scheduler`) ----
+CS_DESC_GLOBAL(Scheduler, "scheduler")
+#define CS_DESC_SCHEDULER(X, XB)                                                              \
+    XB(Scheduler, "later",  Sandbox, scheduler_later)                                         \
+    XB(Scheduler, "every",  Sandbox, scheduler_every)                                         \
+    XB(Scheduler, "cancel", Sandbox, scheduler_cancel)
+
+// ---- PluginApi (global `plugin` — the metadata FIELDS stay manual:
+// they are per-plugin state stamped after the table is created) ----
+CS_DESC_GLOBAL(PluginApi, "plugin")
+#define CS_DESC_PLUGIN_API(X, XB)                                                             \
+    XB(PluginApi, "include",       Sandbox, plugin_include)                                   \
+    XB(PluginApi, "getResource",   Sandbox, plugin_getResource)                               \
+    XB(PluginApi, "saveResource",  Sandbox, plugin_saveResource)                              \
+    XB(PluginApi, "listResources", Sandbox, plugin_listResources)
+
 // ---- World ----
 CS_DESC_ALIAS(World, "CS.World")
 #define CS_DESC_WORLD(X, XB)                                                                  \

@@ -116,6 +116,10 @@
 
 namespace cursestone::plugin {
 
+// The name-keyed player handle metatable (server.getPlayer). Shared by
+// the csbridge server_getplayer bridge and the manual handle assembly.
+static constexpr const char* kPlayerMeta = "CS.Player";
+
 // ---------- log ----------
 // The log.* bridges moved to the csbridge namespace below: the descriptor
 // (XB rows) owns their registration since F13; the bodies are unchanged.
@@ -156,12 +160,16 @@ void setTable(lua_State* L, const char* name, const luaL_Reg* funcs) {
     lua_setglobal(L, name);
 }
 
+} // namespace
+
+namespace csbridge {
+
 // ---------- server ----------
-int l_server_broadcast(lua_State* L) {
+int server_broadcast(lua_State* L) {
     Server::getInstance().broadcastMessage(luaL_checkstring(L, 1));
     return 0;
 }
-int l_server_players(lua_State* L) {
+int server_players(lua_State* L) {
     auto list = Server::getInstance().playersSnapshot();
     lua_createtable(L, (int)list.size(), 0);
     int i = 1;
@@ -172,11 +180,29 @@ int l_server_players(lua_State* L) {
     return 1;
 }
 
+
+// server.getPlayer(name) -> handle | nil. nil when no online player
+// matches (the lookup is the same case-insensitive one the name-based
+// API uses).
+int server_getplayer(lua_State* L) {
+    const char* req = luaL_checkstring(L, 1);
+    Player* p = Server::getInstance().getPlayerExact(req);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    auto* stored = static_cast<std::string*>(lua_newuserdata(L, sizeof(std::string)));
+    new (stored) std::string(p->getName());
+    luaL_getmetatable(L, kPlayerMeta);
+    lua_setmetatable(L, -2);
+    return 1;
+}
+
 // ---------- player (pattern: look for by name in each call) ----------
 Player* findPlayer(lua_State* L, int idx) {
     return Server::getInstance().getPlayerExact(luaL_checkstring(L, idx));
 }
-int l_player_message(lua_State* L) {
+int player_message(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* msg = luaL_checkstring(L, 2);
     if (!p) {
@@ -187,7 +213,7 @@ int l_player_message(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-int l_player_tip(lua_State* L) {
+int player_tip(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* msg = luaL_checkstring(L, 2);
     if (!p) {
@@ -198,7 +224,7 @@ int l_player_tip(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-int l_player_popup(lua_State* L) {
+int player_popup(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* msg = luaL_checkstring(L, 2);
     if (!p) {
@@ -209,7 +235,7 @@ int l_player_popup(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-int l_player_kick(lua_State* L) {
+int player_kick(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* reason = luaL_optstring(L, 2, "Expulsado");
     if (!p) {
@@ -220,7 +246,7 @@ int l_player_kick(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-int l_player_teleport(lua_State* L) {
+int player_teleport(lua_State* L) {
     Player* p = findPlayer(L, 1);
     lua_Number x = luaL_checknumber(L, 2);
     lua_Number y = luaL_checknumber(L, 3);
@@ -236,7 +262,7 @@ int l_player_teleport(lua_State* L) {
 // teleportWorld(name, world, x, and, z): just like teleport() but about
 // other world; if the dimension changes the client receives
 // ChangeDimensionPacket and the chunks of the target.
-int l_player_teleportWorld(lua_State* L) {
+int player_teleportWorld(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* worldName = luaL_checkstring(L, 2);
     lua_Number x = luaL_checknumber(L, 3);
@@ -255,7 +281,7 @@ int l_player_teleportWorld(lua_State* L) {
     return 1;
 }
 // getWorld(name): handle `world` of the world in that which is the player.
-int l_player_getWorld(lua_State* L) {
+int player_getWorld(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (!p) {
         lua_pushnil(L);
@@ -264,14 +290,14 @@ int l_player_getWorld(lua_State* L) {
     pushWorldHandle(L, p->getWorld());
     return 1;
 }
-int l_player_isOp(lua_State* L) {
+int player_isOp(lua_State* L) {
     Player* p = findPlayer(L, 1);
     lua_pushboolean(L, p ? p->isOp() : 0);
     return 1;
 }
 
 // player.getHealth(name) -> hearts (0..20). Dead players report 0.
-int l_player_getHealth(lua_State* L) {
+int player_getHealth(lua_State* L) {
     Player* p = findPlayer(L, 1);
     lua_pushnumber(L, p ? p->health() : 0);
     return 1;
@@ -282,7 +308,7 @@ int l_player_getHealth(lua_State* L) {
 // setHealth(0) kills through the regular damage pipeline (death screen,
 // drops, PlayerDeathEvent) exactly like /kill. On a dead player it is a
 // no-op (only respawn can bring someone back).
-int l_player_setHealth(lua_State* L) {
+int player_setHealth(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (p) {
         lua_Number hp = luaL_checknumber(L, 2);
@@ -290,7 +316,7 @@ int l_player_setHealth(lua_State* L) {
     }
     return 0;
 }
-int l_player_setPermission(lua_State* L) {
+int player_setPermission(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* node = luaL_checkstring(L, 2);
     bool value = lua_toboolean(L, 3) != 0;
@@ -302,7 +328,7 @@ int l_player_setPermission(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-int l_player_hasPermission(lua_State* L) {
+int player_hasPermission(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* node = luaL_checkstring(L, 2);
     lua_pushboolean(L, p ? p->hasPermission(node) : 0);
@@ -316,7 +342,7 @@ int l_player_hasPermission(lua_State* L) {
 // as the {display:{Name}} NBT compound of the stack, so it survives
 // inventory moves, dropping and picking back up. Returns false when the
 // player does not exist or the stack did not fit.
-int l_player_giveItem(lua_State* L) {
+int player_giveItem(lua_State* L) {
     Player* p = findPlayer(L, 1);
     lua_Integer id = luaL_checkinteger(L, 2);
     lua_Integer count = luaL_optinteger(L, 3, 1);
@@ -351,7 +377,7 @@ int l_player_giveItem(lua_State* L) {
 // the player or their inventory is gone). The custom name comes back out
 // of the stack's {display:{Name}} NBT — the same surface giveItem writes
 // — so building tools can identify their own brush by name.
-int l_player_gethelditem(lua_State* L) {
+int player_gethelditem(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (!p || !p->getInventory()) {
         lua_pushnil(L);
@@ -375,7 +401,7 @@ int l_player_gethelditem(lua_State* L) {
 // tab ( Player::setNameTag). Accepts §-color codes — this is the
 // rank-prefix surface. Re-broadcasts REMOVE+ADD PlayerListPacket to
 // everyone. resetNameTag == setNameTag(name, playerName).
-int l_player_setNameTag(lua_State* L) {
+int player_setNameTag(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* tag = luaL_checkstring(L, 2);
     if (!p) {
@@ -386,7 +412,7 @@ int l_player_setNameTag(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-int l_player_getNameTag(lua_State* L) {
+int player_getNameTag(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (!p) {
         lua_pushnil(L);
@@ -397,7 +423,7 @@ int l_player_getNameTag(lua_State* L) {
 }
 // setDisplayName(name, dn): chat-only alias Player::setDisplayName);
 // the chat line uses it, the tag above the head does not.
-int l_player_setDisplayName(lua_State* L) {
+int player_setDisplayName(lua_State* L) {
     Player* p = findPlayer(L, 1);
     const char* dn = luaL_checkstring(L, 2);
     if (!p) {
@@ -408,7 +434,7 @@ int l_player_setDisplayName(lua_State* L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-int l_player_getDisplayName(lua_State* L) {
+int player_getDisplayName(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (!p) {
         lua_pushnil(L);
@@ -423,7 +449,7 @@ int l_player_getDisplayName(lua_State* L) {
 // for the client, drops, PlayerDeathEvent + the "<name> died" broadcast).
 // false when the player is not online or is already dead (respawn is the
 // only way back).
-int l_player_kill(lua_State* L) {
+int player_kill(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (!p || p->isDead()) {
         lua_pushboolean(L, 0);
@@ -436,7 +462,7 @@ int l_player_kill(lua_State* L) {
 
 // getPosition(name) -> x, y, z (feet) | nil. Values are doubles so plugins
 // get the exact server-side position, not a truncated copy.
-int l_player_getPosition(lua_State* L) {
+int player_getPosition(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (!p) {
         lua_pushnil(L);
@@ -449,7 +475,7 @@ int l_player_getPosition(lua_State* L) {
     return 3;
 }
 // getRotation(name) -> yaw, pitch | nil.
-int l_player_getRotation(lua_State* L) {
+int player_getRotation(lua_State* L) {
     Player* p = findPlayer(L, 1);
     if (!p) {
         lua_pushnil(L);
@@ -464,7 +490,7 @@ int l_player_getRotation(lua_State* L) {
 // CURRENT position + the new yaw/pitch — the same packet shape the
 // anti-cheat revert and teleport already use, so the 0.15.10 client turns
 // the view without moving the player.
-int l_player_setRotation(lua_State* L) {
+int player_setRotation(lua_State* L) {
     Player* p = findPlayer(L, 1);
     lua_Number yaw = luaL_checknumber(L, 2);
     lua_Number pitch = luaL_checknumber(L, 3);
@@ -482,7 +508,7 @@ int l_player_setRotation(lua_State* L) {
 // setMotion(name, x, y, z) -> bool. Pushes the player. Server state first,
 // then SetEntityMotionPacket with eid=0 addressed to the player itself —
 // the protocol-84 self-motion form (eid 0 means "this client's player").
-int l_player_setMotion(lua_State* L) {
+int player_setMotion(lua_State* L) {
     Player* p = findPlayer(L, 1);
     lua_Number mx = luaL_checknumber(L, 2);
     lua_Number my = luaL_checknumber(L, 3);
@@ -499,6 +525,10 @@ int l_player_setMotion(lua_State* L) {
     return 1;
 }
 
+} // namespace csbridge
+
+namespace {
+
 // ---------- player handle (server.getPlayer) ----------
 // server.getPlayer(name) returns the OBJECT counterpart of the name-based
 // player.* API: a handle whose userdata carries just the login NAME (same
@@ -508,7 +538,6 @@ int l_player_setMotion(lua_State* L) {
 // The methods are the name-based functions themselves: the dispatcher
 // swaps the handle for its name and jumps into the very same C function,
 // so both surfaces can never drift apart.
-static const char* kPlayerMeta = "CS.Player";
 
 // resolves the live Player* behind the handle at idx (nullptr when the
 // value is not a handle or the player is gone).
@@ -532,22 +561,6 @@ int l_player_handle_tostring(lua_State* L) {
     return 1;
 }
 
-// server.getPlayer(name) -> handle | nil. nil when no online player
-// matches (the lookup is the same case-insensitive one the name-based
-// API uses).
-int l_server_getplayer(lua_State* L) {
-    const char* req = luaL_checkstring(L, 1);
-    Player* p = Server::getInstance().getPlayerExact(req);
-    if (!p) {
-        lua_pushnil(L);
-        return 1;
-    }
-    auto* stored = static_cast<std::string*>(lua_newuserdata(L, sizeof(std::string)));
-    new (stored) std::string(p->getName());
-    luaL_getmetatable(L, kPlayerMeta);
-    lua_setmetatable(L, -2);
-    return 1;
-}
 
 // generic method dispatch: (self, ...) -> impl(name, ...). Upvalue 1 is
 // the C function of the name-based API; the handle becomes its first
@@ -585,29 +598,29 @@ void bindPlayerHandle(lua_State* L) {
         const char* name;
         lua_CFunction impl;
     } mirror[] = {
-        {"message", l_player_message},
-        {"tip", l_player_tip},
-        {"popup", l_player_popup},
-        {"kick", l_player_kick},
-        {"teleport", l_player_teleport},
-        {"teleportWorld", l_player_teleportWorld},
-        {"getWorld", l_player_getWorld},
-        {"isOp", l_player_isOp},
-        {"getHealth", l_player_getHealth},
-        {"setHealth", l_player_setHealth},
-        {"setPermission", l_player_setPermission},
-        {"hasPermission", l_player_hasPermission},
-        {"giveItem", l_player_giveItem},
-        {"getHeldItem", l_player_gethelditem},
-        {"setNameTag", l_player_setNameTag},
-        {"getNameTag", l_player_getNameTag},
-        {"setDisplayName", l_player_setDisplayName},
-        {"getDisplayName", l_player_getDisplayName},
-        {"getPosition", l_player_getPosition},
-        {"getRotation", l_player_getRotation},
-        {"setRotation", l_player_setRotation},
-        {"setMotion", l_player_setMotion},
-        {"kill", l_player_kill},
+        {"message", csbridge::player_message},
+        {"tip", csbridge::player_tip},
+        {"popup", csbridge::player_popup},
+        {"kick", csbridge::player_kick},
+        {"teleport", csbridge::player_teleport},
+        {"teleportWorld", csbridge::player_teleportWorld},
+        {"getWorld", csbridge::player_getWorld},
+        {"isOp", csbridge::player_isOp},
+        {"getHealth", csbridge::player_getHealth},
+        {"setHealth", csbridge::player_setHealth},
+        {"setPermission", csbridge::player_setPermission},
+        {"hasPermission", csbridge::player_hasPermission},
+        {"giveItem", csbridge::player_giveItem},
+        {"getHeldItem", csbridge::player_gethelditem},
+        {"setNameTag", csbridge::player_setNameTag},
+        {"getNameTag", csbridge::player_getNameTag},
+        {"setDisplayName", csbridge::player_setDisplayName},
+        {"getDisplayName", csbridge::player_getDisplayName},
+        {"getPosition", csbridge::player_getPosition},
+        {"getRotation", csbridge::player_getRotation},
+        {"setRotation", csbridge::player_setRotation},
+        {"setMotion", csbridge::player_setMotion},
+        {"kill", csbridge::player_kill},
     };
     for (const auto& m : mirror) {
         lua_pushcfunction(L, m.impl); // upvalue: the name-based impl
@@ -626,7 +639,11 @@ void bindPlayerHandle(lua_State* L) {
     lua_pop(L, 1);
 }
 
-int l_plugin_getResource(lua_State* L) {
+} // namespace
+
+namespace csbridge {
+
+int plugin_getResource(lua_State* L) {
     LuaPlugin* pl = LuaPlugin::from(L);
     const char* req = luaL_checkstring(L, 1);
     std::string rel;
@@ -658,7 +675,7 @@ int l_plugin_getResource(lua_State* L) {
 // resources/config.yml, call saveResource("config.yml") in onEnable, then
 // data.loadYml("config.yml")). Parent folders are created; an existing
 // file is only overwritten when replace is truthy.
-int l_plugin_saveResource(lua_State* L) {
+int plugin_saveResource(lua_State* L) {
     namespace fs = std::filesystem;
     LuaPlugin* pl = LuaPlugin::from(L);
     const char* req = luaL_checkstring(L, 1);
@@ -700,7 +717,7 @@ int l_plugin_saveResource(lua_State* L) {
 }
 // listResources() -> { "config.yml", "layouts/hud.txt", ... } — relative
 // paths, recursive, ready to feed back into getResource()/saveResource().
-int l_plugin_listResources(lua_State* L) {
+int plugin_listResources(lua_State* L) {
     namespace fs = std::filesystem;
     std::string root = LuaPlugin::from(L)->resourcesDir();
     lua_createtable(L, 0, 0);
@@ -750,13 +767,13 @@ int scheduleImpl(lua_State* L, bool repeat) {
     lua_pushinteger(L, (lua_Integer)id);
     return 1;
 }
-int l_scheduler_later(lua_State* L) {
+int scheduler_later(lua_State* L) {
     return scheduleImpl(L, false);
 }
-int l_scheduler_every(lua_State* L) {
+int scheduler_every(lua_State* L) {
     return scheduleImpl(L, true);
 }
-int l_scheduler_cancel(lua_State* L) {
+int scheduler_cancel(lua_State* L) {
     LuaPlugin::from(L)->cancelTask((uint64_t)luaL_checkinteger(L, 1));
     return 0;
 }
@@ -764,20 +781,49 @@ int l_scheduler_cancel(lua_State* L) {
 // ---------- plugin (metadata + load of files of the plugin) ----------
 // plugin.include(path) -> delegates in LuaPlugin::include (validation of path
 // safe relativa to the folder of the plugin + cache tipo require).
-int l_plugin_include(lua_State* L) {
+int plugin_include(lua_State* L) {
     return LuaPlugin::from(L)->include(L);
 }
 // import(path) -> delegates in LuaPlugin::import (looks for in src/, extension
 // optional, same cache). is registers as function global `import`.
-int l_plugin_import(lua_State* L) {
+int plugin_import(lua_State* L) {
     return LuaPlugin::from(L)->import(L);
 }
 
-// Tabla `plugin`: campos fijos (api/name/author/version) + include().
-void bindPluginTable(lua_State* L) {
-    LuaPlugin* pl = LuaPlugin::from(L);
-    lua_newtable(L);
+} // namespace csbridge
 
+namespace {
+
+} // namespace
+
+void bindCore(lua_State* L) {
+    // G2: log/player/scheduler/plugin surfaces live in the descriptor
+    // now. `server` is TRANSITIONAL until G3: bindWorld still extends
+    // this table with the world rows, so the manual table creation
+    // stays and the descriptor merges its three rows into it (the rows
+    // reference the SAME bridge functions — zero behavior delta).
+    // The rows reference the SAME csbridge functions the descriptor
+    // registers — identical behavior whether the row came from here
+    // (transitional, ungated) or the generated tables.
+    static const luaL_Reg srvF[] = {{"broadcast", csbridge::server_broadcast},
+                                    {"players", csbridge::server_players},
+                                    {"getPlayer", csbridge::server_getplayer},
+                                    {nullptr, nullptr}};
+    setTable(L, "server", srvF);
+    bindPlayerHandle(L); // metatable CS.Player for server.getPlayer
+
+    lua_pushcfunction(L, csbridge::plugin_import);
+    lua_setglobal(L, "import");
+}
+
+// The `plugin` global table itself is descriptor-created (PluginApi
+// methods). These four fields are per-plugin STATE, not methods — they
+// are stamped after bindGenerated created the table.
+void bindPluginFields(lua_State* L) {
+    LuaPlugin* pl = LuaPlugin::from(L);
+    lua_getglobal(L, "plugin");
+    if (!lua_istable(L, -1))
+        return; // descriptor did not run: nothing to decorate
     lua_pushstring(L, CURSESTONE_API); // plugin.api
     lua_setfield(L, -2, "api");
     lua_pushstring(L, pl->name().c_str()); // plugin.name
@@ -786,67 +832,7 @@ void bindPluginTable(lua_State* L) {
     lua_setfield(L, -2, "author");
     lua_pushstring(L, pl->version().c_str()); // plugin.version
     lua_setfield(L, -2, "version");
-
-    static const luaL_Reg pluginF[] = {{"include", l_plugin_include},
-                                       {"getResource", l_plugin_getResource},
-                                       {"saveResource", l_plugin_saveResource},
-                                       {"listResources", l_plugin_listResources},
-                                       {nullptr, nullptr}};
-    luaL_setfuncs(L, pluginF, 0);
-
-    lua_setglobal(L, "plugin");
-}
-
-} // namespace
-
-void bindCore(lua_State* L) {
-    // log.* migrated to the descriptor (F13 G1): the generated binder
-    // registers the `log` global with capability gating. The remaining
-    // tables here keep their manual registration until their group's
-    // migration commit.
-    static const luaL_Reg srvF[] = {{"broadcast", l_server_broadcast},
-                                    {"players", l_server_players},
-                                    {"getPlayer", l_server_getplayer},
-                                    {nullptr, nullptr}};
-    static const luaL_Reg plrF[] = {{"message", l_player_message},
-                                    {"tip", l_player_tip},
-                                    {"popup", l_player_popup},
-                                    {"kick", l_player_kick},
-                                    {"teleport", l_player_teleport},
-                                    {"teleportWorld", l_player_teleportWorld},
-                                    {"getWorld", l_player_getWorld},
-                                    {"isOp", l_player_isOp},
-                                    {"getHealth", l_player_getHealth},
-                                    {"setHealth", l_player_setHealth},
-                                    {"setPermission", l_player_setPermission},
-                                    {"hasPermission", l_player_hasPermission},
-                                    {"giveItem", l_player_giveItem},
-                                    {"getHeldItem", l_player_gethelditem},
-                                    {"setNameTag", l_player_setNameTag},
-                                    {"getNameTag", l_player_getNameTag},
-                                    {"setDisplayName", l_player_setDisplayName},
-                                    {"getDisplayName", l_player_getDisplayName},
-                                    {"getPosition", l_player_getPosition},
-                                    {"getRotation", l_player_getRotation},
-                                    {"setRotation", l_player_setRotation},
-                                    {"setMotion", l_player_setMotion},
-                                    {"kill", l_player_kill},
-                                    {nullptr, nullptr}};
-    static const luaL_Reg schF[] = {{"later", l_scheduler_later},
-                                    {"every", l_scheduler_every},
-                                    {"cancel", l_scheduler_cancel},
-                                    {nullptr, nullptr}};
-    setTable(L, "server", srvF);
-    setTable(L, "player", plrF);
-    setTable(L, "scheduler", schF);
-    bindPlayerHandle(L); // metatable CS.Player for server.getPlayer
-    bindPluginTable(L);  // plugin.api / .name / .author / .version / .include
-
-    // import("module"): loads Lua modules of the plugin itself (the way
-    // recommended; looks for in src/ and not requires extension). global, as requires
-    // the flujo natural: local Example = import("core/Example").
-    lua_pushcfunction(L, l_plugin_import);
-    lua_setglobal(L, "import");
+    lua_pop(L, 1);
 }
 
 } // namespace cursestone::plugin

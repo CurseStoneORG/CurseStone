@@ -62,8 +62,14 @@ std::string pluginLogText(const std::string& pluginName, const std::string& msg)
 class LuaPlugin;
 void registerApi(lua_State* L, LuaPlugin* pl);
 
-// API core: log, server, player, scheduler and the tabla `plugin`.
+// API core: the name-keyed player handle metatable, the `import` global
+// function and the manual ergonomics remainder. The log/server/player/
+// scheduler/plugin METHOD surfaces are descriptor-created (F13).
 void bindCore(lua_State* L);
+
+// Stamps the per-plugin fields (api/name/author/version) onto the
+// descriptor-created `plugin` global table. Runs AFTER bindGenerated.
+void bindPluginFields(lua_State* L);
 
 // API of data/configs (folder data_pl/<plugin>).
 void bindData(lua_State* L);
