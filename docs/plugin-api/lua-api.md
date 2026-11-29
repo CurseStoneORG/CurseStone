@@ -88,6 +88,34 @@ Everything registered is consulted by the core: `world:spawnEntity
 disabled. Generators and recipes are native-only (a generator needs a
 C++ factory; recipes need C++ ItemStack construction).
 
+## Entities and NPCs (F10)
+
+Lua drives the same entity object layer the native SDK uses. The core
+NPC is `world.spawnHuman` — a named, skinned Human body with NoAI:
+
+```lua
+local w = server.defaultWorld()
+local eid = w:spawnHuman(8.5, 64.0, 8.5, "Guard", "Standard_Custom", "", true)
+w:setEntityNameTag(eid, "The Guard")
+w:lookAt(eid, 0.0, 64.0, 0.0)
+local skin = w:getEntitySkin(eid)   -- { id = ..., data = ... }
+w:setEntityNoAi(eid, false)         -- live metadata resync
+```
+
+- `world.spawnEntity(typeOrName, x, y, z)` also spawns FACTORY types a
+  native plugin registered — the core constructs their C++ bodies and
+  hands them out through the same path.
+- Per-viewer control: `world.spawnEntityTo(eid, playerName)` /
+  `world.despawnEntityFrom(eid, playerName)`.
+- Interaction: `events.on("PlayerInteractEntity", function(e) ... end)`
+  fires when a player right-clicks an entity (fields `targetEid`,
+  `targetType`, `hasBody`); cancelling it swallows the interaction.
+  Melee hits ride the existing `EntityDamage`/`EntityDamageByEntity`
+  events.
+- The pre-existing per-eid functions (`getEntity`, `getEntities`,
+  `getEntityHealth`, `setEntityHealth`, `damageEntity`, `moveEntity`,
+  `removeEntity`) are unchanged.
+
 ## Data, scheduler, worlds, players
 
 `data.*` (jailed to the plugin folder), `scheduler.later/every/cancel`,

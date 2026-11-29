@@ -59,8 +59,63 @@ delegation layer over the real singleton:
 
 There are NO string-keyed shadow APIs: a `World*` you received is the
 world. Deep access beyond the facade is the supported "no limits" path —
-include the core header of the class (`src/world/World.h`,
-`src/Player.h`, ...) and call the exported members directly.
+include the core class from the installed mirror (`<cursestone/core/
+...>`) and call the exported members directly.
+
+## Header layout: `<cursestone/...>` facades + the `<cursestone/core/...>` mirror
+
+Plugins never include the source tree. Two layers install with the SDK:
+
+- `<cursestone/Plugin.h>`, `<cursestone/Server.h>`, `<cursestone/
+  Registries.h>` ... — the facade headers (namespace `cs`).
+- `<cursestone/core/...>` — the REAL core classes at their source
+  layout: `<cursestone/core/entity/Entity.h>` (`Entity`, `Living`,
+  `Human`, `EntityItemDrop`, `Attribute`, `Effect`), `<cursestone/core/
+  block/Block.h>`, `<cursestone/core/item/Item.h>` + `ItemStack.h`,
+  `<cursestone/core/world/World.h>`, `<cursestone/core/Player.h>`,
+  `<cursestone/core/event/...>`, `<cursestone/core/scheduler/...>`,
+  `<cursestone/core/command/...>`, `<cursestone/core/inventory/...>`.
+
+The mirror sits in its own subtree so its relative includes resolve
+inside itself and its root-relative includes (`cursestone/CsExport.h`)
+land on the real facade headers. An external project needs exactly:
+
+```cmake
+find_package(CurseStone 1.0 REQUIRED)
+target_link_libraries(MyPlugin PRIVATE cursestone::sdk)
+```
+
+The `plugin_api` test builds a probe plugin this way on every CI run
+(`test/plugin_api/external/EntityProbe`) — a plugin that subclasses
+`Entity`, `Living`, `Human`, `EntityItemDrop` and `Block` from the
+installed tree cannot silently rot.
+
+## Entities, items and blocks (F10)
+
+The exported class set a plugin can subclass and call (vtables and
+typeinfo ship in the SDK):
+
+| Class | Header | What it is |
+| ----- | ------ | ---------- |
+| `entity::Entity` | `<cursestone/core/entity/Entity.h>` | runtime id, position/rotation, nametag (`getNameTag`/`setNameTag`), NoAI / invisible / scale, `teleport(x, y, z)` and `lookAt(target)` through the world record path |
+| `entity::Living` | `.../Living.h` | health (`health`/`setHealth`/`maxHealth`/`setMaxHealth`), the damage pipeline (`damage`, `damageByEntity`, `heal`) firing the cancellable events, effects |
+| `entity::Human` | `.../Human.h` | inventory, food/xp, the skin pair (`skinId`/`skinData`/`setSkin`), held item + armor convenience (`heldItem`, `setHeldItem`, `armorAt`, `setArmorAt`) |
+| `entity::EntityItemDrop` | `.../EntityItemDrop.h` | the dropped-item entity (`setItem(id, meta, count)`, pickup delay) |
+| `block::Block` | `<cursestone/core/block/Block.h>` | the block flyweight base (register through `registries::registerBlock`) |
+| `item::Item` | `<cursestone/core/item/Item.h>` | the item flyweight base (register through `registries::registerItem`) |
+
+Spawn your own subclass through the entity factory (see
+[registries.md](registries.md)) — the core owns the spawn, move, damage
+and despawn flow; the object carries your game logic. A core-provided
+NPC (named, skinned, NoAI Human) exists for both surfaces:
+`World::spawnHuman(x, y, z, name, skinId, skinData, noAi)`.
+
+Events: the cancellable `PlayerInteractEntityEvent` (right-click /
+use on an entity, wired in `Player::handleInteract`) and the existing
+`EntityDamageEvent` / `EntityDamageByEntityEvent` pipelines cover the
+interaction surface; the damage events carry the victim record identity
+(`victimEid`/`victimType`) and the `EntityDamageByEntityEvent` carries
+the damager entity.
 
 ## Config, logging, data folder
 

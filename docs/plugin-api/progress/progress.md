@@ -557,6 +557,93 @@ Risks / notes:
 
 ---
 
+## F10 — entity, item and block API complete — DONE
+
+What was done:
+
+- Exported surface: `CS_API` on `Living`, `Human`, `Projectile`,
+  `EntityItemDrop`, `Attribute`, `Effect`, `block::Block`, `item::Item`,
+  the inventory chain and the `CommandSender`/`IPlayer` bases — a plugin
+  subclasses each of them from an external project and calls non-inline
+  methods across the boundary (vtable/typeinfo verified with `nm -D`).
+- Public header layout: every core header a plugin may include installs
+  under `<prefix>/include/cursestone/core/<src layout>` and reads as
+  `<cursestone/core/...>`; in-tree the same layout is a configure-time
+  mirror in the build dir driven by `CMAKE_CONFIGURE_DEPENDS`. The
+  `core/` subtree is isolated from the facade headers, so relative and
+  root-relative includes both resolve. HelloCpp (and NpcDemo) compile
+  with zero `src/` access. The ABI hash now covers the full surface.
+- Entity factory: `cs::registries::registerEntityType` overload with
+  `EntityFactory (World* -> shared_ptr<Entity>)` and `EntityWireKind`
+  (Mob / HumanNpc / Item). `World::spawnMob` consults the registry
+  first; the object layer stamps the record eid onto the body
+  (`Entity::setRuntimeId`), mirrors moves and damage, ticks objects each
+  world tick, and despawns them with the plugin (`removeOwner` despawns
+  BEFORE the type/class vanish). Transient records never persist.
+- Entity API: display (virtual nametag, NoAI/invisible/scale), movement
+  (`Entity::teleport`/`lookAt` through the record path — NPC bodies move
+  via MovePlayerPacket), skin pair on Human (players keep the login
+  blob), held item + armor convenience riding the spawn face
+  (AddPlayerPacket slot fields + MobArmorEquipmentPacket), per-viewer
+  `spawnEntityTo`/`despawnEntityFrom`, `setEntityNameTag` /
+  `setEntityNoAi` live resync, `entityObject`/`entityObjects`.
+  `World::spawnHuman` gives both surfaces the core NPC.
+- Events: the damage-between-entities surface already existed and is
+  verified (`EntityDamageEvent` / `EntityDamageByEntityEvent` via
+  `damageMob` + `Living::damageByEntity`); added the missing
+  cancellable `PlayerInteractEntityEvent` wired at
+  `Player::handleInteract` right-click, exposed to Lua through
+  `events.on("PlayerInteractEntity", ...)`.
+- Examples + tests: `plugins/NpcDemo` (Human subclass, skin + name,
+  look-at task, floating text) and `test/plugin_api/external/EntityProbe`
+  — a standalone CMake project built at test time against the INSTALLED
+  SDK that subclasses Entity/Living/Human/Item/Block, registers four
+  factory types and exercises spawn, subclass casts, damage mirror,
+  interaction event, no-factory rejection and teardown through
+  `/plugent`. run_tests.py rides both in every boot.
+
+Tests run:
+
+- `ctest -R plugin_api` → Passed (100%), both packet-hook boots: the
+  probe stages (spawn/subclass/damage/interact/nofactory), the NpcDemo
+  markers, the registry despawn + unregister teardown lines, and every
+  F2..F9 assertion re-run. External probe build is part of
+  `plugin_api_suite` (`cmake --install` + a fresh `find_package`
+  configure), so the installed surface cannot rot.
+- `nm -D` spot checks: `_ZTV/_ZTI` for `Entity`, `Living`, `Human`,
+  `Projectile`, `EntityItemDrop`, `Block` exported from
+  libcursestone-sdk.so.
+
+Decisions:
+
+- The factory builds the OBJECT; the RECORD stays the wire/persistence
+  authority. Damage flows record->object (one sync, no double events);
+  plugin-side object damage flows through the Living pipeline (events
+  fire there).
+- HumanNpc bodies ride the player-list + AddPlayerPacket face with a
+  deterministic NPC uuid (different marker byte from the floating-text
+  carriers), so NPC skins are real skins and despawn leaves no ghost
+  list entry.
+- The block/item flyweight registries are now NON-OWNING: the probe's
+  custom Block exposed an F5-era exit crash (static destruction called a
+  plugin destructor after dlclose). Bodies deliberately outlive their
+  `unique_ptr`; the OS reclaims them. Documented in registries.md /
+  native-sdk.md.
+- `Vector3`/nametag on `Entity` is a virtual pair so `Player`'s existing
+  overrides keep routing to the player path without touching Player.
+
+Risks / notes:
+
+- Plugin entities despawn on chunk eviction (same rule as vanilla mob
+  records in this engine) — a long-lived NPC should re-spawn or pin its
+  chunk.
+- `setScale` has no wire entry on protocol 84 (the era metadata carries
+  no scale index); the field is API-complete for a future protocol.
+- Lua cannot define C++ factories; Lua gets NPCs through
+  `world.spawnHuman` and spawns factory types registered by natives.
+
+---
+
 ## FINAL STATUS (all phases DONE)
 
 | Phase | Commit | Tests |
@@ -569,7 +656,8 @@ Risks / notes:
 | F6 packet hooks | 429c799 | plugin_api (two boots, gate OFF/ON) |
 | F7 inter-plugin | 5ca2090 | plugin_api (getPlugin + service) |
 | F8 Lua + ABI hash | 9b6b9d4 | plugin_api (trusted/sandbox/custom, E1010) |
-| F9 migration + docs | (this commit) | plugin_api (examples boot, deprecation) |
+| F9 migration + docs | 41d2edf | plugin_api (examples boot, deprecation) |
+| F10 entities/items/blocks | 710f959 | plugin_api (external probe, NPC demo, factory, interaction) |
 
 `ctest -R plugin_api` is green end to end; the legacy plugin set and the
 examples all boot and shut down with exit 0. Windows (core lib + minimal
