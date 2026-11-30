@@ -118,6 +118,58 @@ The `plugin_api` test builds a probe plugin this way on every CI run
 `Entity`, `Living`, `Human`, `EntityItemDrop` and `Block` from the
 installed tree cannot silently rot.
 
+## No CMake needed: the portable SDK folder (F16)
+
+Plugin compilation does not require CMake on the plugin side — no
+configure, no install, no server build. The `sdk/` folder bundles
+everything an external plugin needs and ships inside EVERY SDK prefix
+(and therefore inside every `CurseStone-SDK-<platform>` release
+artifact, at the folder root):
+
+| File | What it is |
+| ---- | ---------- |
+| `build.sh` | GCC/Clang builder (Linux, macOS, Termux): `sh build.sh MyPlugin.cpp` → `MyPlugin.so` |
+| `build.ps1` / `build.bat` | MSVC builder (Windows): `build.bat MyPlugin.cpp` → `MyPlugin.dll` |
+| `examples/Hello.cpp` | the minimal `cs::Plugin` to start from |
+| `include/cursestone/` | the facades + the real-class mirror — the whole dependency |
+
+Copy the folder anywhere (or use it where an install left it) and
+compile with one command:
+
+```sh
+sh build.sh MyPlugin.cpp -o MyPlugin.so   # Linux / macOS / Termux
+build.bat MyPlugin.cpp                    # Windows, from any prompt
+```
+
+The builders apply the whole CS_PLUGIN contract for you: C++20, both
+SDK include dirs, hidden visibility, PIC-shared linking (`/LD` with
+`/MD` Release on MSVC — the W3 CRT gate refuses Debug-built plugins
+with code 1011), and the descriptor's ABI hash, recomputed with the
+same MD5 algorithm the CMake build stamps. `sh build.sh --hash` prints
+the value; a folder whose headers match the server's SDK hashes
+byte-identically with the server's own stamp, and the parity is kept
+honest on every CI run — `tools/portable_sdk_check.sh` cross-checks
+the builder's hash against an independent recomputation AND CMake's
+own, plus a clean-room smoke step per Build.yml platform job compiles
+`examples/Hello.cpp` from the shipped folder alone (the Android job
+runs it with `CXX` pointed at the NDK clang++, the exact Termux shape).
+
+Plugins built this way are NEVER linked against the server: a
+monolithic executable satisfies the CS_API references at dlopen time
+(F15), and split distributions load `libcursestone-sdk.so.1` globally
+before any plugin loads. On Windows `build.ps1` links the shipped
+import lib (`lib/cursestone-sdk.lib`, auto-detected, `-Lib`
+overrides); cl.exe comes from PATH or is located through vswhere +
+VsDevCmd.
+
+From a plain checkout the same folder assembles without installing:
+`cmake --build <build dir> --target portable-sdk` →
+`<build dir>/portable-sdk/` (split builds also carry the SDK library
+into its `lib/`). Or install it: `cmake --install build --prefix
+MySdk` puts the same file set in the prefix root. The assembler lives
+at `sdk/assemble_portable_sdk.cmake` and runs in CMake script mode —
+no configure needed.
+
 ## Windows and packaging
 
 Windows is a supported platform and the plugin story is identical in
