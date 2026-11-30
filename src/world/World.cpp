@@ -78,6 +78,7 @@
 #include "world/particle/ParticleFamily.h"
 #include "world/particle/GenericParticle.h"
 #include "entity/EntityTypes.h"
+#include "entity/Human.h"
 #include "entity/NpcHuman.h"
 #include "entity/EntityItemDrop.h"
 #include "plugin/core/PluginRegistries.h"
@@ -1936,6 +1937,21 @@ buildPluginEntityMetadata(const entity::Entity& obj) {
     return meta;
 }
 
+// The skin blob a HumanNpc wire face may carry: the body's own when it
+// has the exact size a 0.15.10 client parses (the login-decoded texture
+// of a real player), the canonical default otherwise. An empty or
+// odd-sized blob in the player-list ADD entry is exactly what kills the
+// client — the era reference's own Human::spawnTo refused any skin under
+// 64*32*4 bytes for that reason.
+const std::string& npcWireSkin(const entity::Human* h) {
+    if (h) {
+        const std::string& sd = h->skinData();
+        if (entity::Human::isWireSafeSkinSize(sd.size()))
+            return sd;
+    }
+    return entity::Human::defaultSkinData();
+}
+
 // Builds the full add face of one plugin entity (or a vanilla record when
 // @p obj is null, which is the caller's buildMobAddPacket shortcut). For
 // HumanNpc bodies the face is the player-list ADD entry (name + skin) plus
@@ -1952,20 +1968,29 @@ buildEntityAddFace(const world::MobEntity& m,
         std::array<uint8_t, 16> uuid{};
         makeNpcUuid(m.eid, uuid);
         const entity::Human* h = dynamic_cast<const entity::Human*>(obj.get());
+        // One read of the tag, one resolution of the skin pair. The wire
+        // name is the sanitized one (the era player-list entry is a
+        // single line; the full tag stays in the nametag metadata below)
+        // and the skin is a blob the client can actually parse — the
+        // 0.15.10 client dies on an empty or odd-sized one.
+        const std::string wireName = entity::Human::wireName(obj->getNameTag());
+        const std::string& skinData = npcWireSkin(h);
+        const std::string& skinId =
+            h && !h->skinId().empty() ? h->skinId() : entity::Human::defaultSkinId();
         auto list = std::make_shared<PlayerListPacket>();
         list->type = PlayerListPacket::TYPE_ADD;
         PlayerListPacket::Entry e;
         e.uuid = uuid;
         e.eid = m.eid;
-        e.name = obj->getNameTag().empty() ? "NPC" : obj->getNameTag();
-        e.skinId = h && !h->skinId().empty() ? h->skinId() : "Standard_Custom";
-        e.skinData = h ? h->skinData() : std::string();
+        e.name = wireName;
+        e.skinId = skinId;
+        e.skinData = skinData;
         list->entries.push_back(std::move(e));
         face.push_back(list);
 
         auto add = std::make_shared<AddPlayerPacket>();
         add->uuid = uuid;
-        add->username = obj->getNameTag();
+        add->username = wireName;
         add->eid = m.eid;
         add->x = (float)m.x;
         add->y = (float)m.y;
@@ -2469,7 +2494,14 @@ int64_t World::spawnHuman(double x, double y, double z, const std::string& name,
                           bool noAi) {
     auto npc = std::make_shared<entity::NpcHuman>(0, nullptr);
     npc->setNameTag(name.empty() ? "NPC" : name);
-    npc->setSkin(skinId.empty() ? "Standard_Custom" : skinId, skinData);
+    // Resolve the skin pair at the source: the wire face would carry it
+    // verbatim, and an empty or odd-sized blob is exactly what kills the
+    // 0.15.10 client through the player-list ADD entry. getEntitySkin
+    // therefore reads back the RESOLVED skin, not the caller's blanks.
+    npc->setSkin(skinId.empty() ? entity::Human::defaultSkinId() : skinId,
+                 entity::Human::isWireSafeSkinSize(skinData.size())
+                     ? skinData
+                     : entity::Human::defaultSkinData());
     npc->setNoAi(noAi);
     // spawnEntityObject allocates the real eid and stamps it onto the
     // object (setRuntimeId), so the returned id and the body agree.

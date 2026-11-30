@@ -21,6 +21,7 @@
  *
  */
 #include "Player.h"
+#include "entity/Human.h"
 #include "item/Item.h"
 #include "player/PlayerInternal.h"
 #include "utils/TextColor.h"
@@ -75,9 +76,6 @@
 namespace cursestone {
 
 // Validate the login packet.
-static const char* defaultSkinData();
-static const char* defaultSkinId();
-
 void Player::handleLogin(network::protocol::LoginPacket& pk) {
     if (logged_in_.load(std::memory_order_relaxed)) {
         return;
@@ -117,13 +115,17 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
         cfg_.skin_id.resize(128);
     cfg_.skin_data.assign(pk.skinData.begin(), pk.skinData.end());
 
-    if (cfg_.skin_data.empty()) {
-        cfg_.skin_id = defaultSkinId();
-        cfg_.skin_data = defaultSkinData();
-
+    // The blob the player-list entry carries is the texture the client
+    // parses to render the body: an empty or odd-sized one crashes the
+    // 0.15.10 client (the era reference refused any skin under 64*32*4
+    // bytes). Real clients always ship a skin; anything else normalizes
+    // to the same canonical default the NPC spawn path uses.
+    if (!entity::Human::isWireSafeSkinSize(cfg_.skin_data.size())) {
+        cfg_.skin_id = entity::Human::defaultSkinId();
+        cfg_.skin_data = entity::Human::defaultSkinData();
         utils::MainLogger::get().warn(
-            cfg_.username + " sent no skin in its login packet — using the "
-                            "default one (an empty skin blob crashes the 0.15.10 client)");
+            cfg_.username + " sent no usable skin in its login packet — using the "
+                            "default one (a bad skin blob crashes the 0.15.10 client)");
     }
 
     // Validate username length and allowed characters.
@@ -152,16 +154,6 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
     if (lower == "rcon" || lower == "console") {
         kick("disconnectionScreen.invalidName");
         return;
-    }
-
-    // Replace unsupported legacy skin sizes with the default skin.
-    size_t sl = pk.skinData.size();
-
-    if (sl != 64 * 32 * 4 && sl != 64 * 64 * 4) {
-        utils::MainLogger::get().warn("Non-standard skin size (" + std::to_string(sl) +
-                                      " bytes) from " + cfg_.username + " — using default skin");
-
-        pk.skinData.assign(64 * 32 * 4, 0);
     }
 
     // Reject connections when the server is full.
@@ -492,22 +484,6 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
 
     // Load chunks around the spawn point.
     sendChunksAroundSpawn();
-}
-
-// Initialize the first player spawn.
-static const char* defaultSkinData() {
-    static const std::string kData =
-        "{\"skinId\":\"Standard_Custom\",\"data\":\""
-        "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAZUlEQVR42u3QQREAAAQAMHnFkUkv"
-        "cjh7rMCiK+ezECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBA"
-        "gAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAu5bsTTyhgtuRSIAAAAASUVORK5CYII="
-        "\",\"geometryName\":\"geometry.humanoid.customGeometry1\"}";
-
-    return kData.c_str();
-}
-
-static const char* defaultSkinId() {
-    return "Standard_Custom";
 }
 
 void Player::doFirstSpawn() {
