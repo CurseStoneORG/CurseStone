@@ -1344,3 +1344,30 @@ Commit: `4ae2f83` (code + test), docs commit (this one).
 - `_DEBUG` + `_ITERATOR_DEBUG_LEVEL=2` with the release runtime is
   deliberately the poisoned configuration: the test proves the loader
   rejects it before any STL crosses the boundary.
+
+---
+
+## CI verdicts (workflow_dispatch on the branch tip)
+
+- Run 46327733805 (99aaf6a): Windows GREEN, Linux ARM64 GREEN (the qemu
+  packaged-layout boot worked first try); x86_64 failed on the
+  probe's default generator (no make in the container) and Android on
+  the prefix-biting REPLACE. Fixed in 8d3410c.
+- Run 46328866404 (8d3410c, F15 + W3 tip): **ALL FOUR PLATFORM JOBS
+  GREEN**.
+  - Windows x86_64: split mode (CURSESTONE_MONOLITHIC=OFF) — the W3
+    gate fired on CI: TestCrtDebug refused with the code-1011
+    "CRT mismatch" diagnostic on BOTH packet-hooks boots, its hooks
+    never ran; ctest -R plugin_api 100% passed.
+  - Linux x86_64: monolithic — nm -D export gate, portability ceiling,
+    ctest -R plugin_api (first time on Linux CI) and the packaged-layout
+    boot with HelloCpp/NpcDemo/EntityProbe all green.
+  - Linux ARM64: monolithic cross — nm gate on the cross ELF, cross
+    suite build, qemu-user packaged-layout boot with the three external
+    plugins green.
+  - Android ARM64: monolithic — compile + nm gate on the cross ELF;
+    plugin loading on bionic stays NOT VERIFIED by CI (manual Termux
+    checklist in docs/plugin-api/monolithic.md).
+
+F15 and W3 are CLOSED. All commits pushed on refactor-plugin-api
+(f8fd341 .. 8d3410c); the PR is left to the user.
