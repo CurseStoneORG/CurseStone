@@ -1575,3 +1575,85 @@ Risks / notes:
 
 Commits: 3c3f526 (sdk + assembler + CMake + check) + f478fbf (CI
 smokes) + 810fd45 (docs) + this entry, pushed on refactor-plugin-api.
+
+---
+
+## NPC bug sweep — spawn position, player list, persistence — DONE
+
+What was done (all engine-side, zero public header changes):
+
+- Bug 3 (NPC spawns under the player): three mechanisms dragged
+  player-form bodies down. sendMobGroundSettle — the NoAI grounded-state
+  fix for MOB-form copies — also ran for HumanNpc bodies at spawn and on
+  every chunk re-add, and its -0.078/tick landing motion drags a remote
+  player copy under the ground instead of settling it; it now takes a
+  player_form flag and no-ops for NPCs (the NoAI metadata already
+  freezes the client copy; real players never receive a settle either).
+  moveMob's NPC branch sent MovePlayerPacket with the record's feet Y
+  while the 0.15.10 player mover reads the packet Y as the eye position
+  (the convention every other player-body send follows — feet +
+  kEyeHeight, verified against the era reference); the lift is in.
+  Entity::tick integrated gravity on every body regardless of noAi,
+  contradicting the documented NoAI contract, so plugin object copies
+  sank away from their wire records — NoAI bodies freeze now.
+- Bug 2 (NPCs in the player list): the HumanNpc add face ended with the
+  ADD entry only. It now ends with the era protocol-84 sequence (PM's
+  shipped NPC-human shape): player-list ADD (the skin the AddPlayerPacket
+  copy renders from), AddPlayerPacket, armor, then one PlayerListPacket
+  REMOVE in the same burst — riding the face itself so every re-add path
+  retires the entry for exactly the clients that received it.
+- Bug 1 (NPCs vanish once the server runs out of players):
+  spawnEntityObject registered NPCs transient, transient bodies were
+  excluded from the chunk roster rebuild and evictMobsForChunk destroyed
+  them outright — the first unloadDistantChunks sweep of an empty server
+  deleted every body. NPCs are chunk state now, through the vanilla mob
+  architecture: each body rides its chunk's entity blob list (one
+  little-endian NBT compound, id="npc" marker + nametag, custom skin
+  pair when present, NoAI, position, rotation, head yaw, health),
+  rebuilt on every roster change and restored when the chunk enters the
+  level — across zero-player stretches, world unload/reload and full
+  restarts. The evict-then-restore residency window makes a double
+  restore impossible, so repeated loads never duplicate NPCs; removals,
+  renames, NoAI flips, moves and damage all reach the row through the
+  existing markMobsDirtyLocked paths. The row shape is World-local on
+  purpose: PersistedMob is part of the <cursestone/core> mirror and one
+  header byte would bump the ABI hash and E1010-reject every shipped
+  plugin. An older server drops NPC rows by marker and degrades cleanly.
+- CONTRIBUTING.md gained the mandatory "Public Plugin API Compatibility
+  Rules" section (ten rules: header freeze, internal-first, minimal
+  diffs, ABI notes, portable-SDK gate); the plugin API doc hub carries a
+  contributor reminder, and its duplicated versioning.md row is gone.
+- build_local.sh had fallen behind the CMake build (missing -Iinclude —
+  every TU died on cursestone/CsExport.h — and the F11 descriptor
+  generation step): it builds again and produces a working server.
+- tools/npc_persistence_check.py (new): the NPC regression gate — four
+  boots over one runtime, proving the region rows, the restore, the
+  rename, the no-duplicate reloads and the removal semantics. The mob
+  persistence check's fixture had gone stale with the API 2.0.0 surface
+  (api: 1.0.3 → E1002; damageEntity is Trusted now): repaired, all green.
+
+### Tests (only the necessary ones, no full harness)
+
+- `bash build_local.sh` → server built, runs, boots, shuts down clean.
+- `tools/portable_sdk_check.sh` → assemble + clean-room one-command
+  build + entry symbols + hash parity: OK, hash
+  `5c86100f05773aed6fb4923449227841` — byte-identical to the pre-change
+  value (no header changed → plugins built with the previous SDK keep
+  loading).
+- `plugins/HelloCpp` + `plugins/NpcDemo` compiled standalone against the
+  assembled portable SDK folder (one command each, entry symbols via
+  `nm -D`).
+- `tools/npc_persistence_check.py` → 28/28 checks passed.
+- `tools/mob_persistence_check.py` → all checks passed (vanilla mob
+  persistence untouched by the roster change).
+- Manual items that need a real 0.15.10 client: the NPC visually
+  standing at the player's feet level, the tab list staying players-only
+  (protocol-level behavior verified against the era reference shape, not
+  against a live client).
+
+No public header changed → NO ABI hash bump → plugins built with the
+previous SDK keep loading.
+
+Commits: 72e1143 (bug 3) + 5072ced (bug 2) + cf5f2db (bug 1) +
+558f9d5 (CONTRIBUTING) + 794180d (build_local.sh) + 7dcfdeb (checks) +
+this entry, pushed on refactor-plugin-api.
