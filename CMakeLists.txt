@@ -89,10 +89,16 @@ if(ANDROID AND CURSESTONE_MONOLITHIC)
     # linker flags — right for ordinary libraries, wrong for monolithic
     # plugins: their CS_API references MUST stay undefined at link time
     # and bind against the executable when the server dlopens them.
-    string(REPLACE "-Wl,--no-undefined" ""
-        CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
-    string(REPLACE "-Wl,--no-undefined" ""
-        CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS}")
+    # Token-exact removal (a plain string replace would also bite the
+    # PREFIX of the NDK's -Wl,--no-undefined-version, leaving a stray
+    # "-version" that clang rejects).
+    foreach(_cs_flagvar CMAKE_SHARED_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS)
+        string(REPLACE " " ";" _cs_flags "${${_cs_flagvar}}")
+        list(FILTER _cs_flags EXCLUDE REGEX "^-Wl,--no-undefined$")
+        list(JOIN _cs_flags " " _cs_flags)
+        set(${_cs_flagvar} "${_cs_flags}")
+        unset(_cs_flags)
+    endforeach()
 endif()
 
 # ---- Sources ----

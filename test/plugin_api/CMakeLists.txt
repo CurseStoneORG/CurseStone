@@ -93,6 +93,7 @@ add_custom_target(entity_probe
     COMMAND ${CMAKE_COMMAND} --install ${CMAKE_BINARY_DIR} --prefix ${CS_SDK_INSTALL_DIR}
     COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/external/EntityProbe
             -B ${CS_PROBE_BUILD_DIR}
+            -G Ninja
             -DCMAKE_PREFIX_PATH=${CS_SDK_INSTALL_DIR}
             -DCMAKE_CONFIGURATION_TYPES=Release
             # F15: the ARM64 job builds the suite as a cross build; the
