@@ -84,6 +84,17 @@ option(CURSESTONE_MONOLITHIC
     "F15: link the whole core into the CurseStone executable; plugins resolve SDK symbols against it (ON on Linux/Android, OFF on Windows)"
     ${CS_MONOLITHIC_DEFAULT})
 
+if(ANDROID AND CURSESTONE_MONOLITHIC)
+    # The NDK toolchain file bakes -Wl,--no-undefined into the shared
+    # linker flags — right for ordinary libraries, wrong for monolithic
+    # plugins: their CS_API references MUST stay undefined at link time
+    # and bind against the executable when the server dlopens them.
+    string(REPLACE "-Wl,--no-undefined" ""
+        CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
+    string(REPLACE "-Wl,--no-undefined" ""
+        CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS}")
+endif()
+
 # ---- Sources ----
 # The whole core lives in the cursestone-sdk library — SHARED (the F9c
 # split, CURSESTONE_MONOLITHIC=OFF) or OBJECT (F15 monolithic, linked

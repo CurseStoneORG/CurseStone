@@ -207,9 +207,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install dependencies
+        # qemu-user (not -static: the package name moved in noble) runs
+        # the ARM64 boot smoke below with the guest's own dynamic linker.
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y ninja-build gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user-static
+          sudo apt-get install -y ninja-build binutils \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user
 
       - name: Cross-compile zlib for ARM64
         run: |
@@ -303,9 +306,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install host tools
+        # binutils: the nm -D export gate runs on the cross-built ELF.
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y ninja-build unzip wget
+          sudo apt-get install -y ninja-build binutils unzip wget
 
       - name: Download Android NDK ${{ env.NDK_VERSION }}
         run: |

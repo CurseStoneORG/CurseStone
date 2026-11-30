@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # check_monolithic_exports.sh — F15 gate for the monolithic build.
 #
 # In monolithic mode (CURSESTONE_MONOLITHIC=ON) there is no
@@ -14,8 +14,11 @@
 # Verifies a representative sample of each required category with
 # nm -D --defined-only (demangled), and asserts the executable no longer
 # NEEDs the SDK shared library (split-mode leftovers would silently
-# change the load story). CI runs it right after the Linux builds.
-set -euo pipefail
+# change the load story). CI runs it right after the ELF builds.
+#
+# POSIX sh only: the Linux x86_64 CI job is a container job whose run
+# steps execute with /bin/sh — no arrays, no herestrings.
+set -eu
 
 BIN="${1:?usage: check_monolithic_exports.sh <CurseStone-executable>}"
 
@@ -33,45 +36,42 @@ fi
 #   - one CS_API singleton accessor per manager,
 #   - vtable + typeinfo of the plugin base class every external plugin
 #     subclasses,
-#   - typeinfo of the facade objects handed to plugins (Server),
-#   - typeinfo/vtable of a real core class a plugin subclasses
-#     (the entity hierarchy the F10 probe exercises).
-REQUIRED=(
-    "cursestone::plugin::PluginManager::get()"
-    "cursestone::Server::getInstance()"
-    "cs::Server::unloadWorld("
-    "cs::Plugin::~Plugin()"
-    "vtable for cs::Plugin"
-    "typeinfo for cs::Plugin"
-    "typeinfo for cursestone::event::Event"
-    "typeinfo for cursestone::event::Cancellable"
-    "vtable for cursestone::entity::Entity"
-    "typeinfo for cursestone::entity::Entity"
-)
+#   - typeinfo of the polymorphic core bases used across the boundary
+#     (events, cancellables) and of a real core class a plugin
+#     subclasses (the entity hierarchy the F10 probe exercises).
+REQUIRED='
+cursestone::plugin::PluginManager::get()
+cursestone::Server::getInstance()
+cs::Server::unloadWorld(
+cs::Plugin::~Plugin()
+vtable for cs::Plugin
+typeinfo for cs::Plugin
+typeinfo for cursestone::event::Event
+typeinfo for cursestone::event::Cancellable
+vtable for cursestone::entity::Entity
+typeinfo for cursestone::entity::Entity
+'
 
 echo "check_monolithic_exports: $BIN"
 SYMTAB=$(nm -D --defined-only -C "$BIN" 2>/dev/null || true)
 
-FAILED=0
-for sym in "${REQUIRED[@]}"; do
-    if grep -qF "$sym" <<<"$SYMTAB"; then
+while IFS= read -r sym; do
+    [ -n "$sym" ] || continue
+    if printf '%s\n' "$SYMTAB" | grep -qF "$sym"; then
         echo "  OK   $sym"
     else
         echo "  FAIL $sym — not exported by the executable" >&2
-        FAILED=1
+        echo "check_monolithic_exports: FAILED — the plugin surface is not fully exported." >&2
+        exit 1
     fi
-done
+done <<EOF
+$REQUIRED
+EOF
 
 if readelf -d "$BIN" | grep -q 'libcursestone-sdk'; then
     echo "  FAIL the executable still NEEDs libcursestone-sdk — this is a" >&2
     echo "       split-mode link, not a monolithic one" >&2
-    FAILED=1
-else
-    echo "  OK   no NEEDED dependency on libcursestone-sdk"
-fi
-
-if [ "$FAILED" -ne 0 ]; then
-    echo "check_monolithic_exports: FAILED — the plugin surface is not fully exported." >&2
     exit 1
 fi
+echo "  OK   no NEEDED dependency on libcursestone-sdk"
 echo "check_monolithic_exports: OK — the executable exports the CS_API surface"
