@@ -1467,3 +1467,111 @@ qemu packaged boot green. Android ARM64: compile + nm gate green.
 
 Commits: ee49c01 (fix) + 1db7532 (tests) + 10489dd (docs), pushed on
 refactor-plugin-api.
+
+---
+
+## F16 — portable plugin SDK: one-command plugin builds, no CMake — DONE
+
+Goal: a plugin compiles from ANYWHERE with a single command — no CMake
+on the plugin side, no install, no server build — to a `.so` or a
+`.dll`, with the descriptor, the ABI hash and every platform flag
+stamped automatically.
+
+What was done:
+
+- `sdk/` — ONE copyable folder, the whole external-plugin dependency:
+  - `build.sh` (POSIX sh, dash/busybox/ash/bash-safe): compiles any
+    list of plugin TUs to `Name.so` with C++20, both SDK include dirs,
+    hidden visibility, PIC-shared linking, the ABI hash stamped as a
+    quoted string literal, and NO server link (a monolithic executable
+    resolves the CS_API surface at dlopen; a split lib sitting in
+    `lib/` is referenced with -l, never copied). `--hash` prints the
+    computed value; `CXX=` overrides the compiler (the Termux/NDK
+    path).
+  - `build.ps1` (+ `build.bat` shim): the MSVC shape to `Name.dll` —
+    /std:c++20 /EHsc /O2 /MD /LD (Release: the W3 CRT gate refuses
+    Debug-built plugins with code 1011), the import lib auto-detected
+    (`lib/cursestone-sdk.lib`, `-Lib` override) and cl.exe taken from
+    PATH or located through vswhere + VsDevCmd, so it runs from ANY
+    prompt. The ABI hash reuses the same MD5 algorithm (ordinal-sorted
+    relative paths, concatenated bytes).
+  - `examples/Hello.cpp` — the minimal cs::Plugin start point (facade
+    + one core-mirror include).
+  - `README.md` — quick start (EN) + inicio rápido (ES).
+- `sdk/assemble_portable_sdk.cmake` — script-mode assembler (no
+  configure): facades + `<cursestone/core/...>` mirror + builders +
+  example (+ the split-mode SDK libs into `lib/`) → one folder,
+  optional zip.
+- CMakeLists: the builders install INTO every SDK prefix
+  (install(PROGRAMS/FILES/DIRECTORY) — so the
+  `CurseStone-SDK-<platform>` artifacts are usable where they land)
+  and a new `portable-sdk` target assembles the same folder straight
+  from a plain checkout (`build/portable-sdk/`; split builds carry the
+  SDK library).
+- ABI-hash parity: build.sh recomputes the CMake algorithm over the
+  assembled/installed layout (facades at `include/cursestone/*.h`,
+  mirror at `include/cursestone/core/**`) — the current headers hash
+  `5c86100f05773aed6fb4923449227841` from BOTH paths, byte-identical.
+- CI (Build.yml): a Portable SDK smoke step per platform job right
+  after the SDK install — clean-room copy, ONE command, entry symbols
+  verified: Linux x86_64 + ARM64 via build.sh; Android via build.sh
+  with `CXX=$NDK_HOME/.../aarch64-linux-android24-clang++` + llvm-nm
+  (the exact Termux shape); Windows via build.ps1 under the
+  msvc-dev-cmd environment (a real .dll against the shipped import
+  lib). A broken portable SDK can no longer land silently.
+- docs/plugin-api/native-sdk.md: new section "No CMake needed: the
+  portable SDK folder (F16)".
+
+### Tests (only the necessary ones, no full harness)
+
+- `tools/portable_sdk_check.sh` (new, the whole gate): script-mode
+  assemble → clean-room copy → ONE-command build of
+  `examples/Hello.cpp` from ONLY the copied folder → `nm -D` proves
+  both CS_PLUGIN entry symbols → the builder hash cross-checked
+  against an independent Python recomputation AND CMake's own
+  configure-time value. Local run: every step green, the hash
+  identical from all three implementations
+  (`5c86100f05773aed6fb4923449227841` — build.sh / python / cmake).
+- `cmake --install` prefix verified locally: build.sh lands with 755,
+  the prefix compiles the example standalone; the `portable-sdk`
+  target verified (monolithic: no `lib/` — the executable is the
+  provider).
+- build.sh error paths (non-source arg, missing file, no sources) and
+  `-o Name` extension handling verified.
+- CI verdict: workflow_dispatch run 46352727576 (f478fbf) — ALL FOUR
+  PLATFORM JOBS GREEN, each including the new portable smoke step
+  (Windows produced a real Hello.dll with MSVC; Android a real .so
+  with the NDK clang++).
+
+Decisions:
+
+- The plugin side never runs CMake: the builders recompute the ABI
+  hash themselves instead of reading it from the CMake package, so a
+  bare copied folder works everywhere. The algorithm is pinned by the
+  triple cross-check (builder vs python vs cmake) on every CI run.
+- POSIX sh over bash for build.sh: dash (Debian sh), busybox (Alpine)
+  and Termux all work; sources are parked in a newline-separated list
+  and rebuilt into "$@" so paths with spaces survive the option scan,
+  and the hash stamp reaches the compiler with its quotes INSIDE the
+  word (a bare hex value would parse as a numeric literal and break
+  CS_PLUGIN).
+- A missing md5 tool degrades to an EMPTY hash claim — the server
+  accepts the plugin and skips the E1010 validation — instead of
+  failing the build; the loader contract stays load-first,
+  diagnose-later.
+- Windows keeps its import-lib requirement (the dllimport surface
+  needs it): build.ps1 fails with copy-this-lib guidance rather than
+  emitting a broken .dll.
+
+Risks / notes:
+
+- `examples/Hello.cpp` exercises the same load path as the in-tree
+  examples (identical descriptor shape and hash); the packaged-layout
+  boot smoke already loads plugins of that exact shape on every run.
+- No public header changed → NO ABI hash bump → plugins built with the
+  previous SDK keep loading.
+- The portable folder ships in the SDK artifacts only — the server
+  archives keep the minimal F15 layout.
+
+Commits: 3c3f526 (sdk + assembler + CMake + check) + f478fbf (CI
+smokes) + 810fd45 (docs) + this entry, pushed on refactor-plugin-api.
