@@ -2052,6 +2052,24 @@ buildEntityAddFace(const world::MobEntity& m,
                 face.push_back(std::move(armor));
             }
         }
+        // The player-list entry leaves the tab list right after the spawn
+        // burst: the ADD entry exists so the client can load the skin the
+        // AddPlayerPacket copy renders from, and the REMOVE that follows a
+        // spawned body only retires the list row (the entity stays, its
+        // skin stays). This is the era spawn shape for NPC humans on
+        // protocol 84 — ADD, AddPlayer, armor, REMOVE in one burst — so
+        // an NPC keeps its body, nametag and skin while the player-list
+        // interface stays players-only. The REMOVE must ride the same
+        // face (never a fire-and-forget sweep): every re-add path —
+        // initial spawn, chunk stream, cross-chunk resend, per-viewer
+        // spawn — builds through this one builder, so each client that
+        // receives the entry also receives its retirement.
+        auto leave = std::make_shared<PlayerListPacket>();
+        leave->type = PlayerListPacket::TYPE_REMOVE;
+        PlayerListPacket::Entry out;
+        out.uuid = uuid;
+        leave->entries.push_back(std::move(out));
+        face.push_back(std::move(leave));
         return face;
     }
     if (obj && kind == registry::EntityWireKind::Item) {
