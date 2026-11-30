@@ -1371,3 +1371,89 @@ Commit: `4ae2f83` (code + test), docs commit (this one).
 
 F15 and W3 are CLOSED. All commits pushed on refactor-plugin-api
 (f8fd341 .. 8d3410c); the PR is left to the user.
+
+---
+
+## NPC client crash — the HumanNpc wire face shipped an empty skin — DONE (CI gate pending at commit time)
+
+Report: creating an NPC with a SetNpc-style plugin (`world:spawnHuman(x, y,
+z, tag, "", "", true)`) crashed the ENTIRE client — "client stopped
+answering entirely, no 0x15 disconnect", last outbound traffic ending in
+AddPlayer 68 B. Root cause was not the AddPlayer packet itself: the
+crash shape is the PlayerListPacket ADD entry that rides the same face,
+whose `skinData` went out EMPTY.
+
+The 0.15.10 client parses that blob as the texture it renders the body
+from; an empty or odd-sized one kills it (PlayerListPacket.h documents
+this since the multiplayer join fix — the era reference's Human::spawnTo
+refused any skin under 64*32*4 bytes). Every HumanNpc face forwarded the
+body's pair verbatim: the Lua/SDK `spawnHuman` default (empty skinData)
+and the registry path (NpcDemo greeter, EntityProbe ProbeNpc — both call
+`setSkin(id, "")`) all shipped the killer blob. The floating-text carrier
+never crashes because it sends no player-list entry at all.
+
+### Implementation (commit ee49c01)
+
+1. `entity::Human` owns the canonical contract, exported on the SDK:
+   - `defaultSkinData()` — a deterministic 64x32 RGBA blob (8192 bytes,
+     the exact shape a real login-decoded client skin has), painted once
+     per process as a plain character: hair, skin-toned face with eyes
+     and mouth, teal shirt, indigo legs. Zero per-call cost after the
+     first build (function-local static).
+   - `defaultSkinId()` — "Standard_Custom" (single source of truth).
+   - `isWireSafeSkinSize(n)` — 8192 or 16384 bytes, nothing else.
+   - `wireName(tag)` — one pass, no reallocations past the 64-byte
+     ceiling: control characters (newlines included) stripped, § codes
+     (>= 0x80 bytes) kept, empty input yields "NPC". The FULL tag —
+     codes and newlines alike — stays in the nametag metadata the client
+     renders above the head (the floating-text carrier proves that shape
+     renders).
+2. `buildEntityAddFace` (the single HumanNpc choke point) resolves both:
+   the skin is the body's own only when wire-safe (the login-decoded
+   texture of a real player), the canonical default otherwise; the list
+   name and AddPlayer username both carry the sanitized name. One tag
+   read, one resolution per face — registry-built humans are covered
+   without touching their objects.
+3. `World::spawnHuman` resolves the pair at the SOURCE, so `getEntitySkin`
+   reads back the resolved skin, not the caller's blanks.
+4. `PlayerLogin` normalizes the login skin against the same contract and
+   drops the old JSON fallback statics. That old code had a real latent
+   bug: the size-check mutated `pk.skinData` AFTER `cfg_.skin_data` had
+   copied it, so an odd-sized client skin went to the wire verbatim —
+   a multiplayer crash waiting for a client that sends one. One default,
+   one shape, everywhere.
+
+### Tests (commit 1db7532; only the necessary ones, no full harness)
+
+- EntityProbe spawn stage drives the exact crash shape (empty skin
+  fields + "§aGreeter\nLine2" nametag); markers pin the resolution
+  (`skinBytes=8192 ok=1`, full tag kept on the object) and the SDK
+  contract functions (`npcwire: wire=1 blob=1`). run_tests.py asserts
+  the markers on both packet-hooks boots.
+- tools/playerlist_wire_check.cpp keeps the byte-level ADD/REMOVE
+  layout proofs, swaps the retired JSON checks for the size contract.
+- Local (no-CMake) monolithic build, fresh objects, ABI hash stamped on
+  the server AND every plugin: `ctest`-equivalent run_tests.py both
+  boots PASS (dependency order, E1010/1009/1008 gates, config
+  round-trip, F10/F11/F13/F15.3 stages, clean shutdown); wire check
+  PLAYERLIST WIRE: OK (15 checks).
+
+Decisions:
+
+- One canonical default blob instead of the retired JSON fallback: the
+  JSON-wrapped base64 PNG was only ever proven decodable by the tool,
+  never proven accepted by a real client; the raw 8192-byte RGBA shape
+  is the only one real clients demonstrably parse (their own skins flow
+  through it). Skinless-logins and NPCs now share it.
+- The nametag keeps `§` codes and newlines (floating-text precedent);
+  only the single-line player-list entry is sanitized.
+
+Risks / notes:
+
+- The public header changed → the ABI hash changed → native plugins
+  built against the previous descriptor refuse with E1010 until rebuilt
+  (in-tree plugins rebuilt in the same commit range). Lua plugins are
+  unaffected.
+- Performance: the fix adds one size check per HumanNpc face build (a
+  spawn/viewer-resend event, not a per-tick path) and a once-per-process
+  blob paint; no hot loop is touched.

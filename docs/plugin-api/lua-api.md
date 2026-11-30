@@ -113,6 +113,19 @@ local skin = w:getEntitySkin(eid)   -- { id = ..., data = ... }
 w:setEntityNoAi(eid, false)         -- live metadata resync
 ```
 
+- The skin pair is RESOLVED at the spawn: an empty (or odd-sized)
+  `skinData` becomes the server's canonical default texture — an
+  8192-byte RGBA blob the 0.15.10 client actually parses. Never ship an
+  empty one yourself: the blob rides the player-list ADD entry as the
+  texture the client renders the body from, and an empty one crashes
+  the whole client the moment the NPC spawns. `getEntitySkin` reads the
+  resolved pair back.
+- The name the wire carries (player-list entry + AddPlayer username) is
+  the nametag with control characters stripped — `{n}`-style newlines
+  never ride it. The FULL tag (formatting codes and newlines included)
+  stays in the nametag metadata the client renders above the head, so
+  `&x` codes and `{n}` behave exactly as SetNpc-style plugins expect.
+
 - `world.spawnEntity(typeOrName, x, y, z)` also spawns FACTORY types a
   native plugin registered — the core constructs their C++ bodies and
   hands them out through the same path.

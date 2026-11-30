@@ -187,6 +187,16 @@ and despawn flow; the object carries your game logic. A core-provided
 NPC (named, skinned, NoAI Human) exists for both surfaces:
 `World::spawnHuman(x, y, z, name, skinId, skinData, noAi)`.
 
+The HumanNpc wire face is crash-safe by contract (`entity::Human`): the
+add face carries the body's skin only when it has the exact size a
+0.15.10 client parses (`Human::isWireSafeSkinSize` — 64x32 or 64x64 raw
+RGBA), the canonical default texture (`Human::defaultSkinData()`,
+exported) otherwise, and the player-list/AddPlayer name is the nametag
+minus control characters (`Human::wireName()`). An empty skinData in a
+player-list ADD entry kills the client — resolve it through these
+helpers, never by hand. `World::spawnHuman` applies the resolution at
+the source, so `getEntitySkin` reads the resolved pair back.
+
 Events: the cancellable `PlayerInteractEntityEvent` (right-click /
 use on an entity, wired in `Player::handleInteract`) and the existing
 `EntityDamageEvent` / `EntityDamageByEntityEvent` pipelines cover the
