@@ -1267,3 +1267,80 @@ deploys with plugin resolution against the executable.
   (export gate) + documenting the reduced coverage here.
 - ABI hash unchanged by F15 (no public header edits): same-commit
   split-mode plugins load against the monolithic exe without rebuild.
+
+### CI gate for F15 (first dispatch, run 46325761777 on aa4e928)
+
+Windows x86_64 GREEN. Three Linux/Android failures, all real monolithic
+defects the sandbox could not reproduce, fixed in `5bf8ce7` + `a5ea9de`:
+
+1. The export gate shipped without its executable bit AND with
+   bash-only syntax — the x86_64 container job runs steps under
+   /bin/sh. Rewritten POSIX-sh-only (fail-fast), mode fixed to 100755.
+2. Android: the NDK toolchain file bakes `-Wl,--no-undefined` into
+   shared links — every plugin link REJECTED the expected-unresolved
+   CS_API references (`ld.lld: undefined symbol: cs::Plugin::~Plugin()`).
+   Monolithic mode now strips the flag from CMAKE_SHARED/MODULE linker
+   flags; unresolved-then-bound-at-dlopen IS the feature.
+3. ARM64: `qemu-user-static` has no installation candidate on current
+   runner images; switched to `qemu-user` (same qemu-aarch64). binutils
+   installed explicitly so the nm gate cannot depend on image drift.
+
+---
+
+## W3 — Debug/Release CRT mismatch guard on Windows — DONE (CI gate pending at commit time)
+
+Goal: refuse, with an actionable diagnostic and BEFORE any plugin code
+runs, a plugin whose CRT configuration disagrees with the server's
+(MSVC flips the STL layout with _ITERATOR_DEBUG_LEVEL — the exact
+poison that once aborted the Windows loader at descriptor read time).
+
+Commit: `4ae2f83` (code + test), docs commit (this one).
+
+### Implementation
+
+1. **The descriptor stays pure C-ABI and append-only.** One new final
+   field, `crtFlags` (`const char*`), after `abiHash`.
+2. **CS_CRT_FLAGS** (CsExport.h): the compile-environment banner —
+   MSVC: `"debug"` when `_DEBUG` or `_ITERATOR_DEBUG_LEVEL > 0`,
+   `"release"` otherwise; GNU/Clang: `""` (libstdc++/libc++ keep one
+   STL layout in debug and release — nothing to refuse there).
+   `CS_PLUGIN` stamps it into every descriptor automatically.
+3. **The gate** (SdkPlugin::load): runs AFTER the E1010 ABI-hash gate
+   and BEFORE `cursestone_plugin_create`. Read-safety contract: the
+   field exists only in descriptors stamped by THIS header set — the
+   hash gate above already refused every other case, so older/shorter
+   descriptors are never read past their end. Empty values are accepted
+   (no claim). A mismatch emits the code-1011 diagnostic naming BOTH
+   CRT configurations plus the fix ("Rebuild the plugin in Release …
+   Windows plugins must be built in Release").
+4. **TestCrtDebug** proves the platform split: on MSVC the TU is forced
+   to the Debug banner (`_DEBUG` + `_ITERATOR_DEBUG_LEVEL=2` inside the
+   otherwise-Release build; release runtime DLLs stay linked so the
+   library loads and the LOADER must refuse it) and its hooks must
+   never run; on Linux the same binary loads and enables. The driver
+   asserts the split by platform (`os.name`).
+
+### Tests run
+
+- Local: fresh rebuilds in BOTH modes (the header change bumps the ABI
+  hash → every in-tree plugin + probe rebuilt, the E1010 gate working
+  as designed): `ctest -R plugin_api` **PASS** — monolithic 1.82s,
+  shared 1.81s (the Linux path: TestCrtDebug enabled; TestThrow
+  markers; every pre-existing assertion unchanged).
+- Windows path (Debug plugin refused by Release server, code 1011,
+  hooks never ran): exercised by the next CI dispatch on the final tip
+  (`ctest -R plugin_api` in the Windows job).
+
+### Docs
+
+- native-sdk.md: "The descriptor's CRT banner (W3)" — field contract,
+  per-platform values, the Windows-Release requirement and the test
+  that enforces it.
+
+### Risks / notes
+
+- The ABI hash changed (public header touched): plugins built against
+  the previous descriptor refuse with E1010 until rebuilt — intended.
+- `_DEBUG` + `_ITERATOR_DEBUG_LEVEL=2` with the release runtime is
+  deliberately the poisoned configuration: the test proves the loader
+  rejects it before any STL crosses the boundary.

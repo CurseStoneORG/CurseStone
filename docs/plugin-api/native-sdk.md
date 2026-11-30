@@ -44,6 +44,33 @@ no plugin.yml for native plugins.
 | `onEnable` | after every plugin's `onLoad` ran (dependencies first) | false disables and discards |
 | `onDisable` | `/plugins reload`, discard, shutdown | cancel your tasks, undo your changes |
 
+## The descriptor's CRT banner (W3)
+
+`cs::PluginDescriptor` is pure C-ABI and append-only. Its LAST field is
+`crtFlags`, stamped automatically by `CS_PLUGIN` from the
+`CS_CRT_FLAGS` compile-environment banner (`CsExport.h`):
+
+| Platform | Value | Meaning |
+| -------- | ----- | ------- |
+| MSVC (Windows) | `"release"` / `"debug"` | follows `_DEBUG`/`_ITERATOR_DEBUG_LEVEL` |
+| GCC/Clang (Linux, Android) | `""` | libstdc++/libc++ keep one STL layout for debug and release |
+
+**Windows plugins MUST be built in Release.** MSVC flips the C++ STL
+layout between `/MD` (Release) and `/MDd` (Debug); a Debug-built
+`MyPlugin.dll` inside a Release server reads the server's
+`std::string`/`std::vector` as garbage and aborts the process. The
+loader compares the banner against the server's own BEFORE any plugin
+code runs and refuses a mix with the code-1011 diagnostic (it names
+both CRT configurations and the fix). The field is only read from
+descriptors whose `abiHash` claim matches the server — older, shorter
+descriptors are never read past their end (that is the append-only
+contract: new fields go last, gated by the hash).
+
+The `plugin_api` suite proves the gate on every CI run:
+`TestCrtDebug` carries the Debug banner inside the otherwise-Release
+Windows build and must be refused with no hooks running, while the
+same binary loads and enables on Linux/Android.
+
 ## The `cs::Server` facade
 
 `getServer()` returns the facade (`include/cursestone/Server.h`), a thin
