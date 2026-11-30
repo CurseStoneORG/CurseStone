@@ -46,9 +46,10 @@ SHEEP_ID = 13       # The sheep's protocol-84 network id (entity registry).
 
 FIXTURE_PLUGIN_YML = """name: MobPersistenceFixture
 main: src/main.lua
-api: 1.0.3
+api: 2.0.0
 version: 1.0.0
 author: Dr1xyDev
+trusted: true
 """
 
 FIXTURE_MAIN_LUA = """-- MobPersistenceFixture: the console surface the persistence check drives.
