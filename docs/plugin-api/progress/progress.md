@@ -1374,7 +1374,7 @@ F15 and W3 are CLOSED. All commits pushed on refactor-plugin-api
 
 ---
 
-## NPC client crash — the HumanNpc wire face shipped an empty skin — DONE (CI gate pending at commit time)
+## NPC client crash — the HumanNpc wire face shipped an empty skin — DONE
 
 Report: creating an NPC with a SetNpc-style plugin (`world:spawnHuman(x, y,
 z, tag, "", "", true)`) crashed the ENTIRE client — "client stopped
@@ -1457,3 +1457,13 @@ Risks / notes:
 - Performance: the fix adds one size check per HumanNpc face build (a
   spawn/viewer-resend event, not a per-tick path) and a once-per-process
   blob paint; no hot loop is touched.
+
+CI verdict: workflow_dispatch run 46347174200 (10489dd2) — ALL FOUR
+PLATFORM JOBS GREEN. Linux x86_64: ctest -R plugin_api (both packet-hooks
+boots, EntityProbe npcspawn/npcwire markers included) + portability +
+packaged-layout boot green. Windows x86_64: ctest -R plugin_api green
+(W3 CRT gate fired on CI as designed). Linux ARM64: cross suite +
+qemu packaged boot green. Android ARM64: compile + nm gate green.
+
+Commits: ee49c01 (fix) + 1db7532 (tests) + 10489dd (docs), pushed on
+refactor-plugin-api.
