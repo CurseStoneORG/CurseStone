@@ -30,6 +30,8 @@
 //   [EntityProbe] load: registrations=5 block=1
 //   [EntityProbe] spawn: Entity=<eid> Living=<eid> Human=<eid> Item=<eid>
 //   [EntityProbe] subclass: Entity=1 Living=1 Human=1 Item=1 Block=1
+//   [EntityProbe] npcspawn: eid=<n> skinBytes=<n> ok=1
+//   [EntityProbe] npcwire: wire=1 blob=1
 //   [EntityProbe] damage: result=1 objectHealth=20.0 byEntity=1
 //   [EntityProbe] interact: seen=1 cancelled=0
 //   [EntityProbe] nofactory: rejected=1
@@ -197,6 +199,43 @@ class EntityProbePlugin : public cs::Plugin {
             log.info("[EntityProbe] subclass: Entity=%d Living=%d Human=%d skin=%d Item=%d "
                      "Block=%d",
                      okEntity, okLiving, okHuman, okSkin, okItem, okBlock);
+
+            // The era-client crash shape, exactly as a plugin passes it:
+            // EMPTY skin fields (the blob rides the player-list ADD entry
+            // as the texture the client parses — an empty one kills the
+            // 0.15.10 client) and a nametag carrying formatting codes and
+            // a newline. The core must resolve the pair to the canonical
+            // default at the source while the object keeps the full tag.
+            const int64_t eNpc = w ? w->spawnHuman(5.5, 64.0, 5.5,
+                                                   "§aGreeter\nLine2", "", "", true)
+                                   : -1;
+            auto npcObj = w ? w->entityObject(eNpc) : nullptr;
+            auto* npcHuman =
+                npcObj ? dynamic_cast<cursestone::entity::Human*>(npcObj.get()) : nullptr;
+            const size_t npcSkinBytes = npcHuman ? npcHuman->skinData().size() : 0;
+            const int npcOk =
+                npcHuman && npcHuman->skinId() == "Standard_Custom" &&
+                (npcSkinBytes == 64 * 32 * 4 || npcSkinBytes == 64 * 64 * 4) &&
+                npcHuman->getNameTag() == "§aGreeter\nLine2"
+                    ? 1
+                    : 0;
+            log.info("[EntityProbe] npcspawn: eid=%lld skinBytes=%zu ok=%d",
+                     (long long)eNpc, npcSkinBytes, npcOk);
+
+            // The SDK-visible contract the wire faces lean on: the
+            // sanitizer strips control characters and keeps formatting
+            // codes, and the canonical default blob has the exact size a
+            // 0.15.10 client parses with an opaque face pixel.
+            const std::string wire = cursestone::entity::Human::wireName("§aGreeter\nLine2");
+            const bool wireOk = wire == "§aGreeterLine2" &&
+                                cursestone::entity::Human::wireName("\t\n") == "NPC";
+            const std::string& blob = cursestone::entity::Human::defaultSkinData();
+            const bool blobOk =
+                cursestone::entity::Human::isWireSafeSkinSize(blob.size()) &&
+                !blob.empty() &&
+                (uint8_t)blob[((size_t)12 * 64 + 8) * 4 + 3] == 255; // face pixel alpha
+            log.info("[EntityProbe] npcwire: wire=%d blob=%d", wireOk ? 1 : 0,
+                     blobOk ? 1 : 0);
         } else if (action == "damage") {
             if (living_eid_ < 0) {
                 living_eid_ = w ? w->spawnMob(kProbeMobId, 5.5, 64.0, 5.5) : -1;

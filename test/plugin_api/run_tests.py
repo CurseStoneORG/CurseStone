@@ -352,7 +352,16 @@ def main(argv):
         if probe_so:
             for action, needles in (
                 ("spawn", ["[EntityProbe] spawn: Entity=", " Living=",
-                           " subclass: Entity=1 Living=1 Human=1 skin=1 Item=1 Block=1"]),
+                           " subclass: Entity=1 Living=1 Human=1 skin=1 Item=1 Block=1",
+                           # The era-client NPC crash shape: spawnHuman with
+                           # EMPTY skin fields resolves to the canonical
+                           # default blob (the player-list ADD entry is the
+                           # texture the client parses) and the wire name
+                           # drops control characters. The object keeps the
+                           # full tag. skinBytes=8192 ok=1 pins the
+                           # resolution AND the success flag in one needle.
+                           " npcspawn: eid=", " skinBytes=8192 ok=1",
+                           " npcwire: wire=1 blob=1"]),
                 ("damage", ["[EntityProbe] damage: result=1 objectHealth=20.0 byEntity=1"]),
                 ("interact", ["[EntityProbe] interact: seen=1 cancelled=0"]),
                 ("nofactory", ["[EntityProbe] nofactory: rejected=1"]),
