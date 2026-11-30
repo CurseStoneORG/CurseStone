@@ -47,6 +47,7 @@
 #include "tile/TileFactory.h"
 #include "nbt/NBT.h"
 #include "nbt/tag/CompoundTag.h"
+#include "player/PlayerInternal.h" // kEyeHeight — the player-body wire Y convention
 #include "Player.h"
 #include "Server.h"
 #include "block/BlockIds.h"
@@ -1876,9 +1877,19 @@ std::shared_ptr<network::protocol::AddEntityPacket> buildMobAddPacket(
 // Both ride the mob motion/move packets the wire already uses for
 // knockback — no new traffic class, and the packets carry the position
 // the server already holds, so the sequence is always consistent.
+//
+// Player-form bodies (HumanNpc) must NOT receive this settle: a remote
+// player copy on the 0.15.10 client is server-driven and the -0.078/tick
+// landing motion drags it under the ground instead of settling it (real
+// players never receive a settle either — their spawn face is exactly the
+// player-list ADD + AddPlayerPacket this settle would corrupt). The
+// NoAI metadata flag already freezes the client copy, so there is no
+// grounded state left to resolve.
 void sendMobGroundSettle(World* w, int64_t eid, int32_t cx, int32_t cz,
                          double x, double y, double z, float yaw, float head_yaw,
-                         float pitch) {
+                         float pitch, bool player_form = false) {
+    if (player_form)
+        return;
     auto settle = std::make_shared<network::protocol::SetEntityMotionPacket>();
     settle->entities.push_back({eid, 0.0f, -0.078f, 0.0f});
     sendToChunkViewers(w, cx, cz, settle);
@@ -2249,7 +2260,11 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
         auto mv = std::make_shared<network::protocol::MovePlayerPacket>();
         mv->eid = id;
         mv->x = (float)x;
-        mv->y = (float)y;
+        // The 0.15.10 player mover reads the packet Y as the eye position
+        // (the same convention every player-body send follows — see
+        // Player::sendPosition); the record carries feet, so the body
+        // would land a full eye height under the target without the lift.
+        mv->y = (float)(y + kEyeHeight);
         mv->z = (float)z;
         mv->yaw = head_yaw;  // the 0.15 player mover: yaw IS the head yaw
         mv->bodyYaw = yaw;
@@ -2484,7 +2499,10 @@ int64_t World::spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wi
         std::shared_ptr<entity::Entity> obj2 = entityObject(eid);
         for (const auto& pk : buildEntityAddFace(copy, obj2))
             sendToChunkViewers(this, cx, cz, pk);
-        sendMobGroundSettle(this, eid, cx, cz, x, y, z, yaw, yaw, pitch);
+        // Player-form bodies skip the settle (see sendMobGroundSettle).
+        sendMobGroundSettle(this, eid, cx, cz, x, y, z, yaw, yaw, pitch,
+                            copy.wire_kind ==
+                                (uint8_t)registry::EntityWireKind::HumanNpc);
     }
     return eid;
 }
@@ -3326,8 +3344,12 @@ void World::sendMobsInChunk(int32_t cx, int32_t cz, Player* viewer) {
         }
         // A fresh AddEntity resets the client copy — resolve its grounded
         // state again (the chicken wing state, see sendMobGroundSettle).
+        // Player-form bodies skip it: their client copy is frozen by the
+        // NoAI flag and the landing motion would drag it underground.
         sendMobGroundSettle(this, m.eid, m.cx, m.cz, m.x, m.y, m.z, m.yaw,
-                            m.head_yaw, m.pitch);
+                            m.head_yaw, m.pitch,
+                            m.wire_kind ==
+                                (uint8_t)registry::EntityWireKind::HumanNpc);
         // A mob that already carries effects replays them to the new viewer:
         // the client's MobEffectPacket handler resolves against Level::getEntity
         // and this AddEntity just created the entry, so the ADD packets must

@@ -31,6 +31,13 @@ cursestone::math::AxisAlignedBB Entity::getBoundingBox() const {
     return {pos_.x - 0.3, pos_.y, pos_.z - 0.3, pos_.x + 0.3, pos_.y + 1.8, pos_.z + 0.3};
 }
 void Entity::tick(uint64_t) {
+    // NoAI bodies stand still — the documented contract (Entity.h): no
+    // gravity integration, no drag, no drift. A plugin NPC body that
+    // accumulated motion here would sink away from the wire position its
+    // world record carries, so every position() read would slide under
+    // the ground the longer the body lived.
+    if (no_ai_)
+        return;
     // Apply gravity + drag (matches the reference server's default Entity tick).
     motion_.y -= 0.08; // gravity
     motion_.y *= 0.98; // drag
