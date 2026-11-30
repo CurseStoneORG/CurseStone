@@ -16,7 +16,12 @@ ADD things to that the software does not ship.
 | [versioning.md](versioning.md) | ABI stability: the API version, the ABI hash, what may move and what never does. |
 | [descriptor.md](descriptor.md) | The single export surface: descriptor entries, generated Lua bindings, handles, capabilities and parity. |
 | [migration.md](migration.md) | Porting guide: the removed legacy C ABI v1 and old Lua plugins to the current surface. |
-| [versioning.md](versioning.md) | ABI stability: the API version, the ABI hash, what may move and what never does. |
+
+> **Reminder for engine contributors:** the public API headers
+> (`include/cursestone/` and the `src/` mirror) are frozen surface —
+> internal fixes solve engine problems inside `src/*.cpp`, never by
+> touching a header. The mandatory rules live in
+> [CONTRIBUTING.md, "Public Plugin API Compatibility Rules"](../../CONTRIBUTING.md#4-public-plugin-api-compatibility-rules).
 
 ## The one-paragraph version
 

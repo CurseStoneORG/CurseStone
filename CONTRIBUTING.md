@@ -7,14 +7,15 @@ Thank you for your interest in CurseStone. This document explains how the projec
 1. [Ways to contribute](#1-ways-to-contribute)
 2. [Setting up](#2-setting-up)
 3. [Architecture at a glance](#3-architecture-at-a-glance)
-4. [Naming and style](#4-naming-and-style)
-5. [Protocol 84 notes](#5-protocol-84-notes)
-6. [Where things go](#6-where-things-go)
-7. [Testing your change](#7-testing-your-change)
-8. [Commits and pull requests](#8-commits-and-pull-requests)
-9. [Reporting bugs](#9-reporting-bugs)
-10. [Plugins](#10-plugins)
-11. [License](#11-license)
+4. [Public Plugin API Compatibility Rules](#4-public-plugin-api-compatibility-rules)
+5. [Naming and style](#5-naming-and-style)
+6. [Protocol 84 notes](#6-protocol-84-notes)
+7. [Where things go](#7-where-things-go)
+8. [Testing your change](#8-testing-your-change)
+9. [Commits and pull requests](#9-commits-and-pull-requests)
+10. [Reporting bugs](#10-reporting-bugs)
+11. [Plugins](#11-plugins)
+12. [License](#12-license)
 
 ---
 
@@ -62,11 +63,57 @@ Conventions that keep the tree consistent:
 - Headers are self-contained and guarded with `#pragma once`. Do not pull heavy headers into other headers; forward-declare instead.
 - Game state is mutated on the main tick thread only. Off-thread work goes through `ServerScheduler` / `AsyncPool`, and threads hand data over instead of sharing mutable state.
 - Code must build on Linux, macOS, Windows and Android. Keep platform-specific code in `cmake/` or inside clearly guarded blocks; do not scatter `#ifdef` branches through gameplay code.
-- A new block, item, command, packet or event does nothing until it is registered — see section 6.
+- A new block, item, command, packet or event does nothing until it is registered — see section 7.
 
 ---
 
-## 4. Naming and style
+## 4. Public Plugin API Compatibility Rules
+
+These rules are **mandatory** for every change that touches the plugin
+surface. The external native C++ plugin SDK — `cs::Plugin`, `CS_PLUGIN`,
+`cursestone::Command`, `cursestone::event::EventManager`,
+`cursestone::Player`, `cursestone::World` and everything else plugins can
+compile against — depends on them, and the E1010 ABI-hash check rejects
+plugins stamped against a different header set.
+
+1. `include/cursestone/` contains the public plugin API headers (the
+   facades, plus the `<cursestone/core/...>` real-class mirror installed
+   from `src/`). These headers must remain stable and
+   backward-compatible whenever possible.
+2. Do not modify public API headers just to implement an internal engine
+   fix.
+3. Changes to `include/cursestone/` (and to any `src/` header — both
+   trees feed the ABI hash) are allowed only when genuinely necessary
+   for a plugin API feature, missing public functionality, or an
+   unavoidable compatibility correction.
+4. Before modifying public headers, investigate whether the requirement
+   can be solved internally without changing the public API — file-local
+   helpers, new `.cpp` code, a new internal subsystem.
+5. If a public header change is necessary:
+   - Explain why an internal implementation change is insufficient.
+   - Minimize the public API changes.
+   - Preserve existing method signatures and behavior whenever possible.
+   - Avoid breaking existing plugins.
+   - Update the relevant API documentation and examples.
+   - Verify the portable SDK still builds.
+   - Document any ABI/API compatibility implications.
+6. Internal implementation changes should preferably remain inside
+   `src/*.cpp` and other non-public engine implementation files.
+7. Never change the public API merely to make an internal implementation
+   easier.
+8. All changes must be tested against the portable SDK build (see
+   [docs/plugin-api/native-sdk.md](docs/plugin-api/native-sdk.md));
+   `tools/portable_sdk_check.sh` is the gate.
+9. Existing plugins should continue compiling and functioning unless a
+   breaking API change is explicitly justified and documented.
+10. A header change — even a comment — moves the ABI hash. If a change
+    affects ABI compatibility, say so explicitly in the commit and the
+    pull request; plugins built with the previous SDK will refuse to
+    load (E1010) until rebuilt.
+
+---
+
+## 5. Naming and style
 
 ### Items and blocks
 
@@ -99,7 +146,7 @@ Conventions that keep the tree consistent:
 
 ---
 
-## 5. Protocol 84 notes
+## 6. Protocol 84 notes
 
 - Block positions in packets are `int32_t` (**signed**), not unsigned.
 - Entity positions are `float` on the wire and `double` internally.
@@ -110,7 +157,7 @@ Keep wire formats unchanged unless your change is explicitly a protocol change, 
 
 ---
 
-## 6. Where things go
+## 7. Where things go
 
 | You are adding | Put it in |
 |---|---|
@@ -127,7 +174,7 @@ Keep wire formats unchanged unless your change is explicitly a protocol change, 
 
 ---
 
-## 7. Testing your change
+## 8. Testing your change
 
 `tools/` contains standalone check programs (`*_check.cpp`), Python end-to-end checks that talk to a running server, fuzzing helpers and benchmarks. If a check exists for the area you changed, run it. If none exists, consider adding one.
 
@@ -142,7 +189,7 @@ For performance problems or disconnects, `/workbench start` followed by `/workbe
 
 ---
 
-## 8. Commits and pull requests
+## 9. Commits and pull requests
 
 **Commits**
 
@@ -160,7 +207,7 @@ For performance problems or disconnects, `/workbench start` followed by `/workbe
 
 ---
 
-## 9. Reporting bugs
+## 10. Reporting bugs
 
 Open an issue and include:
 
@@ -175,12 +222,12 @@ If you find a security problem, do not post it publicly: contact the maintainers
 
 ---
 
-## 10. Plugins
+## 11. Plugins
 
 CurseStone supports two plugin load types: **Lua plugins** (a folder with `plugin.yml`) and **native C++ plugins** (class-based SDK libraries built against the installed `cursestone::sdk` package). The full API reference and build instructions live in [docs/PLUGINS.md](docs/PLUGINS.md) and [docs/plugin-api/native-sdk.md](docs/plugin-api/native-sdk.md); working examples are [`plugins/SpawnProtection/`](plugins/SpawnProtection/) (Lua) and [`plugins/HelloCpp/`](plugins/HelloCpp/) + [`plugins/NpcDemo/`](plugins/NpcDemo/) (C++).
 
 ---
 
-## 11. License
+## 12. License
 
 CurseStone is licensed under **LGPL-3.0-or-later**. By submitting a contribution you agree that it is released under the same license.
