@@ -178,6 +178,16 @@ jobs:
         # include/ + lib/cmake/CurseStone/. The release job zips it.
         run: cmake --install build/linux-release --prefix sdk-dist/CurseStone-SDK-linux-x86_64
 
+      - name: Portable SDK smoke test (one command, no CMake)
+        # F16: the shipped SDK folder must compile a plugin BY ITSELF —
+        # clean-room copy, one command, entry symbols verified.
+        run: |
+          cp -r sdk-dist/CurseStone-SDK-linux-x86_64 /tmp/portable-clean-room
+          (cd /tmp/portable-clean-room && sh build.sh examples/Hello.cpp -o Hello.so)
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_desc
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_create
+          echo "portable build.sh: plugin built from the SDK folder alone"
+
       - name: Upload Linux binary
         uses: actions/upload-artifact@v4
         with:
@@ -278,6 +288,15 @@ jobs:
       - name: Install the SDK package (headers + CMake config)
         run: cmake --install build/linux-arm64-release --prefix sdk-dist/CurseStone-SDK-linux-arm64
 
+      - name: Portable SDK smoke test (one command, no CMake)
+        # F16: same clean-room gate on the ARM64 cross toolchain.
+        run: |
+          cp -r sdk-dist/CurseStone-SDK-linux-arm64 /tmp/portable-clean-room
+          (cd /tmp/portable-clean-room && sh build.sh examples/Hello.cpp -o Hello.so)
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_desc
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_create
+          echo "portable build.sh (arm64): plugin built from the SDK folder alone"
+
       - name: Upload Linux ARM64 binary
         uses: actions/upload-artifact@v4
         with:
@@ -360,6 +379,20 @@ jobs:
 
       - name: Install the SDK package (headers + CMake config)
         run: cmake --install build/android-arm64 --prefix sdk-dist/CurseStone-SDK-android-arm64
+
+      - name: Portable SDK smoke test (NDK build via build.sh)
+        # F16 on the bionic toolchain: the same one command with CXX
+        # pointed at the NDK clang++, exports read with llvm-nm. Termux
+        # plugin authors run exactly this shape.
+        run: |
+          TOOLCHAIN=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64
+          cp -r sdk-dist/CurseStone-SDK-android-arm64 /tmp/portable-clean-room
+          (cd /tmp/portable-clean-room \
+            && CXX=$TOOLCHAIN/bin/aarch64-linux-android${ANDROID_API}-clang++ \
+               sh build.sh examples/Hello.cpp -o Hello.so)
+          $TOOLCHAIN/bin/llvm-nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_desc
+          $TOOLCHAIN/bin/llvm-nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_create
+          echo "portable build.sh (NDK): plugin built from the SDK folder alone"
 
       - name: Upload Android ARM64 binary
         uses: actions/upload-artifact@v4
@@ -478,6 +511,17 @@ jobs:
         # next to the CMake package — everything plugin authors link
         # against.
         run: cmake --install build/windows-release --prefix sdk-dist/CurseStone-SDK-windows-x86_64
+
+      - name: Portable SDK smoke test (one command, no CMake)
+        # F16 on MSVC: build.ps1 takes cl.exe from the msvc-dev-cmd PATH,
+        # links the shipped import lib, produces a real .dll from the
+        # clean-room SDK folder alone.
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse sdk-dist/CurseStone-SDK-windows-x86_64 portable-clean-room
+          & .\portable-clean-room\build.ps1 .\portable-clean-room\examples\Hello.cpp -o .\portable-clean-room\Hello.dll
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          echo "portable build.ps1: plugin built from the SDK folder alone"
 
       - name: Upload Windows SDK package
         uses: actions/upload-artifact@v4
