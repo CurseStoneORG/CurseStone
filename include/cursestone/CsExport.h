@@ -67,3 +67,28 @@
 #else
     #define CS_PLUGIN_EXPORT __attribute__((visibility("default")))
 #endif
+
+// CS_CRT_FLAGS — the CRT configuration banner of the translation unit
+// that stamps a descriptor (W3). The CS_PLUGIN macro writes it into the
+// descriptor and the loader refuses a plugin whose banner disagrees
+// with the server's BEFORE any plugin code runs.
+//
+// MSVC's C++ STL layout flips with _ITERATOR_DEBUG_LEVEL (Release /MD =
+// 0, Debug /MDd = 2): a Debug-built plugin DLL inside a Release server
+// (or the reverse) reads the other side's std::string/std::vector as
+// garbage — the exact failure that once aborted the Windows loader and
+// turned the descriptor into pure C-ABI. The banner turns that crash
+// into an actionable diagnostic (code 1011).
+//   "release" — no _DEBUG and _ITERATOR_DEBUG_LEVEL is 0/absent
+//   "debug"   — _DEBUG defined or _ITERATOR_DEBUG_LEVEL > 0
+// Non-Windows CRTs keep one STL layout for debug and release, so the
+// banner is empty there and the loader skips the check entirely.
+#if defined(_WIN32)
+    #if defined(_DEBUG) || (defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
+        #define CS_CRT_FLAGS "debug"
+    #else
+        #define CS_CRT_FLAGS "release"
+    #endif
+#else
+    #define CS_CRT_FLAGS ""
+#endif

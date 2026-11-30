@@ -22,7 +22,8 @@ add_custom_target(plugin_api_suite
 # ---- native test plugins (class-based CS_PLUGIN backend) ----
 # Real shared libraries built exactly like a third-party plugin: against
 # the public SDK headers, linked to cursestone::sdk, no "lib" prefix.
-foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents TestWrongHash TestThrow)
+foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents TestWrongHash TestThrow
+                     TestCrtDebug)
     add_library(${name} SHARED plugins/${name}.cpp)
     set_target_properties(${name} PROPERTIES
         PREFIX ""
@@ -38,6 +39,17 @@ foreach(name IN ITEMS TestBase TestDep TestMissingDep TestEvents TestWrongHash T
     target_link_libraries(${name} PRIVATE cursestone::sdk)
     add_dependencies(plugin_api_suite ${name})
 endforeach()
+
+# W3: TestCrtDebug carries the DEBUG CRT banner inside the otherwise-
+# Release build. On MSVC, _DEBUG + _ITERATOR_DEBUG_LEVEL=2 flip this TU's
+# CS_CRT_FLAGS to "debug" (the release runtime DLLs are still linked —
+# the plugin loads fine, which is the point: the LOADER must refuse it
+# via the descriptor banner before any STL crosses the boundary). On
+# non-MSVC the banner is empty and the plugin loads like any other —
+# the driver asserts the platform split.
+if(MSVC)
+    target_compile_definitions(TestCrtDebug PRIVATE _DEBUG _ITERATOR_DEBUG_LEVEL=2)
+endif()
 
 # The F10 external probe rides the suite: building the suite builds it.
 # The NPC example rides too: a stale EXCLUDE_FROM_ALL .so would otherwise
@@ -114,6 +126,7 @@ add_test(
         ${CS_PROBE_BUILD_DIR}
         $<TARGET_FILE:cursestone-legacy-shell>
         $<TARGET_FILE:TestThrow>
+        $<TARGET_FILE:TestCrtDebug>
 )
 set_tests_properties(plugin_api PROPERTIES
     # Two full boots (packet-hooks OFF/ON) with generous marker waits;

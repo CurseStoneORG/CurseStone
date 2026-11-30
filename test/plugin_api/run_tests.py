@@ -118,7 +118,9 @@ def main(argv):
     #         the F10 stages run.
     #   10th: the bare legacy C ABI shell library (code-1008 refusal).
     #   11th: TestThrow — the F15.3 cross-boundary exception plugin.
-    if len(argv) not in (8, 9, 10, 11):
+    #   12th: TestCrtDebug — the W3 CRT banner regression plugin
+    #         (refused with code 1011 on Windows, accepted on Linux).
+    if len(argv) not in (8, 9, 10, 11, 12):
         print(__doc__)
         return 2
     server_bin, test_base, test_dep, test_missing, test_events, test_wrong_hash, lua_dir = \
@@ -126,6 +128,7 @@ def main(argv):
     probe_so = argv[8] if len(argv) >= 9 else None
     legacy_shell = argv[9] if len(argv) >= 10 else None
     test_throw = argv[10] if len(argv) >= 11 else None
+    test_crt = argv[11] if len(argv) >= 12 else None
     # The probe argument may be the LIBRARY FILE or its BUILD DIRECTORY
     # (multi-config generators nest it under <config>/): locate it either
     # way so the suite is generator-proof.
@@ -156,6 +159,9 @@ def main(argv):
     if test_throw and not os.path.isfile(test_throw):
         print(f"FAIL: TestThrow plugin not found: {test_throw}")
         return 2
+    if test_crt and not os.path.isfile(test_crt):
+        print(f"FAIL: TestCrtDebug plugin not found: {test_crt}")
+        return 2
     if not os.path.isdir(lua_dir):
         print(f"FAIL: lua plugins dir not found: {lua_dir}")
         return 2
@@ -178,6 +184,9 @@ def main(argv):
     # it is refused at enable (hook throw) but its listeners run first.
     if test_throw:
         shutil.copy(test_throw, os.path.join(runtime, "plugins", os.path.basename(test_throw)))
+    # W3: the CRT banner regression plugin rides every boot too.
+    if test_crt:
+        shutil.copy(test_crt, os.path.join(runtime, "plugins", os.path.basename(test_crt)))
     # The shipped examples ride every boot (HelloCpp = class-based SDK,
     # NpcDemo = entity factory surface).
     for so in (hello_cpp, npc_demo):
@@ -432,6 +441,24 @@ def main(argv):
             if "Plugin enabled: TestThrow" in late:
                 failures.append("TestThrow enabled despite the hook throw "
                                 "(the server must discard it)")
+
+        # --- 2m. W3 CRT banner: a plugin stamped with a CRT
+        # configuration that disagrees with the server's must be refused
+        # with the code-1011 diagnostic BEFORE any of its hooks run —
+        # but only where CRT banners exist at all. Windows (MSVC): the
+        # Release server refuses the Debug-banner plugin. Linux/Android:
+        # both banners are empty, so the same binary loads and enables.
+        if test_crt:
+            late = open(log_path, errors="replace").read()
+            if os.name == "nt":
+                if "CRT mismatch" not in late:
+                    failures.append("W3 CRT mismatch refusal (code 1011) missing")
+                if "crt-guard: hooks ran" in late:
+                    failures.append("TestCrtDebug hooks ran despite the CRT refusal")
+            else:
+                if not wait_for(log_path, ["Plugin enabled: TestCrtDebug"], 10):
+                    failures.append("W3: TestCrtDebug should load on this platform "
+                                    "(empty CRT banners)")
 
         # --- 3. missing dependency refused, no hooks ran ---
         if "missing required dependency 'NoSuchPlugin'" not in text:

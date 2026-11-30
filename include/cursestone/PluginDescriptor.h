@@ -78,6 +78,17 @@ struct PluginDescriptor {
      *  extra validation); a mismatch refuses the load with a clear
      *  message. Appended LAST so older descriptors stay a prefix. */
     const char* abiHash;
+
+    /** @brief CRT configuration banner of the plugin's translation unit
+     *  (CS_CRT_FLAGS: "release" / "debug" on MSVC, "" elsewhere). W3:
+     *  the loader refuses a Debug-built plugin against a Release server
+     *  (and vice versa) BEFORE any plugin code runs — MSVC's STL layout
+     *  flips with _ITERATOR_DEBUG_LEVEL and the mix aborts the process.
+     *  APPEND-ONLY contract: this field is READ only when the plugin's
+     *  abiHash claim equals this server's hash (i.e. built against this
+     *  exact header set), so older, shorter descriptors are never read
+     *  past their end. NULL/"" = no claim (accepted). */
+    const char* crtFlags;
 };
 
 } // namespace cs

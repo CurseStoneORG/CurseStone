@@ -23,6 +23,7 @@
 
 // SdkPlugin — implementation of the class-based plugin backend.
 #include "plugin/backends/sdk/SdkPlugin.h"
+#include "cursestone/CsExport.h" // CS_CRT_FLAGS banner (W3 descriptor gate)
 #include "plugin/core/PluginRegistries.h"
 #include "event/EventManager.h"
 #include "plugin/backends/lua/LuaBindings.h" // apiCompatible() + CURSESTONE_API
@@ -293,6 +294,37 @@ bool SdkPlugin::load() {
             d.help.push_back("Rebuild the plugin against THIS server's SDK headers "
                              "(the installed cursestone::sdk package) - with the same "
                              "compiler, version and CRT model as the server build.");
+            diagnostics::DiagEngine::emit(d);
+            return false;
+        }
+    }
+
+    // W3 — CRT configuration match (Windows). The banner field only
+    // exists in descriptors stamped by THIS header set: every other case
+    // is already resolved above (no claim = older, shorter descriptor
+    // that must not be read past its end; stale claim = refused by the
+    // hash gate). A Debug-built plugin inside a Release server — or the
+    // reverse — flips the MSVC STL layout via _ITERATOR_DEBUG_LEVEL and
+    // corrupts everything the two sides share; refuse BEFORE any plugin
+    // code runs (createFn never happens on this path).
+    {
+        const char* mine = CS_CRT_FLAGS;
+        const char* claim = desc_->abiHash ? desc_->abiHash : "";
+        const char* theirs = desc_->crtFlags ? desc_->crtFlags : "";
+        if (*mine && *theirs && *claim &&
+            std::string_view(theirs) != std::string_view(mine)) {
+            diagnostics::Diagnostic d;
+            d.code = 1011;
+            d.severity = diagnostics::DiagSeverity::Error;
+            d.title = "Failed to load native plugin '" + name_ + "'";
+            d.file = libPath_;
+            d.notes.push_back(std::string("CRT mismatch: the plugin was built with the ") +
+                              theirs + " CRT, but this server runs the " + mine +
+                              " CRT (MSVC _DEBUG/_ITERATOR_DEBUG_LEVEL flip the STL "
+                              "layout shared across the DLL boundary).");
+            d.help.push_back("Rebuild the plugin in Release against this server's SDK "
+                             "— Windows plugins must be built in Release (see "
+                             "docs/plugin-api/native-sdk.md).");
             diagnostics::DiagEngine::emit(d);
             return false;
         }
