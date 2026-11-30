@@ -541,6 +541,60 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CurseStone
 )
 
+# ---- F16: the portable plugin SDK — one-command plugin builds ----
+# Everything an external plugin needs, assembled into ONE copyable
+# folder: the facade headers, the <cursestone/core/...> real-class
+# mirror and two no-CMake builders (build.sh for GCC/Clang, build.ps1
+# for MSVC behind build.bat). A plugin then compiles with a single
+# command from anywhere:
+#   sh build.sh MyPlugin.cpp -o MyPlugin.so    (Linux/Android/macOS)
+#   build.bat MyPlugin.cpp                     (Windows → MyPlugin.dll)
+# The builders recompute the ABI hash themselves (the same MD5 the
+# block above stamps — tools/portable_sdk_check.sh keeps the two
+# honest), so a folder copied out of this install produces plugins the
+# loader accepts like any other. The install rules ship the builders
+# inside EVERY SDK prefix (and therefore inside the
+# CurseStone-SDK-<platform> artifacts), and the portable-sdk target
+# assembles the same folder straight from a plain checkout — the plugin
+# side never runs CMake.
+install(PROGRAMS sdk/build.sh
+    DESTINATION .
+)
+install(FILES sdk/build.bat sdk/build.ps1 sdk/README.md
+    DESTINATION .
+)
+install(DIRECTORY sdk/examples
+    DESTINATION .
+)
+
+# Split builds also carry the SDK library into the assembled folder's
+# lib/ (the import/soname files the link step references); monolithic
+# builds ship nothing there — the executable IS the provider.
+if(CURSESTONE_MONOLITHIC)
+    add_custom_target(portable-sdk
+        COMMAND ${CMAKE_COMMAND}
+            -DSRC_DIR=${CMAKE_SOURCE_DIR}
+            -DOUT_DIR=portable-sdk
+            -P ${CMAKE_SOURCE_DIR}/sdk/assemble_portable_sdk.cmake
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        COMMENT "Assembling the portable plugin SDK (headers + one-command builders)"
+        VERBATIM
+    )
+else()
+    add_custom_target(portable-sdk
+        COMMAND ${CMAKE_COMMAND}
+            -DSRC_DIR=${CMAKE_SOURCE_DIR}
+            -DOUT_DIR=portable-sdk
+            -DLIB_FILE=$<TARGET_FILE:cursestone-sdk>
+            -DLINK_FILE=$<TARGET_LINKER_FILE:cursestone-sdk>
+            -P ${CMAKE_SOURCE_DIR}/sdk/assemble_portable_sdk.cmake
+        DEPENDS cursestone-sdk
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        COMMENT "Assembling the portable plugin SDK (headers + one-command builders)"
+        VERBATIM
+    )
+endif()
+
 # ---- Test bot harness (standalone protocol-84 client) ----
 # A real-shaped 0.15.10 client used to exercise the running server:
 # RakNet handshake, login, chunks, movement, chat and malformed traffic.
