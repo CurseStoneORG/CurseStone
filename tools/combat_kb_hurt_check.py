@@ -84,6 +84,13 @@ class CombatClient(Client):
                     self.classify(raw[i + 4:i + 4 + sublen])
                     i += 4 + sublen
                 return
+            # A single game packet rides the wrapper without the batch
+            # envelope: the unordered flush path (hurt feedback is sent
+            # per-viewer with an immediate flush) emits one 0xFE datagram
+            # per packet, so dropping the un-batched shape hid every
+            # EntityEvent the combat checks assert on.
+            self.classify(body)
+            return
         self.classify(payload)
 
     def watch(self, seconds: float):
@@ -169,12 +176,17 @@ class CombatClient(Client):
                        self.name.encode() +
                        struct.pack(">H", len(raw)) + raw)
 
-    def move_to(self, x, y_eye, z):
-        mp = bytes([MOVE_PLAYER]) + struct.pack(">q", 1)
-        mp += struct.pack(">fff", x, y_eye, z)
-        mp += struct.pack(">fff", 0.0, 0.0, 0.0)
-        mp += bytes([0, 1])
-        self.send_game(mp)
+    def move_to(self, x, y_eye, z, repeats=3):
+        # Repeat the teleport a few times: a single MovePlayer races the
+        # server's movement window, and a punch computed against the OLD
+        # position has a zero delta — the era knockback skips zero deltas
+        # by design, so the motion assertions would flake on the race.
+        for _ in range(repeats):
+            mp = bytes([MOVE_PLAYER]) + struct.pack(">q", 1)
+            mp += struct.pack(">fff", x, y_eye, z)
+            mp += struct.pack(">fff", 0.0, 0.0, 0.0)
+            mp += bytes([0, 1])
+            self.send_game(mp)
 
     def interact(self, action, target_eid):
         it = bytes([INTERACT, action])
@@ -196,10 +208,14 @@ class CombatClient(Client):
         pa += struct.pack(">i", 0)
         self.send_game(pa)
 
-    def sprint_move(self, packets=6, step=18.0):
+    def sprint_move(self, packets=24, step=2.0):
         """Sprint back and forth near the spawn (hunger drain driver).
         Small rounds so the drain can stop between 1 and 17 instead of
-        overshooting to starvation."""
+        overshooting to starvation. The step stays small on purpose: a
+        drift of many blocks leaves the body outside the speed-limit
+        window (d2 > 400 snaps it back), and then the punch-time move_to
+        is rejected too — the knockback delta collapses to zero and the
+        motion assertions flake."""
         x = self.spawn[0]
         direction = 1
         for i in range(packets):
@@ -208,12 +224,17 @@ class CombatClient(Client):
             if (i + 1) % 5 == 0:
                 direction = -direction
 
-    def drain_food_below_regen(self):
+    def drain_food_below_regen(self, other=None):
         """Sprint-burn food below the natural-regeneration floor (18).
         At full food the victim heals the punch back within seconds and
         the health assertions race the regen tick (the server log showed
         'health now 19' on both punches). Any level in 1..17 is safe:
-        no natural regen and no starvation."""
+        no natural regen and no starvation.
+
+        `other` is the second client whose session must keep being
+        serviced during the drain: the RakNet timeout sweep reaps a
+        session its socket stops answering for ~5s, and an unreaped
+        attacker made every later punch land on a dead session."""
         for _ in range(30):
             food = self.attrs.get("player.hunger")
             if food is not None and food <= 17.0:
@@ -226,6 +247,8 @@ class CombatClient(Client):
                 if food is not None and food <= 17.0:
                     break
                 self.watch(0.3)
+                if other is not None:
+                    other.watch(0.15)
         self.sprint_action(ACTION_STOP_SPRINT)
         return self.attrs.get("player.hunger") or 0.0
 
@@ -237,14 +260,22 @@ class CombatClient(Client):
                 if ev == HURT_ANIMATION]
 
 
-def wait_pred(pred, seconds, client=None):
+def wait_pred(pred, seconds, client=None, also=None):
+    """Poll `pred` while servicing BOTH simulated sessions.
+
+    The RakNet timeout sweep reaps a session whose socket stops being
+    answered for ~5s, so every multi-second wait must drain both
+    clients' receive queues or the unattended one is reaped mid-check
+    (the attacker used to die during the victim-side waits)."""
     deadline = time.time() + seconds
     while time.time() < deadline:
         if pred():
             return True
         if client is not None:
             client.watch(0.2)
-        else:
+        if also is not None:
+            also.watch(0.15)
+        if client is None and also is None:
             time.sleep(0.2)
     return pred()
 
@@ -357,14 +388,14 @@ def main() -> int:
         if ok and victim_eid:
             # Below the regen floor the victim cannot heal the punches
             # back, so the health assertions become deterministic.
-            food = vic.drain_food_below_regen()
+            food = vic.drain_food_below_regen(other=atk)
             check(0.0 < food <= 17.0, "victim food below the regen floor",
                   f"food={food}")
 
             # Separate the two clients so the punch direction is nonzero
             # (a zero delta would skip the knockback by design).
             vic.move_to(vic.spawn[0] + 2.5, vic.spawn[1] + EYE, vic.spawn[2])
-            vic.watch(0.8)
+            vic.watch(1.2)
             atk.watch(0.4)
 
             # -------- scenario 1: creative attacker --------
@@ -379,8 +410,8 @@ def main() -> int:
             mo_vic = len([m for m in vic.motions if m[0] == vic.eid])
             atk.interact(ACTION_LEFT_CLICK, victim_eid)
             got_motion = wait_pred(
-                lambda: any(m[0] == vic.eid for m in vic.motions), 3.0,
-                client=vic)
+                lambda: any(m[0] == vic.eid for m in vic.motions), 6.0,
+                client=vic, also=atk)
             atk.watch(0.6)
             check(got_motion,
                   "creative attacker knocks the victim back "
@@ -410,7 +441,7 @@ def main() -> int:
             atk.interact(ACTION_LEFT_CLICK, victim_eid)
             got_motion = wait_pred(
                 lambda: len([m for m in vic.motions if m[0] == vic.eid]) > mo_vic,
-                3.0, client=vic)
+                6.0, client=vic, also=atk)
             atk.watch(0.6)
             check(got_motion,
                   "survival attacker still knocks the victim back",
