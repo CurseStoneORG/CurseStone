@@ -255,6 +255,18 @@ player-list ADD entry kills the client — resolve it through these
 helpers, never by hand. `World::spawnHuman` applies the resolution at
 the source, so `getEntitySkin` reads the resolved pair back.
 
+Floating text rides the same world handle: `World::spawnFloatingText(x,
+y, z, text, ttlTicks)` plants the Genisys tag pair — one invisible
+fake-player carrier (an `AddPlayerPacket` with the title as username and
+a `SetEntityDataPacket` INVISIBLE/`PROP_NAMETAG` face, never a
+`PlayerListPacket`, so the pause menu never sees it) — and every
+mutation costs exactly one packet (`setFloatingTextTitle` /
+`setFloatingTextBody` one metadata resync, `moveFloatingText` one
+`MovePlayerPacket`). The full wire analysis — the era-84 metadata table,
+why GenisysPro's 1.x constants (`DATA_SCALE=39`, flags 14/15/16) are
+unportable to 84, and the tested/visual split — lives in
+[floating-text.md](floating-text.md).
+
 Events: the cancellable `PlayerInteractEntityEvent` (right-click /
 use on an entity, wired in `Player::handleInteract`) and the existing
 `EntityDamageEvent` / `EntityDamageByEntityEvent` pipelines cover the

@@ -60,6 +60,13 @@ printf '[3b] one-command build of the NPC wire-face example\n'
     fail "build.sh failed to compile examples/NpcEntityFace.cpp"
 [ -f "$work/room/NpcEntityFace.so" ] || fail "no NpcEntityFace.so produced"
 
+# The floating-text example rides the World::spawnFloatingText surface
+# (the Genisys tag carrier) — same clean-room guarantee as above.
+printf '[3c] one-command build of the floating-text example\n'
+(cd "$work/room" && sh build.sh examples/FloatingText.cpp -o FloatingText.so) ||
+    fail "build.sh failed to compile examples/FloatingText.cpp"
+[ -f "$work/room/FloatingText.so" ] || fail "no FloatingText.so produced"
+
 printf '[4] verifying the CS_PLUGIN entry symbols\n'
 nm -D "$work/room/Hello.so" | grep -q ' cursestone_plugin_desc$' ||
     fail "cursestone_plugin_desc not exported"

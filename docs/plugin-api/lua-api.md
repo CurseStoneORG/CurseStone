@@ -157,6 +157,30 @@ w:setEntityNameTag(eid, "The Sentinel")   -- live metadata resync
   `getEntityHealth`, `setEntityHealth`, `damageEntity`, `moveEntity`,
   `removeEntity`) are unchanged.
 
+## Floating text (the Genisys tag)
+
+`world.spawnFloatingText(x, y, z, text [, ttlTicks])` plants a
+multi-line floating text: one invisible fake-player carrier — an
+`AddPlayerPacket` plus a `SetEntityDataPacket` INVISIBLE/nametag face,
+never a `PlayerListPacket`, so the pause menu never sees it. The first
+line is the title, the `'\n'`-separated rest is the body the client
+stacks below it; every mutation costs exactly one packet.
+
+```lua
+local id = w:spawnFloatingText(8.5, 70.0, 8.5, "Welcome\n§7to the hub")
+w:setFloatingText(id, "New top\n§anew body")  -- one metadata packet
+w:setFloatingTextFollowPlayer(id, "Steve")    -- tag rides above a player
+w:setFloatingTextVisible(id, false)           -- hide: one Remove per viewer
+w:removeFloatingText(id)
+```
+
+The full surface (`setFloatingTextTitle` / `setFloatingTextBody` /
+`setFloatingTextViewers` / `getFloatingTexts`, TTL, the 128-per-world
+cap) and the wire analysis — the era-84 metadata table and why
+GenisysPro's 1.x constants are unportable to protocol 84 — live in
+[floating-text.md](floating-text.md); the per-call reference is in
+`docs/PLUGINS.md`.
+
 ## Data, scheduler, worlds, players
 
 `data.*` (jailed to the plugin folder), `scheduler.later/every/cancel`,
