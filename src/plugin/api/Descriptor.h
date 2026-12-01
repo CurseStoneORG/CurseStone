@@ -185,6 +185,7 @@ CS_DESC_ALIAS(World, "CS.World")
     XB(World, "removeFloatingText",      Sandbox, world_removefloatingtext)                   \
     XB(World, "spawnEntity",     Sandbox, world_spawnentity)                                  \
     XB(World, "spawnHuman",      Trusted, world_spawnhuman)                                   \
+    XB(World, "spawnHumanEntityFace", Trusted, world_spawnhumanentityface)                     \
     XB(World, "setEntityNameTag", Trusted, world_setentitynametag)                            \
     XB(World, "getEntityNameTag", Trusted, world_getentitynametag)                            \
     XB(World, "getEntitySkin",   Trusted, world_getentityskin)                                \

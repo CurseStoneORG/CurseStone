@@ -120,6 +120,7 @@ int world_setfloatingtextviewers(lua_State* L);
 int world_getfloatingtexts(lua_State* L);
 int world_removefloatingtext(lua_State* L);
 int world_spawnhuman(lua_State* L);
+int world_spawnhumanentityface(lua_State* L);
 int world_setentitynametag(lua_State* L);
 int world_getentitynametag(lua_State* L);
 int world_getentityskin(lua_State* L);
