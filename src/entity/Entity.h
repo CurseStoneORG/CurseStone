@@ -155,8 +155,16 @@ class CS_API Entity {
   protected:
     int64_t runtime_id_;
     int32_t network_id_ = 0;
-    cursestone::math::Vector3 pos_;
-    cursestone::math::Vector3 motion_;
+    // Vector3 is the C POD (mcp_vector3_t) with no default member
+    // initializers, so these two MUST be value-initialized explicitly:
+    // an uninitialized motion_ is whatever the heap had (frequently
+    // +Inf patterns), and the knockback path multiplies it straight
+    // into SetEntityMotion — the outbound sanitizer then drops the
+    // packet (NaN/Inf payloads crash real 0.15.10 clients), and the
+    // hit lands with no push at all. Positions and motion default to
+    // zero, matching the reference Entity::motion = {0,0,0}.
+    cursestone::math::Vector3 pos_{};
+    cursestone::math::Vector3 motion_{};
     float yaw_ = 0.0f, pitch_ = 0.0f;
     bool on_ground_ = false;
     bool closed_ = false;
