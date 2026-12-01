@@ -95,6 +95,70 @@ players). `Human::despawnFrom` sends just a `RemoveEntityPacket`.
    its skin, because the particle marks the body INVISIBLE and shows
    only the nametag.
 
+### 2.1 The four Genisys mechanisms, answered from the source
+
+Read at `iTXTech/Genisys` `c6ef55e97d` (where protocol 84 landed) and
+re-checked at `c4632558`, the last commit of its 0.15.10 era — the two
+differ only in moving the skin-size guard to the head of `spawnTo` and
+adding `FloatingTextParticle` getters; every wire shape below is
+identical in both commits.
+
+1. **How `Human::spawnTo` transmits a custom skin.** The skin never
+   rides `AddPlayerPacket` — protocol 84 has no skin field in it. The
+   list entry carries it: `updatePlayerListData(...)` (a
+   `PlayerListPacket` TYPE_ADD with `[uuid, eid, name, skinId,
+   skinData]`) goes out first, then the `AddPlayerPacket` copy renders
+   the body from the skin the client just cached for that UUID, then
+   armor, then the entry is retired. `spawnTo` also refuses any skin
+   under `64*32*4` bytes (at `c4632558`: `logException` + `close()`) —
+   an empty blob in that entry is exactly what kills the 0.15.10 client.
+2. **How `updatePlayerListData` / `removePlayerListData` hide NPCs.**
+   Both are plain `PlayerListPacket` builders on `Server`
+   (`Server.php:2583` / `:2590` at `c4632558`): TYPE_ADD writes one
+   `[uuid, eid, name, skinId, skinData]` row, TYPE_REMOVE one `[uuid]`
+   row, each broadcast only to the players passed in — per-viewer
+   bursts, exactly what the NPC flow needs. `sendFullPlayerListData`
+   iterates only `$this->playerList` (logged-in players), so an NPC
+   whose burst ends with REMOVE can never re-enter the list: the list
+   that fills the pause menu stays players-only. `Human::despawnFrom`
+   is a bare `RemoveEntityPacket` (protocol 84 defines no
+   RemovePlayerPacket).
+3. **How `FloatingTextParticle` uses `AddPlayerPacket` without a
+   permanent list entry.** It sends NO player-list traffic at all: one
+   `AddPlayerPacket` with a `UUID::fromRandom()` identity and metadata
+   that marks the body `DATA_FLAG_INVISIBLE`, carries the text in
+   `DATA_NAMETAG` (title + `\n` + text), forces `DATA_SHOW_NAMETAG = 1`
+   and sets `DATA_NO_AI`. A UUID the list never knew cannot have a
+   skin — the body would render with the client's fallback texture,
+   which is why the particle hides the body and shows only the floating
+   text. Its re-encode pairs a `RemoveEntityPacket` with the follow-up
+   `AddPlayerPacket` (same eid), never list packets.
+4. **Why the client keeps the model and skin after the list REMOVE.**
+   A player-list entry feeds two independent client states: the
+   pause-menu/tab list, and the per-UUID skin cache. The spawned body
+   is a third state, keyed by entity id, created by `AddPlayerPacket`
+   and destroyed only by `RemoveEntityPacket`. The burst REMOVE tears
+   down the first state only — the eid-keyed body and the uuid-keyed
+   skin cache survive it. That is the entire trick, and it is why
+   "visible in the world" and "absent from the player list" are
+   independent behaviors on this protocol.
+
+### 2.2 Where CurseStone differs from Genisys (same burst, four choices)
+
+| Aspect | Genisys 0.15.10 | CurseStone | Why |
+|---|---|---|---|
+| Spawn metadata | inline in the `AddPlayerPacket` metadata blob (`$pk->metadata = $this->dataProperties`) | empty blob (`0x7f`) + a `SetEntityDataPacket` right after | the same wire channel the client applies deterministically; the empty blob keeps the writer exact about the era terminator rule |
+| NPC uuid | the entity's own `UUID::fromData` identity | deterministic 16 bytes stamped from the eid (`makeNpcUuid`, `CN` marker at bytes 8..11) | the ADD/REMOVE pair always re-matches across chunk reloads and restarts, and can never collide with a logged-in viewer |
+| Unsafe skin | guard at the `spawnTo` head: `logException` + entity `close()` | blank/odd-sized blobs resolve to the canonical default before the wire | a plugin asking for a broken skin still gets a visible body, no exception path |
+| List entry name | `$this->getName()` verbatim | single-line sanitized `Human::wireName`; the full tag rides the nametag metadata | the era list row is a single line; a multi-line tag would break the row, not the nametag |
+
+Everything else in the burst — ADD first, `AddPlayerPacket` second,
+armor before the REMOVE, the REMOVE last, despawn via a bare
+`RemoveEntityPacket` — is the Genisys shape verbatim. The entity face
+(§3), the `FaceType` persistence byte and the `knowsMob` per-viewer
+dedup have no Genisys counterpart: CurseStone additions built on the
+same protocol facts.
+
 ## 3. Why the entity face cannot carry a custom skin
 
 The entity face spawns the NPC through one plain `AddEntityPacket` —
@@ -192,6 +256,11 @@ sends it):
 
 `tools/npc_persistence_check.py` (28 checks) keeps proving the player
 face's chunk-roster persistence unchanged.
+
+`tools/portable_sdk_check.sh` assembles the portable SDK into a clean
+room and one-command builds **both** examples there — `Hello.cpp` and
+`NpcEntityFace.cpp` (the `spawnHuman` / `spawnHumanEntityFace` surface),
+with CS_PLUGIN entry symbols and ABI-hash parity verified after.
 
 ## 7. What needs a real-client visual check
 

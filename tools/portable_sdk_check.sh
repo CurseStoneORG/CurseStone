@@ -51,6 +51,15 @@ printf '[3] one-command build from the clean room\n'
     fail "build.sh failed to compile examples/Hello.cpp"
 [ -f "$work/room/Hello.so" ] || fail "no Hello.so produced"
 
+# The NPC example rides the World::spawnHuman / spawnHumanEntityFace
+# surface — the newest public API this SDK ships. Building it here keeps
+# the example compiling against every future header change, exactly like
+# Hello.so above.
+printf '[3b] one-command build of the NPC wire-face example\n'
+(cd "$work/room" && sh build.sh examples/NpcEntityFace.cpp -o NpcEntityFace.so) ||
+    fail "build.sh failed to compile examples/NpcEntityFace.cpp"
+[ -f "$work/room/NpcEntityFace.so" ] || fail "no NpcEntityFace.so produced"
+
 printf '[4] verifying the CS_PLUGIN entry symbols\n'
 nm -D "$work/room/Hello.so" | grep -q ' cursestone_plugin_desc$' ||
     fail "cursestone_plugin_desc not exported"
