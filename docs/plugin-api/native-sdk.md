@@ -237,7 +237,13 @@ Spawn your own subclass through the entity factory (see
 [registries.md](registries.md)) — the core owns the spawn, move, damage
 and despawn flow; the object carries your game logic. A core-provided
 NPC (named, skinned, NoAI Human) exists for both surfaces:
-`World::spawnHuman(x, y, z, name, skinId, skinData, noAi)`.
+`World::spawnHuman(x, y, z, name, skinId, skinData, noAi)`, and through
+the ENTITY wire face — one plain `AddEntityPacket`, never a
+`PlayerListPacket` entry, never an `AddPlayerPacket` — via
+`World::spawnHumanEntityFace(x, y, z, name, noAi, entityType)` (the
+mob's fixed texture; villager 15 resolves blanks; see
+[npc-wire-modes.md](npc-wire-modes.md) for the protocol-84 analysis and
+the skin-channel trade).
 
 The HumanNpc wire face is crash-safe by contract (`entity::Human`): the
 add face carries the body's skin only when it has the exact size a

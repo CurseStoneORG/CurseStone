@@ -12,6 +12,7 @@ ADD things to that the software does not ship.
 | [native-sdk.md](native-sdk.md) | The native SDK: `cs::Plugin`, the `CS_PLUGIN` macro, the `cs::Server` facade, dependency declarations. |
 | [lua-api.md](lua-api.md) | The Lua surface: sandbox vs `trusted: true`, `events.on` with priority, plugin-defined custom events, the `registries` table. |
 | [registries.md](registries.md) | Everything a plugin can REGISTER: entity types, items, blocks, recipes, generators, effects, commands, services, packet-hook arming. |
+| [npc-wire-modes.md](npc-wire-modes.md) | NPC wire faces on protocol 84: the player face (the only custom-skin channel) vs the entity face (no PlayerListPacket, no AddPlayerPacket), the Genisys reference, and the test/visual-check split. |
 | [events.md](events.md) | The event families, priorities, cancellation rules, custom events, and the packet hooks. |
 | [versioning.md](versioning.md) | ABI stability: the API version, the ABI hash, what may move and what never does. |
 | [descriptor.md](descriptor.md) | The single export surface: descriptor entries, generated Lua bindings, handles, capabilities and parity. |

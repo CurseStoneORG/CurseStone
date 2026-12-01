@@ -126,6 +126,23 @@ w:setEntityNoAi(eid, false)         -- live metadata resync
   stays in the nametag metadata the client renders above the head, so
   `&x` codes and `{n}` behave exactly as SetNpc-style plugins expect.
 
+The second wire face avoids both player packets entirely —
+`world.spawnHumanEntityFace(x, y, z, name [, noAi [, entityType]])`
+spawns the same NPC through one plain `AddEntityPacket` (a real entity
+id, nametag, NoAI, damage, chunk-roster persistence; never a
+player-list entry, never an AddPlayerPacket, so the pause menu is
+untouched by construction). The model is the `entityType` mob's fixed
+client texture (villager 15 by default, any id the 0.15.10 client
+renders — `32` for a zombie body); a custom skin has no wire channel on
+this face, because protocol 84 delivers skins only through the
+player-list ADD entry. The full protocol analysis and the trade-offs
+live in [npc-wire-modes.md](npc-wire-modes.md).
+
+```lua
+local eid = w:spawnHumanEntityFace(12.5, 64.0, 12.5, "Sentinel", true, 32)
+w:setEntityNameTag(eid, "The Sentinel")   -- live metadata resync
+```
+
 - `world.spawnEntity(typeOrName, x, y, z)` also spawns FACTORY types a
   native plugin registered — the core constructs their C++ bodies and
   hands them out through the same path.
