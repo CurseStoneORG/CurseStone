@@ -71,7 +71,11 @@ void PlayerInventory::setHeldItemIndex(int index) {
 }
 
 void PlayerInventory::setHeldSlot(int slot) {
-    if (slot >= -1 && slot < SIZE) {
+    // A link below 0 would reintroduce the blank (-1) position state the
+    // wire rule in setHeldItemIndex(index, slotMapping) exists to prevent:
+    // heldSlot() would read getItem(-1) (empty hand) and held-item writes
+    // would silently fail until the holder re-selected a slot.
+    if (slot >= 0 && slot < SIZE) {
         setHotbarSlotIndex(itemInHandIndex_, slot);
     }
 }

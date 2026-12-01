@@ -475,7 +475,7 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
                         int mapping =
                             (int)me->hotbarSlot - inventory::PLAYER_INV_HOTBAR_SIZE;
                         if (mapping < 0 || mapping >= inventory::PlayerInventory::SIZE)
-                            mapping = -1; // blank/invalid: unlink the position
+                            mapping = -1; // blank/invalid: link the position's own slot
                         // A creative take re-sends MobEquipment with the SAME
                         // position only to push the new link, so the remap
                         // must also fire when the link alone changed.
@@ -715,16 +715,22 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
                             if ((cfg_.gamemode & 1) != 0) {
                                 // Creative mode applies the item directly.
                                 inv_->setItem(cs->slot, it);
-                                // A creative write into a hotbar position
-                                // selects that position so the item appears
-                                // in hand. setHeldSlot() would instead re-map
-                                // the CURRENT held position's link to the
-                                // written slot, silently swapping whatever
-                                // the player was holding (bow releases then
-                                // saw the arrow stack as the held item).
-                                if (it.id != 0 && cs->slot >= 0 && cs->slot < 9) {
-                                    inv_->setHeldItemIndex(cs->slot);
-                                }
+                                // A content write must never move the held
+                                // position: the 0.15.10 client reports its
+                                // selection ONLY through MobEquipmentPacket
+                                // (the era rule that also owns the link
+                                // remap), and the same packet carries the
+                                // ground-pickup prediction — the pickup
+                                // write landed in the first free slot, and
+                                // selecting that position here made
+                                // releaseBow() read the picked stack as the
+                                // held item (the bow stopped firing until
+                                // the holder re-selected a slot). The old
+                                // setHeldSlot() form had the same symptom
+                                // through the link instead of the index.
+                                // For a creative-take the write already
+                                // lands in the SELECTED position, so the
+                                // item appears in hand without this.
                                 // A clamped write (legacy oversized stack)
                                 // keeps its overflow instead of deleting it.
                                 if (raw_count > it.count && it.id != 0) {
