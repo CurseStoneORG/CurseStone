@@ -64,6 +64,34 @@ Mob melee has no client-side analog (the client does not simulate
 server-authoritative mob AI), so melee feedback rides the
 `EntityEvent(HURT)` broadcast above.
 
+## What the ATTACKER sees (the creative-attacker gap)
+
+The era reference (Genisys 2016, `Player::attack` + `Entity::attack`)
+sent the hurt event to the VICTIM's own client only — viewers got
+nothing (`Entity::setHealth` "won't send any update to the players").
+A survival attacker never needed the viewer packet: the 0.15.10 client
+predicts its own melee hit and tints the victim locally the moment the
+tap lands. A CREATIVE attacker has no such prediction, so with the era
+flow it saw no flash at all — the reported "creative hit shows no red
+flash" gap.
+
+CurseStone goes past the era reference: `Living::broadcastHurtFlash`
+sends `EntityEvent(HURT, victim eid)` to every spawned player of the
+victim's world, the attacker included. Two things used to silence it:
+
+- the audience resolved against `Entity::world_`, which stays null for
+  player bodies (players are constructed before login and keep their
+  world in the shadowing `Player::world_` member) — the base lookup
+  compared every viewer against nullptr and skipped the whole
+  broadcast. `Player::onHealthChanged` now passes its real world via
+  the `world_override` parameter (a defaulted parameter on purpose:
+  the mangled symbol stays stable for the plugin ABI);
+- the broadcast used to be gated on `!isCreative()` of the VICTIM —
+  the victim's gamemode must not decide what viewers see (creative
+  bodies still take void and server-side custom damage), so the flash
+  broadcast is unconditional now and only the victim's own
+  `SetHealthPacket` vignette stays survival-scoped.
+
 ## Wire notes
 
 - `EntityEventPacket::read` decodes `[eid i64][event u8][data i32]`;

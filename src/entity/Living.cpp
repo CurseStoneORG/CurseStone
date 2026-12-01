@@ -78,9 +78,9 @@ void Living::onHealthChanged() {
     broadcastHurtFlash();
 }
 
-void Living::broadcastHurtFlash() {
+void Living::broadcastHurtFlash(World* world_override) {
     const auto& players = Server::getInstance().playersSnapshotRef();
-    World* lvl = world_.get();
+    World* lvl = world_override ? world_override : world_.get();
     // Audience pre-pass: the packet object is only allocated when at least
     // one spawned player of this world would receive it, so zero-viewer
     // damage (single-player mob noise, empty worlds) never touches the heap.
