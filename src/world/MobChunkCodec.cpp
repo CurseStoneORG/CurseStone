@@ -140,9 +140,10 @@ void readSkinData(const nbt::Tag* root, std::string* out) {
         return;
     }
     if (nbt::type_of(tag) == nbt::TAG_STRING) {
-        const char* s = nbt::get_string(root, "SkinData", "");
-        if (s)
-            *out = s;
+        // The tag pointer is already in hand: copy the stored string
+        // directly instead of re-looking the name up through
+        // get_string and copying back over c_str().
+        *out = static_cast<const nbt::StringTag*>(tag)->value;
         return;
     }
     out->clear();

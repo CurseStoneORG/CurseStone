@@ -1959,8 +1959,6 @@ buildPluginEntityMetadata(const entity::Entity& obj) {
 // otherwise. An empty or odd-sized blob in the player-list ADD entry is
 // exactly what kills the client - the era reference's own Human::spawnTo
 // refused any skin under 64*32*4 bytes for that reason.
-// client — the era reference's own Human::spawnTo refused any skin under
-// 64*32*4 bytes for that reason.
 const std::string& humanWireSkin(const entity::Human* h) {
     if (h) {
         const std::string& sd = h->skinData();
