@@ -70,6 +70,9 @@ namespace particle {
 class CS_API FloatingTextParticle;
 class CS_API Particle;
 }
+namespace sound {
+class CS_API Sound;
+}
 
 // Distance beyond a player's grown hitbox where an arrow's client-known
 // velocity is frozen to zero. Clients dead-reckon projectiles between
@@ -705,6 +708,27 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // the 0.15.10 client silently ignores.
     void broadcastBlockParticles(int32_t bx, int32_t by, int32_t bz,
                                  uint8_t blockId, uint8_t blockData);
+
+    // ----- Sound (the reference level/sound hierarchy) -----
+    // addSound broadcasts one sound (a LevelEventPacket on the wire) to
+    // every player that sees the sound position, exactly like the
+    // reference Level::addSound. One packet is built per sound and the
+    // viewer filter is the shared particle/event funnel.
+    void addSound(const sound::Sound& sound);
+
+    // playSound is the catalog convenience: resolve a sound by its
+    // reference-server name ("random.click", "random.explode", ...) or
+    // decimal event id ("1051"), then broadcast it at the position.
+    // @p pitch is the reference GenericSound pitch — wire data =
+    // (int)(pitch*1000), 0 = the client default. Returns false for an
+    // unknown name (nothing is sent).
+    bool playSound(const std::string& sound, float x, float y, float z,
+                   float pitch = 0.0f);
+
+    // Raw LevelEvent broadcast for events outside the sound catalog
+    // (custom particles go through spawnParticle; this is the
+    // power-user escape hatch that mirrors Level::broadcastLevelEvent).
+    bool levelEvent(int16_t evid, float x, float y, float z, int32_t data);
 
     // ----- Floating text (particle/FloatingTextParticle) -----
     // Protocol 84 has no text-rendering particle and its client draws

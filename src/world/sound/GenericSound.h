@@ -26,8 +26,8 @@
 namespace cursestone::world::sound {
 class CS_API GenericSound : public Sound {
   public:
-    GenericSound(SoundId id, Position pos, float pitch = 1.0f, float volume = 1.0f)
-        : Sound(id, pos, pitch, volume) {
+    GenericSound(SoundId id, Position pos, float pitch = 0.0f)
+        : Sound(id, pos, pitch) {
     }
 };
 } // namespace

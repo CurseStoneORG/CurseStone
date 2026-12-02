@@ -460,6 +460,28 @@ int player_kill(lua_State* L) {
     return 1;
 }
 
+// playSound(name, sound, x, y, z, [pitch]) — plays one sound for the
+// named player ONLY (a targeted LevelEventPacket, the reference
+// Level::addSound with a one-player list). The sound resolves from the
+// reference catalog by name ("random.click", ...) or decimal event id
+// ("1051"); pitch packs on the wire as (int)(pitch*1000), 0 = the
+// client default. true = resolved and sent, false = unknown player or
+// sound name.
+int player_playSound(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    const char* sound = luaL_checkstring(L, 2);
+    lua_Number x = luaL_checknumber(L, 3);
+    lua_Number y = luaL_checknumber(L, 4);
+    lua_Number z = luaL_checknumber(L, 5);
+    lua_Number pitch = luaL_optnumber(L, 6, 0);
+    if (!p) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, p->playSound(sound, x, y, z, (float)pitch) ? 1 : 0);
+    return 1;
+}
+
 // getPosition(name) -> x, y, z (feet) | nil. Values are doubles so plugins
 // get the exact server-side position, not a truncated copy.
 int player_getPosition(lua_State* L) {

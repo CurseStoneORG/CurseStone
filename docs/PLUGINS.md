@@ -56,7 +56,8 @@ API surface (globals):
   `setSpawn`, `getPlayers`,
   `playerCount`, `isChunkLoaded` (chunk coords), `chunkCount`, `save`,
   `spawnParticle`, `spawnBlockParticles`, `spawnSplashParticles`,
-  `spawnFloatingText`, `moveFloatingText`, `setFloatingText`,
+  `playSound` (reference sound catalog), `levelEvent` (Trusted raw
+  events), `spawnFloatingText`, `moveFloatingText`, `setFloatingText`,
   `setFloatingTextTitle`, `setFloatingTextBody`, `setFloatingTextVisible`,
   `setFloatingTextFollow`, `setFloatingTextFollowPlayer`,
   `setFloatingTextViewers`, `getFloatingTexts`, `removeFloatingText`,
@@ -163,6 +164,21 @@ w.spawnBlockParticles(bx, by, bz, blockId, meta)
 
 -- splash-potion shatter: colored swirl + glass smash sound (2002)
 w.spawnSplashParticles(x, y, z, 0xFF0000)   -- 0xRRGGBB
+
+-- one reference SOUND event (LevelEventPacket) to every viewer of the
+-- position: the reference level/sound hierarchy (Genisys EVENT_SOUND_*
+-- ids; the 0.15.10 client routes them through Level::handleLevelEvent).
+-- `sound` is a catalog name ("random.click", "random.explode", ...) or
+-- a decimal event id ("1051"); pitch packs on the wire as
+-- (int)(pitch*1000), 0 = the client default playback rate.
+w.playSound(x, y, z, "random.orb")          -- XP pickup sound
+w.playSound(x, y, z, "random.explode", 1.2) -- slightly higher pitch
+-- the whole catalog (same names playSound / player.playSound accept):
+sounds.list()                               -- { {id=1000,name="random.click"}, ... }
+-- a sound for ONE player only (targeted LevelEventPacket):
+player.playSound("Steve", x, y, z, "random.levelup")
+-- Trusted raw escape hatch: arbitrary reference event id + payload
+w.levelEvent(3001, x, y, z, 95000)          -- e.g. the weather rain strength
 
 -- floating text (FloatingTextParticle): ONE invisible fake-player
 -- carrier whose nametag is the whole text (this client era draws

@@ -89,6 +89,7 @@ CS_DESC_GLOBAL(PlayerApi, "player")
     XB(PlayerApi, "getRotation",    Sandbox, player_getRotation)                              \
     XB(PlayerApi, "setRotation",    Trusted, player_setRotation)                              \
     XB(PlayerApi, "setMotion",      Trusted, player_setMotion)                               \
+    XB(PlayerApi, "playSound",      Sandbox, player_playSound)                                \
     XB(PlayerApi, "kill",           Trusted, player_kill)
 
 // ---- Scheduler (global `scheduler`) ----
@@ -145,6 +146,13 @@ CS_DESC_GLOBAL(EventsApi, "events")
     XB(EventsApi, "on",   Sandbox, events_on)                                                 \
     XB(EventsApi, "fire", Sandbox, events_fire)
 
+// ---- SoundApi (global `sounds` — the playable-sound catalog over the
+// reference LevelEventPacket EVENT_SOUND_* ids; names come from the
+// 0.15.10 client strings where they exist, aliases otherwise) ----
+CS_DESC_GLOBAL(SoundApi, "sounds")
+#define CS_DESC_SOUND_API(X, XB)                                                              \
+    XB(SoundApi, "list", Sandbox, sounds_list)
+
 // ---- World (48 XB bridges = the exact manual bodies; blockId and
 // entityObject stay generated X rows: generated-only conveniences) ----
 CS_DESC_ALIAS(World, "CS.World")
@@ -172,6 +180,8 @@ CS_DESC_ALIAS(World, "CS.World")
     XB(World, "spawnParticle",   Sandbox, world_spawnparticle)                                \
     XB(World, "spawnBlockParticles", Sandbox, world_spawnblockparticles)                      \
     XB(World, "spawnSplashParticles", Sandbox, world_splashparticles)                         \
+    XB(World, "playSound",       Sandbox, world_playsound)                                    \
+    XB(World, "levelEvent",      Trusted, world_levelevent)                                   \
     XB(World, "spawnFloatingText",   Sandbox, world_spawnfloatingtext)                        \
     XB(World, "moveFloatingText",    Sandbox, world_movefloatingtext)                         \
     XB(World, "setFloatingText",     Sandbox, world_setfloatingtext)                          \
@@ -226,5 +236,6 @@ CS_DESC_ALIAS(World, "CS.World")
     X(Player, "health",       Sandbox, float,       (),                                         health) \
     X(Player, "setHealth",    Trusted, void,        (int32_t hp),                               setHealth) \
     X(Player, "teleport",     Trusted, void,        (double x, double y, double z),             teleport) \
+    X(Player, "playSound",    Sandbox, bool,        (std::string sound, double x, double y, double z, float pitch), playSound) \
     X(Player, "world",        Trusted, WorldPtr,    (),                                         getWorld) \
     CSX_HIDE(Player, "forwardLoginPacket")

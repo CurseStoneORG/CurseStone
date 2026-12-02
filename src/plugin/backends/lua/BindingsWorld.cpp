@@ -86,6 +86,23 @@
 //   world.spawnSplashParticles(x, y, z, rgb)    the splash-potion shatter
 //                                      (event 2002) with an 0xRRGGBB
 //                                      color; plays the glass smash.
+//   world.playSound(x,y,z,sound,[pitch]) one reference sound event
+//                                      (LevelEventPacket) broadcast to the
+//                                      viewers of the position. `sound` is a
+//                                      catalog name ("random.click",
+//                                      "random.explode", ...) or a decimal
+//                                      event id ("1051"); see sounds.list().
+//                                      pitch packs on the wire as
+//                                      (int)(pitch*1000), 0 = client default.
+//                                      true = sent, false = unknown sound.
+//   world.levelEvent(evid,x,y,z,[data]) the raw LevelEvent broadcast
+//                                      (Trusted): arbitrary reference event
+//                                      ids, the particle rows above stay the
+//                                      friendly path.
+//   sounds.list()                      the playable-sound catalog: array of
+//                                      {id, name} rows (name or decimal id
+//                                      are what playSound / player.playSound
+//                                      accept).
 //   world.spawnFloatingText(x,y,z,text,[ttl])  floating text particle:
 //                                      an invisible fake-player carrier
 //                                      whose nametag is the text (this
@@ -174,6 +191,7 @@
 #include "Player.h"
 #include "world/World.h"
 #include "world/particle/ParticleNames.h"
+#include "world/sound/SoundCatalog.h"
 #include "entity/EntityTypes.h"
 #include "plugin/core/PluginRegistries.h"
 #include "plugin/api/BindRuntime.h"
@@ -594,6 +612,61 @@ int world_splashparticles(lua_State* L) {
                            w->spawnSplashParticles((float)x, (float)y, (float)z, (uint32_t)rgb)
                        ? 1
                        : 0);
+    return 1;
+}
+
+// world.playSound(x, y, z, sound, [pitch]) — one reference sound event
+// (LevelEventPacket) broadcast to the viewers of the position. The sound
+// resolves from the reference catalog by name ("random.click", ...) or
+// decimal event id ("1051"); pitch packs on the wire as (int)(pitch*1000),
+// 0 = the client default. true = resolved and sent, false = unknown name.
+int world_playsound(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Number x = luaL_checknumber(L, 2);
+    lua_Number y = luaL_checknumber(L, 3);
+    lua_Number z = luaL_checknumber(L, 4);
+    const char* sound = luaL_checkstring(L, 5);
+    lua_Number pitch = luaL_optnumber(L, 6, 0);
+    lua_pushboolean(L, w->playSound(sound, (float)x, (float)y, (float)z, (float)pitch)
+                           ? 1
+                           : 0);
+    return 1;
+}
+
+// world.levelEvent(evid, x, y, z, [data]) — the raw LevelEvent broadcast
+// (the reference Level::broadcastLevelEvent). Trusted: it puts an
+// arbitrary event id on the wire, so sandboxed plugins stay on the
+// catalog rows.
+int world_levelevent(lua_State* L) {
+    WORLD_OR_NIL();
+    lua_Integer evid = luaL_checkinteger(L, 2);
+    lua_Number x = luaL_checknumber(L, 3);
+    lua_Number y = luaL_checknumber(L, 4);
+    lua_Number z = luaL_checknumber(L, 5);
+    lua_Integer data = luaL_optinteger(L, 6, 0);
+    w->levelEvent((int16_t)evid, (float)x, (float)y, (float)z, (int32_t)data);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// sounds.list() — the playable-sound catalog as an array of
+// {id = <event id>, name = "<stable name>"} rows, ascending by id. The
+// same rows World::playSound / Player::playSound accept as their name
+// argument (name or decimal id).
+int sounds_list(lua_State* L) {
+    const size_t n = cursestone::world::sound::SoundCatalog::count();
+    lua_createtable(L, (int)n, 0);
+    for (size_t i = 0; i < n; ++i) {
+        const auto* e = cursestone::world::sound::SoundCatalog::at(i);
+        if (!e)
+            break;
+        lua_createtable(L, 0, 2);
+        lua_pushinteger(L, (lua_Integer)e->id);
+        lua_setfield(L, -2, "id");
+        lua_pushstring(L, e->name);
+        lua_setfield(L, -2, "name");
+        lua_rawseti(L, -2, (int)(i + 1));
+    }
     return 1;
 }
 

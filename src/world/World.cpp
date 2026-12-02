@@ -60,6 +60,8 @@
 #include "block/LiquidFlow.h"
 #include "item/ItemConstants.h"
 #include "network/protocol/LevelEventPacket.h"
+#include "world/sound/Sound.h"
+#include "world/sound/SoundCatalog.h"
 #include "network/protocol/UpdateBlockPacket.h"
 #include "network/protocol/AddEntityPacket.h"
 #include "item/ItemPotion.h"
@@ -1539,6 +1541,28 @@ void World::broadcastBlockParticles(int32_t bx, int32_t by, int32_t bz,
     broadcastLevelEvent(network::protocol::LevelEventPacket::EVENT_PARTICLE_DESTROY,
                         (float)bx + 0.5f, (float)by + 0.5f, (float)bz + 0.5f,
                         ((int32_t)blockId & 0xFF) | ((int32_t)blockData << 12), bx >> 4, bz >> 4);
+}
+
+void World::addSound(const sound::Sound& s) {
+    const auto& pos = s.position();
+    broadcastLevelEvent((int16_t)s.id(), (float)pos.x, (float)pos.y, (float)pos.z,
+                        s.wireData(), (int32_t)std::floor(pos.x) >> 4,
+                        (int32_t)std::floor(pos.z) >> 4);
+}
+
+bool World::playSound(const std::string& sound, float x, float y, float z, float pitch) {
+    const sound::SoundEntry* entry = sound::SoundCatalog::find(sound);
+    if (!entry)
+        return false;
+    broadcastLevelEvent((int16_t)entry->id, x, y, z, (int32_t)(pitch * 1000.0f),
+                        (int32_t)std::floor(x) >> 4, (int32_t)std::floor(z) >> 4);
+    return true;
+}
+
+bool World::levelEvent(int16_t evid, float x, float y, float z, int32_t data) {
+    broadcastLevelEvent(evid, x, y, z, data, (int32_t)std::floor(x) >> 4,
+                        (int32_t)std::floor(z) >> 4);
+    return true;
 }
 
 namespace {

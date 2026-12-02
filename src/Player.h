@@ -459,6 +459,16 @@ class CS_API Player : public IPlayer,
     void kick(const std::string& reason, const std::string& detail);
     void teleport(double x, double y, double z);
 
+    // playSound — plays one sound for THIS player only: a targeted
+    // LevelEventPacket, the reference Level::addSound with an explicit
+    // one-player list. The sound resolves from the reference catalog by
+    // name ("random.click", "random.explode", ...) or decimal event id
+    // ("1051"); @p pitch packs on the wire as (int)(pitch*1000), 0 =
+    // the client default. Returns false for an unknown name (nothing is
+    // sent).
+    bool playSound(const std::string& sound, double x, double y, double z,
+                   float pitch = 0.0f);
+
     // --- Spawning ---
     void doFirstSpawn();
     void sendChunksAroundSpawn();

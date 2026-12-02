@@ -55,6 +55,7 @@ int player_getPosition(lua_State* L);
 int player_getRotation(lua_State* L);
 int player_setRotation(lua_State* L);
 int player_setMotion(lua_State* L);
+int player_playSound(lua_State* L);
 int player_kill(lua_State* L);
 
 // ---- DataApi (global `data`) -------------------------------------------
@@ -108,6 +109,9 @@ int world_save(lua_State* L);
 int world_spawnparticle(lua_State* L);
 int world_spawnblockparticles(lua_State* L);
 int world_splashparticles(lua_State* L);
+int world_playsound(lua_State* L);
+int world_levelevent(lua_State* L);
+int sounds_list(lua_State* L);
 int world_spawnfloatingtext(lua_State* L);
 int world_movefloatingtext(lua_State* L);
 int world_setfloatingtext(lua_State* L);
