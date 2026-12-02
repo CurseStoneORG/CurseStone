@@ -46,12 +46,12 @@ log.info(string.format("[TestLuaSurface] benchmark: generated=%.2fms manual=%.2f
                        genMs, manMs, runs))
 
 -- 3. Stale handles: spawn a real entity object through the generic
---    factory path (spawnEntity on a registered type), take the entity
---    object handle, despawn it, and
---    confirm the handle refuses to work WITH the stale error.
--- NpcDemo registered the greeter factory type (id 95) in this boot: the
--- spawn builds a REAL entity object, so the handle below is live.
-local eid = w:spawnEntity(95, 8.5, 64.0, 8.5)
+--    factory path (spawnEntity on a factory-registered type), take the
+--    entity object handle, despawn it, and confirm the handle refuses to
+--    work WITH the stale error.
+-- TestBase registered plugin_body in this boot (a type with a factory):
+-- the spawn builds a REAL entity object, so the handle below is live.
+local eid = w:spawnEntity("plugin_body", 8.5, 64.0, 8.5)
 local ent = w:entityObject(eid)
 local gotId = ent and ent:runtimeId()
 w:removeEntity(eid)

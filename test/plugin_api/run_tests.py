@@ -22,6 +22,7 @@ Usage:
                [EntityProbe.so] [LegacyShell.so] [TestThrow.so]
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,10 +34,23 @@ def cursestone_yml(packet_hooks: bool) -> str:
             + ("true" if packet_hooks else "false")
             + "\nworld:\n  format: \"anvil\"\n  generator: \"flat\"\n")
 
+SERVER_PORT = 19156
+
 SERVER_PROPERTIES = (
-    "motd=PluginApiTest\nserver-port=19156\nmax-players=5\n"
+    "motd=PluginApiTest\nserver-port=" + str(SERVER_PORT) + "\nmax-players=5\n"
     "view-distance=4\ngamemode=1\nworld-name=world\n"
 )
+
+# The wire client for the touch-tap stage lives with the other protocol-84
+# test clients in tools/ (same RakNet + login machinery the bot checks
+# use); this driver only needs the Client class from it.
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+
+# InteractPacket (0x1E) action byte: 2 = left click, which is exactly what
+# a touch client sends for a plain tap on an entity.
+INTERACT_PACKET = 0x1E
+ACTION_LEFT_CLICK = 2
 
 # server.log is written in the data path (see MainLogger init in
 # Server::start); this test never needs the console mirror.
@@ -102,6 +116,73 @@ def wait_for(log_path, needles, timeout, all_of=True):
         print(f"    server.log tail unavailable: {exc}")
     dump_crashdumps(log_path)
     return False
+
+
+def tap_plugin_body(log_path, eid, timeout=30.0):
+    """Logs a real protocol-84 client in and taps `eid` once.
+
+    This is the WIRE route into Player::handleInteract (a touch client
+    sends a plain tap as InteractPacket action 2), so the marker it waits
+    for proves the tap reached PlayerInteractEntityEvent through the real
+    packet path — not a direct bus fire from a console command.
+
+    Returns None on success or an error string; never raises for a client
+    problem, so the driver can report it as a normal failure.
+    """
+    import struct
+    tools_dir = os.path.join(REPO_ROOT, "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    try:
+        from door_bed_flow_check import (Client as GameClient,
+                                         PLAYER_ACTION_SPAWN_SAME_DIMENSION)
+    except Exception as exc:  # noqa: BLE001 - report, never crash the suite
+        return f"tap client unavailable ({exc})"
+
+    client = None
+    try:
+        for _ in range(3):
+            client = GameClient("127.0.0.1", SERVER_PORT, "TapProbe")
+            if client.handshake() and client.login():
+                break
+            client.stop_keepalive()
+            try:
+                client.sock.close()
+            except OSError:
+                pass
+            client = None
+            time.sleep(1.0)
+        if client is None:
+            return "tap client could not log in"
+        # START_GAME carries the runtime id; handleInteract is gated on
+        # spawned_, so the tap must not be sent before it arrives.
+        deadline = time.time() + 15.0
+        while time.time() < deadline and client.eid == 0:
+            client.drain(0.2)
+        if client.eid == 0:
+            return "tap client never received START_GAME"
+        # Complete the spawn exactly like a real client: the server only
+        # treats the body as a live actor after the same-dimension spawn
+        # action, and spawned_ gates handleInteract.
+        client.drain(4.0)
+        client.player_action(PLAYER_ACTION_SPAWN_SAME_DIMENSION)
+        client.drain(1.5)
+        client.send_game(bytes([INTERACT_PACKET, ACTION_LEFT_CLICK]) +
+                         struct.pack(">q", eid))
+        client.drain(1.0)
+    finally:
+        if client is not None:
+            client.stop_keepalive()
+            try:
+                client.sock.close()
+            except OSError:
+                pass
+
+    if not wait_for(log_path, [f"[TestBase] tap: action=2 eid={eid} "
+                               f"type=92 body=1 player=1"], timeout):
+        return ("a plain tap (InteractPacket action 2) never reached "
+                "PlayerInteractEntityEvent on the plugin body")
+    return None
 
 
 def main(argv):
@@ -272,6 +353,7 @@ def main(argv):
         # command; the command exercise runs through the console ---
         if not wait_for(log_path, [
                 "[TestBase] registry: entity=1 dupRefused=1",
+                "[TestBase] registry: body=1",
                 "[TestBase] registry: generator=1 dupRefused=1",
                 "[TestBase] registry: effect=1 validIds=1",
                 "[TestBase] registry: recipe=1",
@@ -407,6 +489,22 @@ def main(argv):
                 failures.append(f"F11 benchmark regression: generated={gen}ms manual={man}ms")
         else:
             failures.append("F11 benchmark numbers missing")
+
+        # --- 2j2. F10 touch: a plain tap on a plugin body. A phone sends
+        # a tap as InteractPacket action 2 (attack); the body /plugtest
+        # spawned through the factory registry has BOTH a record and an
+        # entity object, which is exactly the shape that used to fall
+        # through to the melee pipeline and never reach the plugin. The
+        # tap goes over the wire with a real logged-in client.
+        if not PACKET_HOOKS:
+            tap_text = open(log_path, errors="replace").read()
+            body_m = re.search(r"plugtest: body eid=(-?\d+)", tap_text)
+            if not body_m or int(body_m.group(1)) < 0:
+                failures.append("touch tap: /plugtest did not spawn a plugin body")
+            else:
+                tap_err = tap_plugin_body(log_path, int(body_m.group(1)))
+                if tap_err:
+                    failures.append(f"touch tap: {tap_err}")
 
         # --- 2k. F15.3 cross-boundary exceptions: a plugin listener
         # throws std::runtime_error; the CORE's dispatch (inside the

@@ -40,13 +40,30 @@
 #include "inventory/CraftingManager.h"
 #include "inventory/Recipe.h"
 #include "world/World.h"
+#include "entity/Living.h"                       // the factory-backed body type
 #include "entity/EntityTypes.h"                     // deep access: World::name()/spawnMob()
+#include "event/player/PlayerInteractEntityEvent.h" // F10 touch: the tap route
 #include "world/generator/EmptyGenerator.h"  // the factory for "plugvoid"
 #include <algorithm>
+#include <memory>
 
 namespace {
 
 constexpr int32_t kPluginBotId = 90;
+constexpr int32_t kPluginBodyId = 92;
+
+// The factory-backed identity: every spawn builds one of these, so the
+// world carries it as a BODY (entityObject) next to its transient record.
+// A data-only registration (kPluginBotId) has no object layer at all.
+// Living, so a tap that no listener cancels keeps the normal melee path.
+class PluginBody : public cursestone::entity::Living {
+  public:
+    PluginBody(int64_t rid, std::shared_ptr<cursestone::world::World> w)
+        : Living(rid, std::move(w)) {
+        setMaxHealth(20.0f);
+        setHealth(20.0f);
+    }
+};
 
 // A subclassed command registered through the F5 surface.
 class PlugTestCommand : public cursestone::Command {
@@ -67,6 +84,12 @@ class PlugTestCommand : public cursestone::Command {
         log("plugtest: spawn eid=" + std::to_string(eid) +
             " name=" + (botName ? botName : "?") +
             " health=" + std::to_string((int)cursestone::entity::mobMaxHealth(kPluginBotId)));
+
+        // 1b. the factory-backed plugin body: an object AND a transient
+        // record, the exact shape a phone tap has to reach. The tap test
+        // grabs this eid from the log and clicks it over the wire.
+        int64_t bodyEid = w ? w->spawnMob(kPluginBodyId, 8.5, 64.0, 8.5) : -1;
+        log("plugtest: body eid=" + std::to_string(bodyEid));
 
         // 2. the custom recipe matches (consulted by the crafting scan)
         bool recipeOk = false;
@@ -124,6 +147,18 @@ class TestBasePlugin : public cs::Plugin {
         getLogger().info("registry: entity=%d dupRefused=%d vanillaZombie=%s",
                          etype ? 1 : 0, etypeDup ? 0 : 1, zName ? zName : "?");
 
+        // A FACTORY-backed type: the entity layer builds a real object for
+        // every spawn, so the id is a plugin BODY (entityObject) and not
+        // only a mob record. TestLuaSurface needs one for its stale-handle
+        // walk and the tap test needs one for its target.
+        bool ebody = cs::registries::registerEntityType(
+            this, kPluginBodyId, "plugin_body", {}, 20.0f,
+            [](cursestone::world::World* w) -> std::shared_ptr<cursestone::entity::Entity> {
+                return std::make_shared<PluginBody>(0, w ? w->shared_from_this() : nullptr);
+            },
+            cs::registries::EntityWireKind::Mob);
+        getLogger().info("registry: body=%d", ebody ? 1 : 0);
+
         // Custom generator: name must not collide with the built-ins.
         bool gen = cs::registries::registerGenerator(
             this, "plugvoid",
@@ -165,6 +200,23 @@ class TestBasePlugin : public cs::Plugin {
                     getLogger().debug("hook: recv pid=%u", (unsigned)ev.packetId());
                 });
         }
+
+        // F10 touch coverage: log every attack tap that reaches the
+        // cancellable event, so the driver can prove the WIRE route
+        // (InteractPacket action 2 -> Player::handleInteract) lands on a
+        // plugin body instead of only the melee damage pipeline.
+        cursestone::event::EventManager::get()
+            .listen<cursestone::event::player::PlayerInteractEntityEvent>(
+                this,
+                [this](cursestone::event::player::PlayerInteractEntityEvent& ev) {
+                    if (ev.action != 2) // 2 = left click, what a phone tap sends
+                        return;
+                    getLogger().info("tap: action=%u eid=%lld type=%d body=%d player=%d",
+                                     (unsigned)ev.action, (long long)ev.targetEid,
+                                     (int)ev.targetType, ev.target ? 1 : 0,
+                                     ev.player ? 1 : 0);
+                },
+                cursestone::event::EventPriority::MONITOR);
 
         // Subclassed command through the registry surface (reload/shutdown
         // remove it before the library closes).
