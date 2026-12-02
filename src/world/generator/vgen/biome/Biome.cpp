@@ -472,10 +472,10 @@ void Biome::decorate(BlockSource* source, Random& random, const BlockPos& origin
 	if (!scratch)
 		scratch.reset(new BiomeDecorator());
 	scratch->copyTunableStateFrom(*decorator);
-	BiomeDecorator* saved = decoView;
-	decoView = scratch.get();
+	BiomeDecorator* saved = decoViewRef();
+	decoViewRef() = scratch.get();
 	decorateImpl(source, random, origin, legacy, worldLimit);
-	decoView = saved;
+	decoViewRef() = saved;
 }
 
 void Biome::decorateImpl(BlockSource* source, Random& random, const BlockPos& origin, bool legacy, float worldLimit) {

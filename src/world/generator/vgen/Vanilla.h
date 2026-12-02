@@ -321,7 +321,10 @@ struct CS_API Brightness {
 // ---------------------------------------------------------------------------
 // Colors (Core/Math/Color.h subset — generator only compares/int formats)
 // ---------------------------------------------------------------------------
-struct CS_API Color {
+// Not CS_API: Color is a generator-internal value type, and MSVC refuses a
+// static data member of an exported class whose type is itself dll-interface
+// (C2487 — Biome::DEFAULT_WATER_COLOR). Every member here is inline.
+struct Color {
         uint8_t r = 0, g = 0, b = 0, a = 255;
         Color() = default;
         Color(uint8_t rr, uint8_t gg, uint8_t bb, uint8_t aa = 255) : r(rr), g(gg), b(bb), a(aa) {}

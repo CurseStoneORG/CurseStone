@@ -215,7 +215,12 @@ public:
 	Unique<BiomeDecorator> decorator;
 	// Per-thread decorator view while a decorate() wrapper is on this
 	// thread's stack (see decorateImpl); null = the shared singleton.
-	inline static thread_local BiomeDecorator* decoView = nullptr;
+	// A function-local static rather than a member: MSVC cannot export TLS
+	// data from a dll-interface class (C2492).
+	static BiomeDecorator*& decoViewRef() {
+		static thread_local BiomeDecorator* view = nullptr;
+		return view;
+	}
 
 	Biome& setOddColor(int color);
 	Biome& setTemperatureAndDownfall(float temperature, float downfall);
@@ -290,7 +295,7 @@ public:
 	// The decorator view the per-chunk overrides must write: the
 	// thread-local clone while a decorate() is on this thread's stack,
 	// the shared singleton otherwise (constructors, init paths).
-	BiomeDecorator* deco() { return decoView ? decoView : decorator.get(); }
+	BiomeDecorator* deco() { return decoViewRef() ? decoViewRef() : decorator.get(); }
 	virtual void buildSurfaceAt(Random& random, BlockVolume& blocks, const BlockPos& pos, float depthValue, Height seaLevel);
 	struct SurfaceMats {
 		uint8_t top = 0;
