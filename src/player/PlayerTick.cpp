@@ -561,33 +561,39 @@ void Player::handleInteract(int action, int64_t targetEid) {
     if (action != network::protocol::InteractPacket::ACTION_LEFT_CLICK)
         return;
 
-    // F10 (touch compatibility): a left click on a plugin entity body
-    // with no player target and no world record — the shape every NPC /
-    // mob object a plugin spawned through spawnEntityObject takes — has
-    // no damage pipeline to run, so it would be silently swallowed.
-    // Fire the cancellable PlayerInteractEntityEvent with the attack
-    // action instead: desktop left clicks and phone taps both reach the
-    // plugin. No attack cooldown here (no damage lands; the cooldown
-    // only throttles the melee pipeline below).
+    // F10 (touch compatibility): on a touch client a plain TAP on an
+    // entity IS the left-click (attack) action — the right-click action
+    // only arrives on a held press. So the tap has to reach the same
+    // cancellable PlayerInteractEntityEvent the right-click route fires,
+    // for EVERY body the world carries for this id: a plugin subject
+    // created through spawnEntityObject is registered both as a body
+    // (entityObject) and as a transient record (mob), and gating on "no
+    // record" used to send those taps down the melee pipeline instead,
+    // where the plugin could only see them as damage to cancel.
+    //   - body present  -> fire the event with the attack action. A
+    //     cancellation swallows the whole click: no damage, no knockback,
+    //     no hurt animation.
+    //   - body + record -> the click may still continue into the vanilla
+    //     melee pipeline below when no listener took it (a plugin mob that
+    //     wants to be hittable keeps vanilla damage).
+    //   - body only     -> nothing else can react: the event was the
+    //     interaction, so the click ends here.
+    // No attack cooldown is charged for the event itself — the cooldown
+    // below only throttles the melee pipeline, and a plugin interaction
+    // must not be rate-limited by a damage window it never used.
     {
         world::World* lvl = getWorld();
-        bool hasRecord = false;
-        if (lvl) {
+        std::shared_ptr<entity::Entity> body = lvl ? lvl->entityObject(targetEid) : nullptr;
+        if (body) {
             world::MobEntity* rec = lvl->mob(targetEid);
-            if (rec)
-                hasRecord = true;
-        }
-        if (!hasRecord && lvl) {
-            std::shared_ptr<entity::Entity> body = lvl->entityObject(targetEid);
-            if (body) {
-                auto ev = event::EventManager::get()
-                              .fire<event::player::PlayerInteractEntityEvent>(
-                                  this, body.get(), targetEid, 0,
-                                  network::protocol::InteractPacket::ACTION_LEFT_CLICK);
-                if (ev.isCancelled())
-                    return;
-                return; // plugin body: the plugin owns the reaction
-            }
+            auto ev = event::EventManager::get()
+                          .fire<event::player::PlayerInteractEntityEvent>(
+                              this, body.get(), targetEid, rec ? rec->type : 0,
+                              network::protocol::InteractPacket::ACTION_LEFT_CLICK);
+            if (ev.isCancelled())
+                return;
+            if (!rec)
+                return; // plugin body with no damage pipeline: it owns the reaction
         }
     }
 
