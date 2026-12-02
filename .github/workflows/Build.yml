@@ -1,10 +1,13 @@
 name: Build CurseStone
 
 on:
+  # refactor-plugin-api is the SDK/plugin working branch: without it here,
+  # a push to it produced NO run at all, and the Windows-only breakage
+  # was invisible until someone fired a manual workflow_dispatch.
   push:
-    branches: [stable, main, master, dev, better-performance]
+    branches: [stable, main, master, dev, better-performance, refactor-plugin-api]
   pull_request:
-    branches: [stable, main, master, better-performance]
+    branches: [stable, main, master, better-performance, refactor-plugin-api]
   workflow_dispatch:
   # release.yml reuses these builds through workflow_call.
   workflow_call:
@@ -455,11 +458,36 @@ jobs:
           cmake --build build/windows-release --parallel 2>&1 | tee build-windows.log
 
       - name: Summarise Windows build errors
+        # MSVC errors must survive the run: annotations cover the first
+        # lines, the step summary and the uploaded artifact cover the rest
+        # (the raw job log needs an authenticated request, so a plain
+        # "what failed" link is not enough for an outside reader).
         if: failure()
         run: |
           grep -E "error C[0-9]+|error LNK[0-9]+|fatal error|FAILED:" build-windows.log | sort -u | head -15 | while IFS= read -r l; do
             echo "::error title=windows-build::${l:0:400}"
           done || true
+          {
+            echo "### Windows build failure"
+            echo '```'
+            grep -E "error C[0-9]+|error LNK[0-9]+|fatal error|FAILED:" build-windows.log | sort -u | head -40 || true
+            echo '```'
+            echo "<details><summary>last 200 log lines</summary>"
+            echo '```'
+            tail -200 build-windows.log || true
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the Windows build log
+        # The whole log travels with the run, so the next reader never has
+        # to guess the first compiler error from a truncated annotation.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-log
+          path: build-windows.log
+          retention-days: 3
 
       # F9c: the SDK shared library ships WITH the executable (the
       # Windows loader finds cursestone-sdk.dll next to the exe). This
