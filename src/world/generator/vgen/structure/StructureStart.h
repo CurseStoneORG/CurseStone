@@ -43,6 +43,12 @@ public:
 
 	}
 
+	// Owns its pieces through a vector of unique_ptr, so a copy is never
+	// valid. MSVC generates the exported implicit copy assignment of a
+	// dll-interface class and rejects the body it instantiates (C2280).
+	StructureStart(const StructureStart&) = delete;
+	StructureStart& operator=(const StructureStart&) = delete;
+
 	virtual ~StructureStart() {
 	}
 
