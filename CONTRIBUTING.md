@@ -2,6 +2,8 @@
 
 Thank you for your interest in CurseStone. This document explains how the project is organized, which conventions every change follows, and how to get your work merged.
 
+The project-wide experimental/production policy (experimental code markers, `docs/experimental/`, compatibility rules, versioning and release restrictions) lives in the root `AGENTS.md`; the specialized rules in `.claude/rules/` complement it.
+
 **Contents**
 
 1. [Ways to contribute](#1-ways-to-contribute)

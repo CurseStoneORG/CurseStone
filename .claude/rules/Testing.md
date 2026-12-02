@@ -22,6 +22,7 @@
 | Multiplayer state, player list, wire formats | `multiplayer_flow_check.cpp`, `multiplayer_state_check.cpp`, `playerlist_wire_check.cpp`, `sleep_metadata_wire_check.cpp`, `take_item_wire_check.cpp`, `login_decode_harness.cpp`, `reliable_dup_check.cpp` |
 | Combat, pickup, falling blocks, portals | `combat_pickup_anim_check.cpp`, `pickup_sim.cpp`, `falling_block_check.cpp`, `portal_check.cpp`, `portal_travel_check.py` |
 | Live-server flows (hunger, fall damage, doors/beds, fire particles, login, plugin API, kill) | `hunger_check.py`, `fall_damage_check.py`, `door_bed_flow_check.py`, `fire_particles_check.py`, `linux_login_check.py`, `plugin_api_check.py`, `getplayer_kill_check.py` |
+| Entity persistence (chunk entity lists, binary-safe skins, pre-region mobs.dat import) | `entity_persistence_check.cpp`, `player_skin_view_check.cpp`, `mob_persistence_check.py` |
 | Packet robustness | `fuzz_packets.py`, `repro_crash.py` |
 
 ## Procedure for a change

@@ -89,8 +89,8 @@ struct OpenTable {
 };
 
 // EXPERIMENTAL CODE: in full development
-// Part of the opt-in leveldb world backend (CURSESTONE_LEVELDB=0 by
-// default); see docs/experimental/world-storage-leveldb.md.
+// Part of the opt-in leveldb world backend (world.format: leveldb;
+// "anvil" is the default); see docs/experimental/world-storage-leveldb.md.
 class DBEngine {
   public:
     DBEngine() = default;

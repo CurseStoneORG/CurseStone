@@ -30,3 +30,16 @@ If functionality genuinely cannot be completed in the task, place this exact mar
 and, when the missing work is known, extend it: `//TODO: Put what's missing here - persist hunger state across reconnects.` Do not use it on complete code or as a substitute for work that can be finished now. Never report an incomplete system as complete.
 
 Note: the tree already holds many `// TODO:` comments in another form, and `docs/STYLE_COMMENTS.md` recommends Doxygen `@todo`. Leave existing ones alone. For new gaps use the marker above and do not also add `@todo` for the same gap. This conflict is listed in `.claude/README.md`.
+
+## Rule F — Experimental code marker
+Code still in active development and NOT destined for the next production
+release carries the exact marker `// EXPERIMENTAL CODE: in full development`
+immediately before the experimental class, function or block (C++; other
+languages keep the marker text in their comment syntax). Only real
+experimental or unpublished code carries it — never stable, published
+functionality; mark the section, not the whole file, when only a section is
+experimental; keep the marker when editing experimental code; remove it
+only when the feature is accepted as production code. The marker never
+replaces Doxygen documentation, and Doxygen comments on experimental APIs
+must state their experimental status. The full policy, the lifecycle and
+the `docs/experimental/` rules live in the root `AGENTS.md` (sections 1–4).
