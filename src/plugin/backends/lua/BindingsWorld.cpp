@@ -803,61 +803,6 @@ int pushMobTable(lua_State* L, const world::MobEntity* m) {
 
 // ---------- F10 entity-object surface (Lua) ----------
 
-// world.spawnHuman(x, y, z, name [, skinId [, skinData [, noAi]]]) -> eid | false
-// The core NPC: a named, skinned Human body with NoAI (overridable).
-int world_spawnhuman(lua_State* L) {
-    WORLD_OR_NIL();
-    lua_Number x = luaL_checknumber(L, 2);
-    lua_Number y = luaL_checknumber(L, 3);
-    lua_Number z = luaL_checknumber(L, 4);
-    const char* name = luaL_optstring(L, 5, "NPC");
-    const char* skinId = luaL_optstring(L, 6, "");
-    const char* skinData = luaL_optstring(L, 7, "");
-    // NoAI defaults to true; only an explicit false turns physics on.
-    bool noAi = true;
-    if (lua_type(L, 8) == LUA_TBOOLEAN)
-        noAi = lua_toboolean(L, 8) != 0;
-    int64_t eid = w->spawnHuman((double)x, (double)y, (double)z, name, skinId, skinData,
-                                noAi);
-    if (eid < 0) {
-        lua_pushboolean(L, 0);
-    } else {
-        lua_pushinteger(L, (lua_Integer)eid);
-    }
-    return 1;
-}
-
-// world.spawnHumanEntityFace(x, y, z, name [, noAi [, entityType]]) -> eid | false
-// The core NPC through the entity face: one plain AddEntityPacket — never
-// a player-list entry, never an AddPlayerPacket, so the pause-menu list
-// is untouched by construction. The model is the entityType mob's fixed
-// client texture (a protocol-84 network id; blanks and non-renderable
-// ids resolve to the villager). A custom skin has no wire channel here.
-int world_spawnhumanentityface(lua_State* L) {
-    WORLD_OR_NIL();
-    lua_Number x = luaL_checknumber(L, 2);
-    lua_Number y = luaL_checknumber(L, 3);
-    lua_Number z = luaL_checknumber(L, 4);
-    const char* name = luaL_optstring(L, 5, "NPC");
-    // NoAI defaults to true; only an explicit false turns physics on.
-    bool noAi = true;
-    if (lua_type(L, 6) == LUA_TBOOLEAN)
-        noAi = lua_toboolean(L, 6) != 0;
-    // Entity face type: absent/negative = the default villager body;
-    // the world resolves a non-renderable id the same way.
-    int32_t faceType = -1;
-    if (lua_isnumber(L, 7))
-        faceType = (int32_t)lua_tointeger(L, 7);
-    int64_t eid =
-        w->spawnHumanEntityFace((double)x, (double)y, (double)z, name, noAi, faceType);
-    if (eid < 0) {
-        lua_pushboolean(L, 0);
-    } else {
-        lua_pushinteger(L, (lua_Integer)eid);
-    }
-    return 1;
-}
-
 // world.setEntityNameTag(eid, tag) -> bool — object field + live wire resync.
 int world_setentitynametag(lua_State* L) {
     WORLD_OR_NIL();

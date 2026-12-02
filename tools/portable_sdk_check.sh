@@ -51,14 +51,15 @@ printf '[3] one-command build from the clean room\n'
     fail "build.sh failed to compile examples/Hello.cpp"
 [ -f "$work/room/Hello.so" ] || fail "no Hello.so produced"
 
-# The NPC example rides the World::spawnHuman / spawnHumanEntityFace
-# surface — the newest public API this SDK ships. Building it here keeps
-# the example compiling against every future header change, exactly like
+# The plugin-NPC example rides the generic entity surface (a Human
+# subclass through the factory registry plus the generic creation path) —
+# the newest public API this SDK ships. Building it here keeps the
+# example compiling against every future header change, exactly like
 # Hello.so above.
-printf '[3b] one-command build of the NPC wire-face example\n'
-(cd "$work/room" && sh build.sh examples/NpcEntityFace.cpp -o NpcEntityFace.so) ||
-    fail "build.sh failed to compile examples/NpcEntityFace.cpp"
-[ -f "$work/room/NpcEntityFace.so" ] || fail "no NpcEntityFace.so produced"
+printf '[3b] one-command build of the plugin-NPC example\n'
+(cd "$work/room" && sh build.sh examples/PluginNpc.cpp -o PluginNpc.so) ||
+    fail "build.sh failed to compile examples/PluginNpc.cpp"
+[ -f "$work/room/PluginNpc.so" ] || fail "no PluginNpc.so produced"
 
 # The floating-text example rides the World::spawnFloatingText surface
 # (the Genisys tag carrier) — same clean-room guarantee as above.

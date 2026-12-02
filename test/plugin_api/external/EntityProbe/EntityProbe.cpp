@@ -204,11 +204,21 @@ class EntityProbePlugin : public cs::Plugin {
             // EMPTY skin fields (the blob rides the player-list ADD entry
             // as the texture the client parses — an empty one kills the
             // 0.15.10 client) and a nametag carrying formatting codes and
-            // a newline. The core must resolve the pair to the canonical
-            // default at the source while the object keeps the full tag.
-            const int64_t eNpc = w ? w->spawnHuman(5.5, 64.0, 5.5,
-                                                   "§aGreeter\nLine2", "", "", true)
-                                   : -1;
+            // a newline. The body is a plain entity::Human (no plugin
+            // subclass) handed to the ONE generic creation path; the core
+            // must resolve the pair to the canonical default at the spawn
+            // while the object keeps the full tag.
+            auto greeter = std::make_shared<cursestone::entity::Human>(
+                0, w ? w->shared_from_this() : nullptr);
+            greeter->setNameTag("Â§" "aGreeter
+Line2");
+            greeter->setSkin("", "");
+            greeter->setNoAi(true);
+            const int64_t eNpc =
+                w ? w->spawnEntityObject(std::move(greeter), 0,
+                                         cs::registries::EntityWireKind::HumanNpc,
+                                         5.5, 64.0, 5.5, 90.0f, 15.0f)
+                  : -1;
             auto npcObj = w ? w->entityObject(eNpc) : nullptr;
             auto* npcHuman =
                 npcObj ? dynamic_cast<cursestone::entity::Human*>(npcObj.get()) : nullptr;

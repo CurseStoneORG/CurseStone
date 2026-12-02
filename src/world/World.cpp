@@ -85,7 +85,6 @@
 #include "world/particle/GenericParticle.h"
 #include "entity/EntityTypes.h"
 #include "entity/Human.h"
-#include "entity/NpcHuman.h"
 #include "entity/EntityItemDrop.h"
 #include "plugin/core/PluginRegistries.h"
 #include "event/EventManager.h"
@@ -1912,10 +1911,11 @@ void sendMobGroundSettle(World* w, int64_t eid, int32_t cx, int32_t cz,
 
 // ---- F10 plugin entity wire helpers -------------------------------------
 
-// Deterministic 16-byte NPC uuid (the FloatingTextParticle carrier recipe
-// with a different marker so an NPC and a floating-text carrier can never
-// share a client skin-cache key).
-void makeNpcUuid(int64_t eid, std::array<uint8_t, 16>& out) {
+// Deterministic 16-byte uuid for a human body's player-list identity
+// (the FloatingTextParticle carrier recipe with a different marker so a
+// spawned human body and a floating-text carrier can never share a
+// client skin-cache key).
+void makeHumanBodyUuid(int64_t eid, std::array<uint8_t, 16>& out) {
     const uint64_t u = (uint64_t)eid;
     for (int i = 0; i < 8; ++i)
         out[(size_t)i] = (uint8_t)(u >> (56 - 8 * i));
@@ -1953,13 +1953,15 @@ buildPluginEntityMetadata(const entity::Entity& obj) {
     return meta;
 }
 
-// The skin blob a HumanNpc wire face may carry: the body's own when it
-// has the exact size a 0.15.10 client parses (the login-decoded texture
-// of a real player), the canonical default otherwise. An empty or
-// odd-sized blob in the player-list ADD entry is exactly what kills the
+// The skin blob a human body's player-list face may carry: the body's
+// own when it has the exact size a 0.15.10 client parses (the
+// login-decoded texture of a real player), the canonical default
+// otherwise. An empty or odd-sized blob in the player-list ADD entry is
+// exactly what kills the client - the era reference's own Human::spawnTo
+// refused any skin under 64*32*4 bytes for that reason.
 // client — the era reference's own Human::spawnTo refused any skin under
 // 64*32*4 bytes for that reason.
-const std::string& npcWireSkin(const entity::Human* h) {
+const std::string& humanWireSkin(const entity::Human* h) {
     if (h) {
         const std::string& sd = h->skinData();
         if (entity::Human::isWireSafeSkinSize(sd.size()))
@@ -1992,24 +1994,18 @@ const std::string& npcWireSkin(const entity::Human* h) {
 // same generic shapes, so old bodies restore with their full state.
 namespace {
 
-// The entity face a blank or non-renderable entity-type argument
-// resolves to: the villager - the era NPC body every 0.15.10 client
-// renders (its spawn egg proves the renderer, and the registry's id is
-// the era value the entity table documents).
-constexpr int32_t kNpcDefaultEntityFaceType = 15; // mobs::Villager::kId
-
 // True when the body rides the player-list wire face: a remote player
 // copy on the 0.15.10 client is server-driven - it must not receive the
 // mob ground settle, it moves through MovePlayerPacket, and its spawn
-// burst is the only one a player-list REMOVE can retire. Entity-face
-// NPCs and every mob answer false. A headless HumanNpc record defaults
-// to the player face (the legacy shape).
+// burst is the only one a player-list REMOVE can retire. Every mob-kind
+// (AddEntityPacket) body answers false. The wire kind IS the decision:
+// the registry presents a HumanNpc-kind body as a remote player copy and
+// a Mob-kind body as one AddEntityPacket, so no per-object state
+// participates.
 bool isPlayerFormBody(const world::MobEntity& m,
                       const std::shared_ptr<entity::Entity>& obj) {
-    if (m.wire_kind != (uint8_t)registry::EntityWireKind::HumanNpc)
-        return false;
-    const auto* npc = obj ? dynamic_cast<const entity::NpcHuman*>(obj.get()) : nullptr;
-    return !npc || npc->isPlayerFace();
+    (void)obj;
+    return m.wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc;
 }
 
 // Copies the record half (identity, geometry, health) of any world
@@ -2047,12 +2043,57 @@ void fillHumanBodyFields(const entity::Human& h, PersistedMob* out) {
 
 } // namespace
 
+// The held-item + armor half of a human body's add face: one equipment
+// packet when the body carries something (empty bodies send nothing - the
+// client renders the default pose). Shared by every face a human body can
+// ride, so held item and armor follow the body wherever the registry
+// presents it.
+void appendHumanEquipment(
+    std::vector<std::shared_ptr<network::protocol::DataPacket>>& face,
+    int64_t eid, const entity::Human* h) {
+    using namespace cursestone::network::protocol;
+    if (!h)
+        return;
+    const item::ItemStack held = h->heldItem();
+    if (!held.isEmpty()) {
+        auto eq = std::make_shared<MobEquipmentPacket>();
+        eq->eid = eid;
+        eq->itemId = (int16_t)held.id;
+        eq->itemCount = (uint8_t)held.count;
+        eq->itemDamage = (int16_t)held.meta;
+        face.push_back(std::move(eq));
+    }
+    const item::ItemStack helm = h->armorAt(0);
+    const item::ItemStack chest = h->armorAt(1);
+    const item::ItemStack legs = h->armorAt(2);
+    const item::ItemStack boots = h->armorAt(3);
+    if (!helm.isEmpty() || !chest.isEmpty() || !legs.isEmpty() ||
+        !boots.isEmpty()) {
+        auto armor = std::make_shared<MobArmorEquipmentPacket>();
+        armor->eid = eid;
+        armor->helmetId = (int16_t)helm.id;
+        armor->helmetCount = helm.isEmpty() ? 0 : (uint8_t)helm.count;
+        armor->helmetDamage = (int16_t)helm.meta;
+        armor->chestplateId = (int16_t)chest.id;
+        armor->chestplateCount = chest.isEmpty() ? 0 : (uint8_t)chest.count;
+        armor->chestplateDamage = (int16_t)chest.meta;
+        armor->leggingsId = (int16_t)legs.id;
+        armor->leggingsCount = legs.isEmpty() ? 0 : (uint8_t)legs.count;
+        armor->leggingsDamage = (int16_t)legs.meta;
+        armor->bootsId = (int16_t)boots.id;
+        armor->bootsCount = boots.isEmpty() ? 0 : (uint8_t)boots.count;
+        armor->bootsDamage = (int16_t)boots.meta;
+        face.push_back(std::move(armor));
+    }
+}
+
 // Builds the full add face of one plugin entity (or a vanilla record when
 // @p obj is null, which is the caller's buildMobAddPacket shortcut). For
 // HumanNpc bodies the face is the player-list ADD entry (name + skin) plus
 // the AddPlayerPacket with the metadata; for Mob bodies one AddEntityPacket
-// with the metadata; for Item bodies the item-entity packet carrying the
-// EntityItemDrop payload.
+// with the metadata (its model is the record's type - the generic way a
+// human body wears a mob silhouette); for Item bodies the item-entity
+// packet carrying the EntityItemDrop payload.
 std::vector<std::shared_ptr<network::protocol::DataPacket>>
 buildEntityAddFace(const world::MobEntity& m,
                     const std::shared_ptr<entity::Entity>& obj) {
@@ -2061,69 +2102,15 @@ buildEntityAddFace(const world::MobEntity& m,
     const auto kind = (registry::EntityWireKind)m.wire_kind;
     if (obj && kind == registry::EntityWireKind::HumanNpc) {
         std::array<uint8_t, 16> uuid{};
-        makeNpcUuid(m.eid, uuid);
+        makeHumanBodyUuid(m.eid, uuid);
         const entity::Human* h = dynamic_cast<const entity::Human*>(obj.get());
-        const auto* npc = dynamic_cast<const entity::NpcHuman*>(obj.get());
-        // The entity face: one plain AddEntityPacket — the body never
-        // touches the player list or the player spawn packet, so there
-        // is no list row to retire and no skin cache to prime. The
-        // client keys it by its entity id alone; nametag, NoAI and the
-        // flag set ride the inline metadata (the mob shape), held item
-        // and armor the equipment packets after it.
-        if (npc && !npc->isPlayerFace()) {
-            auto add = std::make_shared<AddEntityPacket>();
-            add->eid = m.eid;
-            add->type = npc->entityFaceType();
-            add->x = (float)m.x;
-            add->y = (float)m.y;
-            add->z = (float)m.z;
-            add->speedX = add->speedY = add->speedZ = 0.0f;
-            add->yaw = m.yaw;
-            add->pitch = m.pitch;
-            add->metadata = buildPluginEntityMetadata(*obj);
-            face.push_back(std::move(add));
-            if (h) {
-                const item::ItemStack held = h->heldItem();
-                if (!held.isEmpty()) {
-                    auto eq = std::make_shared<MobEquipmentPacket>();
-                    eq->eid = m.eid;
-                    eq->itemId = (int16_t)held.id;
-                    eq->itemCount = (uint8_t)held.count;
-                    eq->itemDamage = (int16_t)held.meta;
-                    face.push_back(std::move(eq));
-                }
-                const item::ItemStack helm = h->armorAt(0);
-                const item::ItemStack chest = h->armorAt(1);
-                const item::ItemStack legs = h->armorAt(2);
-                const item::ItemStack boots = h->armorAt(3);
-                if (!helm.isEmpty() || !chest.isEmpty() || !legs.isEmpty() ||
-                    !boots.isEmpty()) {
-                    auto armor = std::make_shared<MobArmorEquipmentPacket>();
-                    armor->eid = m.eid;
-                    armor->helmetId = (int16_t)helm.id;
-                    armor->helmetCount = helm.isEmpty() ? 0 : (uint8_t)helm.count;
-                    armor->helmetDamage = (int16_t)helm.meta;
-                    armor->chestplateId = (int16_t)chest.id;
-                    armor->chestplateCount = chest.isEmpty() ? 0 : (uint8_t)chest.count;
-                    armor->chestplateDamage = (int16_t)chest.meta;
-                    armor->leggingsId = (int16_t)legs.id;
-                    armor->leggingsCount = legs.isEmpty() ? 0 : (uint8_t)legs.count;
-                    armor->leggingsDamage = (int16_t)legs.meta;
-                    armor->bootsId = (int16_t)boots.id;
-                    armor->bootsCount = boots.isEmpty() ? 0 : (uint8_t)boots.count;
-                    armor->bootsDamage = (int16_t)boots.meta;
-                    face.push_back(std::move(armor));
-                }
-            }
-            return face;
-        }
         // One read of the tag, one resolution of the skin pair. The wire
         // name is the sanitized one (the era player-list entry is a
         // single line; the full tag stays in the nametag metadata below)
-        // and the skin is a blob the client can actually parse — the
+        // and the skin is a blob the client can actually parse - the
         // 0.15.10 client dies on an empty or odd-sized one.
         const std::string wireName = entity::Human::wireName(obj->getNameTag());
-        const std::string& skinData = npcWireSkin(h);
+        const std::string& skinData = humanWireSkin(h);
         const std::string& skinId =
             h && !h->skinId().empty() ? h->skinId() : entity::Human::defaultSkinId();
         auto list = std::make_shared<PlayerListPacket>();
@@ -2165,31 +2152,9 @@ buildEntityAddFace(const world::MobEntity& m,
         meta->eid = m.eid;
         meta->entries = buildPluginEntityMetadata(*obj);
         face.push_back(std::move(meta));
-        // Armor rides one equipment packet after the metadata.
-        if (h) {
-            const item::ItemStack helm = h->armorAt(0);
-            const item::ItemStack chest = h->armorAt(1);
-            const item::ItemStack legs = h->armorAt(2);
-            const item::ItemStack boots = h->armorAt(3);
-            if (!helm.isEmpty() || !chest.isEmpty() || !legs.isEmpty() ||
-                !boots.isEmpty()) {
-                auto armor = std::make_shared<MobArmorEquipmentPacket>();
-                armor->eid = m.eid;
-                armor->helmetId = (int16_t)helm.id;
-                armor->helmetCount = helm.isEmpty() ? 0 : (uint8_t)helm.count;
-                armor->helmetDamage = (int16_t)helm.meta;
-                armor->chestplateId = (int16_t)chest.id;
-                armor->chestplateCount = chest.isEmpty() ? 0 : (uint8_t)chest.count;
-                armor->chestplateDamage = (int16_t)chest.meta;
-                armor->leggingsId = (int16_t)legs.id;
-                armor->leggingsCount = legs.isEmpty() ? 0 : (uint8_t)legs.count;
-                armor->leggingsDamage = (int16_t)legs.meta;
-                armor->bootsId = (int16_t)boots.id;
-                armor->bootsCount = boots.isEmpty() ? 0 : (uint8_t)boots.count;
-                armor->bootsDamage = (int16_t)boots.meta;
-                face.push_back(std::move(armor));
-            }
-        }
+        // Held item and armor ride the equipment packets after the
+        // metadata (the same half every human face carries).
+        appendHumanEquipment(face, m.eid, h);
         // The player-list entry leaves the tab list right after the spawn
         // burst: the ADD entry exists so the client can load the skin the
         // AddPlayerPacket copy renders from, and the REMOVE that follows a
@@ -2224,7 +2189,10 @@ buildEntityAddFace(const world::MobEntity& m,
         face.push_back(std::move(add));
         return face;
     }
-    // Mob shape (and any unclassed fallback).
+    // Mob shape (and any unclassed fallback). A Human body on this face
+    // (a plugin wearing a mob silhouette through the generic creation
+    // path) keeps its held item and armor - the same equipment half the
+    // player-list face carries.
     auto add = std::make_shared<AddEntityPacket>();
     add->eid = m.eid;
     add->type = m.type;
@@ -2237,6 +2205,9 @@ buildEntityAddFace(const world::MobEntity& m,
     add->metadata = obj ? buildPluginEntityMetadata(*obj) : buildMobAddPacket(
         m.eid, m.type, m.x, m.y, m.z, m.yaw, m.pitch)->metadata;
     face.push_back(std::move(add));
+    appendHumanEquipment(face, m.eid,
+                         obj ? dynamic_cast<const entity::Human*>(obj.get())
+                             : nullptr);
     return face;
 }
 
@@ -2403,24 +2374,16 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
         chunks_.getChunk(new_cx, new_cz);
     // F10: a player-shaped body follows the move through MovePlayerPacket
     // (the client's player mover ignores MoveEntityPacket for player-form
-    // entities — the floating-text carrier rides the same rule); the
-    // entity face and every mob ride the entity mover. The face lives on
-    // the object body, read under the established mobs → plugin_objs
-    // nesting.
+    // entities — the floating-text carrier rides the same rule); every
+    // AddEntityPacket body rides the entity mover. The wire kind IS the
+    // decision (see isPlayerFormBody), so one lock-hold read of the
+    // record answers it — no object lookup, no nested mutex.
     bool player_form = false;
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(id);
-        if (it != mobs_.end() && it->second &&
-            it->second->wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc) {
-            std::lock_guard<std::mutex> lk2(plugin_objs_mtx_);
-            auto oit = plugin_objects_.find(id);
-            const auto* npc =
-                oit != plugin_objects_.end() && oit->second
-                    ? dynamic_cast<const entity::NpcHuman*>(oit->second.get())
-                    : nullptr;
-            player_form = !npc || npc->isPlayerFace();
-        }
+        if (it != mobs_.end() && it->second)
+            player_form = isPlayerFormBody(*it->second, nullptr);
     }
     if (player_form) {
         auto mv = std::make_shared<network::protocol::MovePlayerPacket>();
@@ -2555,31 +2518,26 @@ bool World::removeMob(int64_t id, const char* despawnCause) {
     if (mob_ai_)
         mob_ai_->forget(id);
     // F10: close the object body first (its onDisable contract), then
-    // clear the client copy. An NPC body also leaves the player list so
+    // clear the client copy. A human body also leaves the player list so
     // the client skin cache does not pin a ghost entry.
     if (obj)
         obj->close();
     if (npc_body) {
-        const auto* npc = obj ? dynamic_cast<const entity::NpcHuman*>(obj.get()) : nullptr;
-        // Only the player-list face ever joined a player list: its burst
-        // ADD leaves a skin-cache row its REMOVE retires. Entity-face
-        // bodies never touched a list — retiring nothing is correct (the
-        // client would ignore an unknown list row, but the packet is
-        // pure waste). A headless HumanNpc record keeps the legacy
-        // REMOVE: without a body to read, the player face is the only
-        // shape it can be.
-        if (!npc || npc->isPlayerFace()) {
-            std::array<uint8_t, 16> uuid{};
-            makeNpcUuid(id, uuid);
-            auto list = std::make_shared<network::protocol::PlayerListPacket>();
-            list->type = network::protocol::PlayerListPacket::TYPE_REMOVE;
-            network::protocol::PlayerListPacket::Entry re;
-            re.uuid = uuid;
-            list->entries.push_back(std::move(re));
-            for (auto& p : Server::getInstance().playersSnapshotRef()) {
-                if (p && p->spawned() && !p->isPendingRemoval())
-                    p->sendPacket(list);
-            }
+        // The player-list face is the only face that ever joined a
+        // player list: its burst ADD leaves a skin-cache row its REMOVE
+        // retires (the wire kind owns the decision — every HumanNpc-kind
+        // body spawns through that burst, so every one of them retires
+        // its row here).
+        std::array<uint8_t, 16> uuid{};
+        makeHumanBodyUuid(id, uuid);
+        auto list = std::make_shared<network::protocol::PlayerListPacket>();
+        list->type = network::protocol::PlayerListPacket::TYPE_REMOVE;
+        network::protocol::PlayerListPacket::Entry re;
+        re.uuid = uuid;
+        list->entries.push_back(std::move(re));
+        for (auto& p : Server::getInstance().playersSnapshotRef()) {
+            if (p && p->spawned() && !p->isPendingRemoval())
+                p->sendPacket(list);
         }
     }
     // Same removal scope as the floating texts: every spawned player of
@@ -2655,6 +2613,24 @@ int64_t World::spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wi
     obj->setPosition({x, y, z});
     obj->setRotation(yaw, pitch);
     obj->setRuntimeId(eid); // object and record share one identity from now on
+    // Human bodies on the player-list face resolve their skin pair at
+    // the source: an empty or odd-sized blob is exactly what kills the
+    // 0.15.10 client through the player-list ADD entry, so a spawned
+    // body always carries a parseable pair and getEntitySkin reads back
+    // the RESOLVED skin, never the caller's blanks. (The wire face
+    // would resolve it too; resolving here also protects the persisted
+    // row, whose custom-pair test would otherwise discard the odd
+    // blob's bytes at every save pass.)
+    if (kind == registry::EntityWireKind::HumanNpc) {
+        if (auto* h = dynamic_cast<entity::Human*>(obj.get())) {
+            if (!entity::Human::isWireSafeSkinSize(h->skinData().size()))
+                h->setSkin(h->skinId().empty() ? entity::Human::defaultSkinId()
+                                               : h->skinId(),
+                           entity::Human::defaultSkinData());
+            else if (h->skinId().empty())
+                h->setSkin(entity::Human::defaultSkinId(), h->skinData());
+        }
+    }
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         mobs_.emplace(eid, std::move(record));
@@ -2680,54 +2656,11 @@ int64_t World::spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wi
         for (const auto& pk : buildEntityAddFace(copy, obj2))
             sendToChunkViewers(this, cx, cz, pk);
         // Player-form bodies skip the settle (see sendMobGroundSettle);
-        // entity-face NPC bodies settle like the mobs they are.
+        // every AddEntityPacket body settles like the mob it is.
         sendMobGroundSettle(this, eid, cx, cz, x, y, z, yaw, yaw, pitch,
                             isPlayerFormBody(copy, obj2));
     }
     return eid;
-}
-
-int64_t World::spawnHuman(double x, double y, double z, const std::string& name,
-                          const std::string& skinId, const std::string& skinData,
-                          bool noAi) {
-    auto npc = std::make_shared<entity::NpcHuman>(0, nullptr);
-    npc->setNameTag(name.empty() ? "NPC" : name);
-    // Resolve the skin pair at the source: the wire face would carry it
-    // verbatim, and an empty or odd-sized blob is exactly what kills the
-    // 0.15.10 client through the player-list ADD entry. getEntitySkin
-    // therefore reads back the RESOLVED skin, not the caller's blanks.
-    npc->setSkin(skinId.empty() ? entity::Human::defaultSkinId() : skinId,
-                 entity::Human::isWireSafeSkinSize(skinData.size())
-                     ? skinData
-                     : entity::Human::defaultSkinData());
-    npc->setNoAi(noAi);
-    // spawnEntityObject allocates the real eid and stamps it onto the
-    // object (setRuntimeId), so the returned id and the body agree.
-    return spawnEntityObject(std::move(npc), 0, registry::EntityWireKind::HumanNpc, x, y,
-                             z);
-}
-
-int64_t World::spawnHumanEntityFace(double x, double y, double z, const std::string& name,
-                                    bool noAi, int32_t entityType) {
-    auto npc = std::make_shared<entity::NpcHuman>(0, nullptr);
-    npc->setNameTag(name.empty() ? "NPC" : name);
-    // A custom skin has no wire channel on the entity face (protocol 84
-    // delivers skins only through the player-list ADD entry): the object
-    // keeps the canonical default pair so getEntitySkin stays truthful
-    // without promising a texture the wire never carries.
-    npc->setSkin(entity::Human::defaultSkinId(), entity::Human::defaultSkinData());
-    npc->setNoAi(noAi);
-    // Blank or non-renderable ids resolve to the villager — the era NPC
-    // body whose renderer every 0.15.10 client proves. Only ids the
-    // client table renders reach the wire, so a garbage argument can
-    // never produce an invisible body.
-    npc->setEntityFaceType(entity::isValidMobType(entityType)
-                               ? entityType
-                               : kNpcDefaultEntityFaceType);
-    // spawnEntityObject allocates the real eid and stamps it onto the
-    // object (setRuntimeId), so the returned id and the body agree.
-    return spawnEntityObject(std::move(npc), 0, registry::EntityWireKind::HumanNpc, x, y,
-                             z);
 }
 
 bool World::spawnEntityTo(int64_t eid, Player* viewer) {

@@ -837,30 +837,26 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // record + object slot, fires EntitySpawnEvent and shows the body
     // to the current chunk viewers. Returns the eid, or -1 when the
     // event was cancelled / the cap is hit.
+    //
+    // This is the ONE generic creation path: a plugin builds its entity
+    // (a plain entity::Human body, its own Human subclass, an item drop,
+    // anything), configures it through the public Entity/Human surface
+    // (setNameTag, setSkin, setNoAi, setHeldItem, setArmorAt, ...), and
+    // hands it here with the registry wire kind that should present it.
+    // HumanNpc-kind bodies ride the player-list face (the only
+    // protocol-84 channel that renders a remote human with a custom
+    // skin); Mob-kind bodies ride one AddEntityPacket whose model is
+    // @p wireType (e.g. the villager id for the era NPC silhouette);
+    // Item-kind bodies ride the item-entity packet. A human body with
+    // blank or odd-sized skin fields resolves them to the canonical
+    // default at the spawn - an empty blob in the player-list ADD entry
+    // crashes the 0.15.10 client.
+    // @p yaw/@p pitch stamp the body's starting orientation onto both
+    // the record and the object (the record's head yaw follows the body
+    // yaw), and they persist with the row like every other body field.
     int64_t spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wireType,
                               registry::EntityWireKind kind, double x, double y, double z,
                               float yaw = 0.0f, float pitch = 0.0f);
-    // Core-provided NPC (a named, skinned Human with NoAI): the Lua and
-    // SDK path for "plugin NPC" without a C++ subclass. The body rides
-    // the player-list wire face (the only protocol-84 channel that
-    // renders a remote human with a custom skin).
-    int64_t spawnHuman(double x, double y, double z, const std::string& name,
-                       const std::string& skinId = "", const std::string& skinData = "",
-                       bool noAi = true);
-    // The same core NPC through the ENTITY wire face: the body is one
-    // plain AddEntityPacket — never a PlayerListPacket entry, never an
-    // AddPlayerPacket — so the pause-menu player list is untouched by
-    // construction and no client skin cache is involved. The model is
-    // the @p entityType mob (a protocol-84 network id the client
-    // renders; blanks and non-renderable ids resolve to the villager,
-    // the era NPC body) drawn with its fixed client texture: a custom
-    // skin has no wire channel on this face (protocol 84 delivers skins
-    // only through the player-list ADD entry — see
-    // docs/plugin-api/npc-wire-modes.md). Nametag, NoAI, damage,
-    // movement, persistence and the entity-id contract are exactly
-    // spawnHuman's.
-    int64_t spawnHumanEntityFace(double x, double y, double z, const std::string& name,
-                                 bool noAi = true, int32_t entityType = -1);
     // Per-viewer spawn/despawn (PMMP spawnTo/despawnFrom): (re-)sends
     // the entity's add face to exactly one viewer (with the knowsMob
     // dedup), or removes the client copy for one viewer.

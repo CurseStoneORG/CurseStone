@@ -45,8 +45,9 @@ local manMs = (t2 - t1) * 1000
 log.info(string.format("[TestLuaSurface] benchmark: generated=%.2fms manual=%.2fms (%d calls each)",
                        genMs, manMs, runs))
 
--- 3. Stale handles: spawn a real NPC body through the factory path
---    (spawnHuman), take the entity object handle, despawn it, and
+-- 3. Stale handles: spawn a real entity object through the generic
+--    factory path (spawnEntity on a registered type), take the entity
+--    object handle, despawn it, and
 --    confirm the handle refuses to work WITH the stale error.
 -- NpcDemo registered the greeter factory type (id 95) in this boot: the
 -- spawn builds a REAL entity object, so the handle below is live.
