@@ -52,7 +52,11 @@ typedef std::unique_ptr<Biome> BiomePtr;
 class CS_API Biome {
 public:
 
-	static const Color DEFAULT_WATER_COLOR, DEFAULT_UNDERWATER_COLOR;
+	// One declarator per line: MSVC exports only the first name of a
+	// multi-declarator declaration inside a dll-interface class and rejects
+	// the rest with C2487.
+	static const Color DEFAULT_WATER_COLOR;
+	static const Color DEFAULT_UNDERWATER_COLOR;
 
 	static const int MUTATED_OFFSET = 128;
 	static const int BIOMES_COUNT = 256;
