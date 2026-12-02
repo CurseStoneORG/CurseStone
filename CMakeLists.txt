@@ -395,21 +395,6 @@ find_package(ZLIB REQUIRED)
 
 target_link_libraries(cursestone-sdk PRIVATE ZLIB::ZLIB)
 
-# ---- Optional LevelDB ----
-include(${CMAKE_SOURCE_DIR}/cmake/FindLevelDB.cmake)
-
-if(LEVELDB_FOUND)
-    target_link_libraries(cursestone-sdk PRIVATE ${LEVELDB_LIBRARIES})
-
-    target_include_directories(cursestone-sdk PRIVATE
-        ${LEVELDB_INCLUDE_DIRS}
-    )
-
-    target_compile_definitions(cursestone-sdk PRIVATE
-        CURSESTONE_LEVELDB=1
-    )
-endif()
-
 # ---- POSIX dl ----
 if(UNIX)
     target_link_libraries(cursestone-sdk PRIVATE dl)

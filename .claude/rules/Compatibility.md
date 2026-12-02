@@ -22,14 +22,14 @@ The repository declares no minimum Windows OS version (no `_WIN32_WINNT`/`NTDDI`
 - File-system calls: `utils/PlatformCompat.h`. Sockets: `network/raklib/UDPServerSocket.cpp` (Winsock2 before `windows.h`; `WIN32_LEAN_AND_MEAN`, `NOMINMAX`).
 - Crash backtraces: `CurseStone.cpp`/`CrashDump.cpp` pick `execinfo.h` on glibc/macOS and `_Unwind_Backtrace` on Android; `<execinfo.h>` is unavailable on older NDKs.
 - Terminal/logging: `utils/Terminal.cpp`, `logger/AsyncMainLogger.cpp`.
-- Build: `cmake/Android.cmake`, `cmake/Windows.cmake`, `cmake/FindLevelDB.cmake` (LevelDB is optional).
+- Build: `cmake/Android.cmake`, `cmake/Windows.cmake`.
 - Networking, protocol and world-format changes: read `CONTRIBUTING.md` "Protocol 84 notes" (block positions are signed `int32_t`; entity positions are `float` on the wire and `double` internally) and keep wire formats unchanged unless the task is to change them.
 
 ## Build-variant facts to respect
 - Default CMake build is Release; CI uses Release, the `linux-debug` preset exists for Debug.
 - A change that compiles on Linux can still break MSVC or the NDK; platform-specific sources live in `cmake/`.
 - `build_local.sh` is a GCC/Clang-only shortcut (`-std=c++20 -O2 -g -w -Isrc -Ithird_party/lua`, links `-lpthread -lz -ldl -rdynamic`). It passes `-w`, so it hides warnings; never use it to claim "no new warnings". It is not proof of CMake, Windows or Android compatibility.
-- LevelDB is optional everywhere: code must compile with `CURSESTONE_LEVELDB=0`.
+- The leveldb world backend is self-contained (`world/format/leveldb/`, no external LevelDB library) and selected by `world.format: leveldb`; it is experimental (see `docs/experimental/world-storage-leveldb.md`).
 - `release.yml` packages zips for Linux x86_64, Linux ARM64, Android ARM64 and Windows x86_64, adding `start.sh` (Linux/Android) or `start.bat` (Windows); `Build.yml`'s tag release attaches the four binaries. Changing binary names or the working-directory layout affects these scripts and workflows.
 - Working-directory contract: `server.properties`, `cursestone.yml`, `server.log`, `plugins/`, `data_pl/`, world folder are all relative to the launch directory (`Server::start(dataPath)`); keep that stable on all platforms.
 

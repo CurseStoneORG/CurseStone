@@ -57,11 +57,6 @@
 #define CURSESTONE_TICK_RATE 20 // Ticks per second (server tick loop).
 #define CURSESTONE_TICK_MS 50   // Milliseconds per tick.
 
-// Build information.
-#ifndef CURSESTONE_LEVELDB
-#define CURSESTONE_LEVELDB 0
-#endif
-
 namespace cursestone {
 
 // Common forward declarations to break circular dependencies.

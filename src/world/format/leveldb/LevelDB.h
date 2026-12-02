@@ -68,6 +68,11 @@ class Tag;
 
 namespace cursestone::world::format::leveldb {
 
+// EXPERIMENTAL CODE: in full development
+// The whole format/leveldb backend (provider, DBEngine, chunk codec)
+// shares this status: it is opt-in (CURSESTONE_LEVELDB=0 by default)
+// and its round trip against real device worlds is still being
+// verified. See docs/experimental/world-storage-leveldb.md.
 class LevelDB : public WorldProvider {
   public:
     LevelDB();

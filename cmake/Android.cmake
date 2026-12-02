@@ -34,7 +34,7 @@
 #     -DANDROID_PLATFORM=android-24
 #
 # El workflow de GitHub Actions usa el toolchain oficial del NDK y pasa
-# ZLIB_ROOT y LEVELDB_* apuntando a las librerías estáticas pre-compiladas.
+# ZLIB_ROOT apuntando a la librería estática pre-compilada.
 
 # API mínima: Android 7.0 (API 24) — soporta C++20 con Clang del NDK r26+
 if(NOT ANDROID_PLATFORM)
