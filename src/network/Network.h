@@ -53,6 +53,16 @@ class CS_API Network {
     explicit Network(Server* server) : server_(server) {
     }
 
+    // A Network owns its interfaces and sessions (unique_ptr containers), so
+    // copying one is never valid. MSVC still generates the exported implicit
+    // copy assignment of a dllexport class and rejects the body it instantiates
+    // (C2280); closing the copy operations keeps that out of the build and
+    // moving available.
+    Network(const Network&) = delete;
+    Network& operator=(const Network&) = delete;
+    Network(Network&&) = default;
+    Network& operator=(Network&&) = default;
+
     // Register / lookup interfaces by string name ("raklib", "query", "rcon").
     void registerInterface(std::unique_ptr<SourceInterface> iface);
     SourceInterface* getInterface(const std::string& name);

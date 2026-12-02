@@ -104,6 +104,15 @@ class CS_API PathFinder {
           can_open_doors_(canOpenDoors), avoid_water_(avoidWater),
           can_float_(canFloat) {}
 
+    // The open/closed node maps are unique_ptr containers: a copy is never
+    // valid. MSVC generates the exported implicit copy assignment of a
+    // dllexport class and rejects the body it instantiates (C2280), so the
+    // copy operations are closed here and moving stays available.
+    PathFinder(const PathFinder&) = delete;
+    PathFinder& operator=(const PathFinder&) = delete;
+    PathFinder(PathFinder&&) = default;
+    PathFinder& operator=(PathFinder&&) = default;
+
     // The navigation toggles the flags at runtime (RestrictSunGoal /
     // FloatGoal), the era setters did the same on PathNavigation and the
     // finder was rebuilt; the port keeps one finder with live flags.

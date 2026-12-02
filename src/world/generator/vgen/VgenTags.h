@@ -52,6 +52,13 @@ public:
 	std::string mName;
 	CompoundTag() = default;
 	explicit CompoundTag(const std::string& name) : mName(name) {}
+	// The child maps hold unique_ptr, so a copy is never valid. MSVC
+	// generates the exported implicit copy assignment of a dllexport class
+	// and rejects the body it instantiates (C2280).
+	CompoundTag(const CompoundTag&) = delete;
+	CompoundTag& operator=(const CompoundTag&) = delete;
+	CompoundTag(CompoundTag&&) = default;
+	CompoundTag& operator=(CompoundTag&&) = default;
 	bool contains(const std::string& k) const {
 		return mInts.count(k) || mFloats.count(k) || mStrings.count(k) ||
 		       mArrays.count(k) || mChildren.count(k) || mLists.count(k) ||
@@ -114,6 +121,15 @@ private:
 
 class CS_API ListTag : public Tag {
 public:
+	// mTags holds unique_ptr, so a copy is never valid. MSVC generates the
+	// exported implicit copy assignment of a dllexport class and rejects the
+	// body it instantiates (C2280).
+	ListTag() = default;
+	ListTag(const ListTag&) = delete;
+	ListTag& operator=(const ListTag&) = delete;
+	ListTag(ListTag&&) = default;
+	ListTag& operator=(ListTag&&) = default;
+
 	std::vector<std::unique_ptr<Tag>> mTags;
 	void add(std::unique_ptr<CompoundTag> t) { mTags.push_back(std::move(t)); }
 	template <typename T>

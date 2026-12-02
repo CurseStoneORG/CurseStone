@@ -30,6 +30,16 @@
 namespace cursestone {
 class CS_API SimpleCommandMap : public CommandMap {
   public:
+    // Owns its commands through unique_ptr containers, so a copy is never
+    // valid. MSVC generates the exported implicit copy assignment of a
+    // dllexport class and rejects the body it instantiates (C2280), so the
+    // copy operations are closed here and moving stays available.
+    SimpleCommandMap() = default;
+    SimpleCommandMap(const SimpleCommandMap&) = delete;
+    SimpleCommandMap& operator=(const SimpleCommandMap&) = delete;
+    SimpleCommandMap(SimpleCommandMap&&) = default;
+    SimpleCommandMap& operator=(SimpleCommandMap&&) = default;
+
     bool registerCommand(std::unique_ptr<Command> cmd) override;
     // Reemplaza un comando existente por este (o lo registra normal si
     // el nombre no existia). El comando desplazado queda guardado como
