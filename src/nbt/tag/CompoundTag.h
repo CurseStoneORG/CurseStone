@@ -40,6 +40,17 @@ struct CS_API CompoundEntry {
     Tag* tag; // owned
 };
 
+// MSVC wants the export attribute on the FIRST declaration of a function: a
+// plain declaration followed by a CS_API one is C2375 "redefinition;
+// different linkage", and the friend declarations inside CompoundTag below
+// cannot portably carry it. So the four friends are declared (and exported)
+// here, before the class; the lines inside the class just name them, and the
+// documented declarations further down are plain redeclarations.
+CS_API bool set(Tag* c, const char* name, Tag* child);
+CS_API bool set_moved(Tag* c, std::string&& name, Tag* child);
+CS_API const Tag*get(const Tag* c, const char* name);
+CS_API bool remove(Tag* c, const char* name);
+
 class CS_API CompoundTag : public Tag {
   public:
     explicit CompoundTag(const char* name = nullptr) : Tag(TAG_COMPOUND) {
