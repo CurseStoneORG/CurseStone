@@ -1,17 +1,17 @@
 # Doxyfile for CurseStone
 #
-# Verified against Doxygen 1.9.1 (the version installed in this workspace).
-# Options not listed here use Doxygen defaults. Output goes to build/docs/,
-# which is already covered by .gitignore (build/), so generated HTML never
-# lands in the source tree.
+# Verified against Doxygen 1.18.0 (official linux binary). Options not
+# listed here use Doxygen defaults. Output goes to build/docs/, which is
+# already covered by .gitignore (build/), so generated HTML never lands in
+# the source tree.
 #
 # Usage:
 #   mkdir -p build/docs
 #   doxygen Doxyfile
 #   open build/docs/html/index.html
 #
-# (mkdir is required: Doxygen 1.9.1 creates the output directory but not
-# missing parent directories.)
+# (mkdir is required: Doxygen creates the output directory but not missing
+# parent directories.)
 
 # ---------------------------------------------------------------------------
 # Project
@@ -28,11 +28,16 @@ STRIP_FROM_PATH        = .
 # ---------------------------------------------------------------------------
 # Input
 # ---------------------------------------------------------------------------
-# Project-owned C/C++ sources plus the top-level Markdown documents.
-# third_party/ (bundled Lua 5.4) and generated/build directories are excluded.
+# Project-owned C/C++ sources plus the top-level Markdown documents. The
+# public plugin-SDK headers (include/cursestone/) are the plugin-facing API
+# and are always read. third_party/ (bundled Lua 5.4), generated/build
+# directories and docs/experimental/ are excluded: the experimental
+# documentation must never appear as official production API documentation.
+# To build a SEPARATE experimental doc set, copy this Doxyfile, point INPUT
+# at docs/experimental and OUTPUT_DIRECTORY at build/docs-experimental.
 INPUT                   = README.md \
                           CONTRIBUTING.md \
-                          docs/BUILDING.md \
+                          include \
                           docs \
                           src
 FILE_PATTERNS           = *.c \
@@ -47,7 +52,8 @@ RECURSIVE               = YES
 EXCLUDE                 = third_party
 EXCLUDE_PATTERNS        = build/* \
                           */__pycache__/* \
-                          src/legacy/*
+                          src/legacy/* \
+                          docs/experimental/*
 EXCLUDE_SYMBOLS         =
 INPUT_ENCODING          = UTF-8
 

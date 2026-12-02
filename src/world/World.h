@@ -823,37 +823,56 @@ class CS_API World : public std::enable_shared_from_this<World> {
     bool removeMob(int64_t id, const char* despawnCause = "removed");
 
     // ----- Plugin entity objects (F10) -----
-    // Registry factories hand the world REAL entity::Entity subclasses
-    // (plugin-built, cs::registries::registerEntityType overload). The
-    // record carries identity + wire index; the object carries the
-    // plugin's game logic. The same eid addresses both.
-    // The live object for @p eid, or null when the id is a vanilla mob
-    // record (or unknown). The shared_ptr keeps the body alive across
-    // the plugin's own tick callbacks.
+    /**
+     * @brief The live plugin entity object behind a record id.
+     *
+     * @return The live object for @p eid, or null when the id is a vanilla
+     *         mob record (or unknown). The shared_ptr keeps the body alive
+     *         across the plugin's own tick callbacks.
+     */
     std::shared_ptr<entity::Entity> entityObject(int64_t eid);
-    // Snapshot of every live plugin entity object in this world.
+    /**
+     * @brief Snapshot of every live plugin entity object in this world.
+     */
     std::vector<std::shared_ptr<entity::Entity>> entityObjects();
-    // Spawns the (already-built) plugin entity object: allocates the
-    // record + object slot, fires EntitySpawnEvent and shows the body
-    // to the current chunk viewers. Returns the eid, or -1 when the
-    // event was cancelled / the cap is hit.
-    //
-    // This is the ONE generic creation path: a plugin builds its entity
-    // (a plain entity::Human body, its own Human subclass, an item drop,
-    // anything), configures it through the public Entity/Human surface
-    // (setNameTag, setSkin, setNoAi, setHeldItem, setArmorAt, ...), and
-    // hands it here with the registry wire kind that should present it.
-    // HumanNpc-kind bodies ride the player-list face (the only
-    // protocol-84 channel that renders a remote human with a custom
-    // skin); Mob-kind bodies ride one AddEntityPacket whose model is
-    // @p wireType (e.g. the villager id for the era NPC silhouette);
-    // Item-kind bodies ride the item-entity packet. A human body with
-    // blank or odd-sized skin fields resolves them to the canonical
-    // default at the spawn - an empty blob in the player-list ADD entry
-    // crashes the 0.15.10 client.
-    // @p yaw/@p pitch stamp the body's starting orientation onto both
-    // the record and the object (the record's head yaw follows the body
-    // yaw), and they persist with the row like every other body field.
+    /**
+     * @brief Spawns an already-built plugin entity object — the ONE
+     *        generic creation path.
+     *
+     * @details Registry factories hand the world REAL entity::Entity
+     * subclasses (plugin-built, via the cs::registries::registerEntityType
+     * overload); the record carries identity + wire index and the object
+     * carries the plugin's game logic, addressed by the same eid. A plugin
+     * builds its entity (a plain entity::Human body, its own Human
+     * subclass, an item drop — anything), configures it through the public
+     * Entity/Human surface (setNameTag, setSkin, setNoAi, setHeldItem,
+     * setArmorAt, ...), and hands it here with the registry wire kind that
+     * should present it. HumanNpc-kind bodies ride the player-list face
+     * (the only protocol-84 channel that renders a remote human with a
+     * custom skin); Mob-kind bodies ride one AddEntityPacket whose model is
+     * @p wireType (e.g. the villager id for the era NPC silhouette);
+     * Item-kind bodies ride the item-entity packet. A human body with
+     * blank or odd-sized skin fields resolves them to the canonical
+     * default at the spawn — an empty blob in the player-list ADD entry
+     * crashes the 0.15.10 client.
+     *
+     * @param obj       The built entity object; the world takes ownership
+     *                  of the slot (the plugin keeps its shared_ptr for
+     *                  game-logic access).
+     * @param wireType  The protocol-84 network id the Mob-kind face draws
+     *                  with; ignored by the other faces.
+     * @param kind      The registry wire kind presenting the body.
+     * @param x,y,z     Feet position of the spawn.
+     * @param yaw       Starting head/body yaw; stamps both the record and
+     *                  the object and persists with the row.
+     * @param pitch     Starting pitch; same persistence as @p yaw.
+     *
+     * @return The entity id, or -1 when EntitySpawnEvent was cancelled or
+     *         the entity cap is hit.
+     *
+     * @note Fires EntitySpawnEvent before the body is shown; a cancelled
+     *       event leaves no record and no object slot.
+     */
     int64_t spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wireType,
                               registry::EntityWireKind kind, double x, double y, double z,
                               float yaw = 0.0f, float pitch = 0.0f);
