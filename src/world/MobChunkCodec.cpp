@@ -28,6 +28,7 @@
 
 #include "entity/EntityTypes.h"
 #include "nbt/NBT.h"
+#include "nbt/tag/ByteArrayTag.h"
 #include "nbt/tag/CompoundTag.h"
 #include "nbt/tag/FloatTag.h"
 #include "nbt/tag/ListTag.h"
@@ -45,11 +46,35 @@ namespace {
 constexpr double kMaxCoord = 30000000.0;
 constexpr float kMaxSavedHealth = 4096.0f;
 
+// The row-kind byte ("Kind" tag): 0 is the vanilla sentinel - a mob
+// record with no object body - and every object row writes its record's
+// registry::EntityWireKind value plus one, so the sentinel can never
+// collide with a plugin row and the mapping stays a single rule.
+constexpr uint8_t kRowVanilla = kPersistedRowVanilla;
+constexpr uint8_t kRowMobObject = kPersistedRowMobObject;
+constexpr uint8_t kRowHumanBody = kPersistedRowHumanBody;
+constexpr uint8_t kRowItemObject = kPersistedRowItemObject;
+constexpr uint8_t kMaxRowKind = kRowItemObject;
+
+// The id marker of an object row whose registry id is 0 or whose type
+// name the registry no longer answers (a player-face human body carries
+// no registry id by design). Decoding never special-cases it: the
+// object-row path resolves the name and falls back to type 0, which is
+// exactly the row that wrote it.
+constexpr const char* kHumanBodyMarker = "human";
+constexpr const char* kUnknownObjectMarker = "plugin";
+
 // Structural sanity + rotation wrap for one decoded row. Returns false
-// when the row must be dropped.
-bool sanitizeMob(PersistedMob* m) {
-    if (m->type <= 0 || m->type > 1000000)
+// when the row must be dropped. Vanilla rows demand a live registry id;
+// object rows carry the id their wire face needs (a human body may ride
+// 0 - the player-list face never reads it).
+bool sanitizeRow(PersistedMob* m) {
+    if (m->row_kind == kRowVanilla) {
+        if (m->type <= 0 || m->type > 1000000)
+            return false;
+    } else if (m->type < 0 || m->type > 1000000) {
         return false;
+    }
     if (!std::isfinite(m->x) || !std::isfinite(m->y) || !std::isfinite(m->z) ||
         !std::isfinite(m->yaw) || !std::isfinite(m->pitch) ||
         !std::isfinite(m->head_yaw) ||
@@ -79,6 +104,51 @@ float listFloat(const nbt::Tag* list, size_t index, float fallback) {
     return static_cast<const nbt::FloatTag*>(e)->value;
 }
 
+// Reads the geometry + health half every row shape shares.
+void readGeometry(const nbt::Tag* root, PersistedMob* m) {
+    m->x = listFloat(nbt::get(root, "Pos"), 0, (float)0.0);
+    m->y = listFloat(nbt::get(root, "Pos"), 1, (float)0.0);
+    m->z = listFloat(nbt::get(root, "Pos"), 2, (float)0.0);
+    m->yaw = listFloat(nbt::get(root, "Rotation"), 0, 0.0f);
+    m->pitch = listFloat(nbt::get(root, "Rotation"), 1, 0.0f);
+    // Rows saved before the head-sync work carry no HeadYaw: the head
+    // rode the body rotation, which is exactly the fallback.
+    m->head_yaw = nbt::get_float(root, "HeadYaw", m->yaw);
+    m->health = nbt::get_float(root, "Health", 0.0f);
+    m->max_health = nbt::get_float(root, "MaxHealth", 0.0f);
+}
+
+// Reads the custom-skin bytes of a row. Skin data is binary RGBA and
+// regularly contains 0x00 bytes: the byte-array tag is the exact-bytes
+// channel this code writes, and the string tag is the legacy channel
+// worlds saved by older builds wrote (their blobs were already
+// C-string-truncated at the first 0x00 - reading them back verbatim
+// lets the restore's wire-size check decide their fate, exactly as
+// those builds did).
+void readSkinData(const nbt::Tag* root, std::string* out) {
+    const nbt::Tag* tag = nbt::get(root, "SkinData");
+    if (!tag) {
+        out->clear();
+        return;
+    }
+    size_t len = 0;
+    if (nbt::type_of(tag) == nbt::TAG_BYTE_ARRAY) {
+        if (const uint8_t* bytes = nbt::byte_array_data(tag, &len)) {
+            out->assign(reinterpret_cast<const char*>(bytes), len);
+            return;
+        }
+        out->clear();
+        return;
+    }
+    if (nbt::type_of(tag) == nbt::TAG_STRING) {
+        const char* s = nbt::get_string(root, "SkinData", "");
+        if (s)
+            *out = s;
+        return;
+    }
+    out->clear();
+}
+
 // Field format of one legacy mobs.dat line: type x y z yaw pitch health
 // max_health.
 constexpr int kLegacyLineFields = 8;
@@ -93,7 +163,36 @@ bool parseLegacyMobLine(const char* line, PersistedMob* out) {
         return false;
     m.type = type;
     m.head_yaw = m.yaw; // Legacy rows carry one rotation; the head rode it.
-    if (!sanitizeMob(&m))
+    if (!sanitizeRow(&m))
+        return false;
+    *out = m;
+    return true;
+}
+
+// Decodes one legacy "npc" row (the pre-generic builds' specialized NPC
+// marker). Read-only compatibility: nothing writes this shape anymore,
+// but an old world's bodies must still come back. The old face contract
+// maps onto the generic row kinds - a row without a FaceType byte rode
+// the player-list face (a human body, wire id 0), a row with one rode
+// the AddEntityPacket face of that mob id (a mob-kind object).
+bool decodeLegacyNpcRow(const nbt::Tag* root, PersistedMob* out) {
+    PersistedMob m;
+    m.name_tag = nbt::get_string(root, "Nametag", "");
+    m.skin_id = nbt::get_string(root, "SkinId", "");
+    readSkinData(root, &m.skin_data);
+    m.no_ai = nbt::get_byte(root, "NoAI", 1) != 0;
+    // Face: absent (0) = the player face, every pre-entity-face row's
+    // exact shape. A positive byte is the entity network id the body
+    // drew with; the restore re-validates it against the registry.
+    if (const uint8_t face = (uint8_t)nbt::get_byte(root, "FaceType", 0); face >= 1) {
+        m.row_kind = kRowMobObject;
+        m.type = (int32_t)face;
+    } else {
+        m.row_kind = kRowHumanBody;
+        m.type = 0;
+    }
+    readGeometry(root, &m);
+    if (!sanitizeRow(&m))
         return false;
     *out = m;
     return true;
@@ -103,7 +202,15 @@ bool parseLegacyMobLine(const char* line, PersistedMob* out) {
 
 std::vector<uint8_t> MobChunkCodec::encodeBlob(const PersistedMob& mob) {
     nbt::CompoundTag root("");
-    nbt::set_string(&root, "id", entity::mobTypeName(mob.type));
+    // Object rows may carry a type the registry does not name (a
+    // player-face human body has no registry id at all): the marker
+    // keeps the row well-formed and the Kind tag carries the semantics.
+    const char* typeName = entity::mobTypeName(mob.type);
+    if (!typeName || typeName[0] == '\0') {
+        typeName = mob.row_kind == kRowHumanBody ? kHumanBodyMarker
+                                                 : kUnknownObjectMarker;
+    }
+    nbt::set_string(&root, "id", typeName);
 
     nbt::Tag* pos = new nbt::ListTag("Pos", nbt::TAG_FLOAT);
     nbt::append(pos, new nbt::FloatTag((float)mob.x));
@@ -118,11 +225,34 @@ std::vector<uint8_t> MobChunkCodec::encodeBlob(const PersistedMob& mob) {
 
     // Head facing: an optional tag so pre-head-sync readers just ignore
     // it and post-head-sync readers fall back to the body yaw when it is
-    // missing — no world-format break in either direction.
+    // missing - no world-format break in either direction.
     nbt::set_float(&root, "HeadYaw", mob.head_yaw);
 
     nbt::set_float(&root, "Health", mob.health);
     nbt::set_float(&root, "MaxHealth", mob.max_health);
+
+    if (mob.row_kind != kRowVanilla) {
+        // Object-row tags. Written unconditionally where absence has a
+        // meaning (Kind, NoAI) and only when populated where absence is
+        // the compact form (Nametag, the skin pair), so an untouched
+        // roster always byte-compares equal.
+        nbt::set_byte(&root, "Kind", (int8_t)mob.row_kind);
+        nbt::set_byte(&root, "NoAI", mob.no_ai ? 1 : 0);
+        if (!mob.name_tag.empty())
+            nbt::set_string(&root, "Nametag", mob.name_tag.c_str());
+        if (!mob.skin_id.empty())
+            nbt::set_string(&root, "SkinId", mob.skin_id.c_str());
+        // The exact RGBA bytes - a byte array, never a C string: skin
+        // data is binary and carries 0x00 bytes the string helpers
+        // would truncate.
+        if (!mob.skin_data.empty()) {
+            nbt::set(&root, "SkinData",
+                     new nbt::ByteArrayTag("SkinData",
+                                           reinterpret_cast<const uint8_t*>(
+                                               mob.skin_data.data()),
+                                           mob.skin_data.size()));
+        }
+    }
 
     std::vector<uint8_t> buf;
     nbt::write(&root, /*little_endian=*/true, buf);
@@ -140,24 +270,48 @@ bool MobChunkCodec::decodeBlob(const uint8_t* data, size_t len, PersistedMob* ou
 
     PersistedMob m;
     const char* name = nbt::get_string(root, "id", "");
-    if (!name || name[0] == '\0' ||
-        !entity::mobTypeFromName(name, &m.type)) {
+    if (!name || name[0] == '\0') {
         delete root;
         return false;
     }
-    m.x = listFloat(nbt::get(root, "Pos"), 0, (float)0.0);
-    m.y = listFloat(nbt::get(root, "Pos"), 1, (float)0.0);
-    m.z = listFloat(nbt::get(root, "Pos"), 2, (float)0.0);
-    m.yaw = listFloat(nbt::get(root, "Rotation"), 0, 0.0f);
-    m.pitch = listFloat(nbt::get(root, "Rotation"), 1, 0.0f);
-    // Rows saved before the head-sync work carry no HeadYaw: the head
-    // rode the body rotation, which is exactly the fallback.
-    m.head_yaw = nbt::get_float(root, "HeadYaw", m.yaw);
-    m.health = nbt::get_float(root, "Health", 0.0f);
-    m.max_health = nbt::get_float(root, "MaxHealth", 0.0f);
+    // Object rows carry their wire kind; every row without a Kind tag
+    // (and every vanilla row) is a plain mob record. Kind decides the
+    // path BEFORE the name resolves: object rows may carry a marker (a
+    // player-face human body has no registry id) or a type whose plugin
+    // is not loaded, and both still restore through the World's generic
+    // fallback instead of vanishing.
+    const uint8_t kind = (uint8_t)nbt::get_byte(root, "Kind", 0);
+    if (kind > kRowVanilla && kind <= kMaxRowKind) {
+        m.row_kind = kind;
+        // The registry name resolves when the type is known; a marker or
+        // an unloaded plugin name leaves type 0 (sanitize allows it for
+        // object rows).
+        entity::mobTypeFromName(name, &m.type);
+        m.name_tag = nbt::get_string(root, "Nametag", "");
+        m.skin_id = nbt::get_string(root, "SkinId", "");
+        readSkinData(root, &m.skin_data);
+        m.no_ai = nbt::get_byte(root, "NoAI", 0) != 0;
+    } else {
+        // The legacy "npc" marker is not a registry name: those rows
+        // decode through their own (read-only) shape onto the generic
+        // kinds.
+        if (std::strcmp(name, "npc") == 0) {
+            const bool ok = decodeLegacyNpcRow(root, &m);
+            delete root;
+            if (!ok)
+                return false;
+            *out = m;
+            return true;
+        }
+        if (!entity::mobTypeFromName(name, &m.type)) {
+            delete root;
+            return false;
+        }
+    }
+    readGeometry(root, &m);
     delete root;
 
-    if (!sanitizeMob(&m))
+    if (!sanitizeRow(&m))
         return false;
     *out = m;
     return true;
