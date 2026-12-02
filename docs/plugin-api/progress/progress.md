@@ -1721,3 +1721,26 @@ GONE, and their responsibilities ride the generic layers:
 Commits: adc17f8 (generic persistence) + 8003059 (getPlayerSkin) +
 ef9483e (NPC system removal) + 73058eb (EntityProbe generic path) +
 this entry, pushed on refactor-plugin-api.
+
+## Experimental NPC persistence compat removed — DONE
+
+- Policy point (AGENTS.md): the specialized NPC system was internal
+  development-team work, never a published release feature (verified
+  against the release tags — `v1.0.3-beta` predates it), so its
+  dev-era data needs no compatibility reader.
+- REMOVED: `decodeLegacyNpcRow` and the `id="npc"` marker branch in
+  `MobChunkCodec::decodeBlob`. A row no registry answers on the plain
+  path is dropped and the next save rewrites the roster without it.
+  The generic row (`Kind` tag + object fields), the vanilla rows,
+  `loadLegacyMobsDat` (the pre-region mobs.dat importer — a different,
+  non-NPC mechanism) and the skin byte-array + string-fallback pair
+  are untouched.
+- Tests: `tools/entity_persistence_check.cpp` sections 4a/4b became one
+  rejection section — both historical npc-row shapes must NOT decode;
+  18 checks, ALL PASS (no server boot). Full build clean (584 targets).
+- Docs synced: `docs/plugin-api/npc-wire-modes.md` (section 4),
+  `changelogs/api-v2.0.0/english.md` + `spanish.md` (persistence
+  bullet), the `World.cpp` restore comment and the codec header
+  comment.
+
+Commits: this change, pushed on refactor-plugin-api.

@@ -30,8 +30,9 @@
 //      with the exact byte count and content, plus nametag, SkinId, NoAI,
 //      position, rotation, head yaw and health.
 //   3. The on-disk skin channel is a BYTE_ARRAY tag, never a C string.
-//   4. Legacy "npc" rows (the pre-generic builds' marker) decode onto the
-//      generic row kinds - player-face rows and FaceType rows alike.
+//   4. Legacy "npc" rows (the pre-generic builds' experimental marker) are
+//      rejected: the specialized NPC persistence was retired, not
+//      preserved, and a retired row never leaks back into the roster.
 //   5. Corrupt rows are dropped, never crash and never leak into the
 //      roster (NaN positions, world-bound violations, zero health).
 //   6. The chunk roster write path (writeChunkEntities) round-trips a
@@ -175,14 +176,12 @@ int main() {
         expect(skinOk, "skin bytes survive exactly (size + every byte, 0x00 included)");
     }
 
-    // ---- 4a. Legacy "npc" player-face row (the old marker, no FaceType) ----
+    // ---- 4. Legacy "npc" rows (the retired experimental marker) are
+    // rejected in both of their historical shapes: without a FaceType
+    // byte (the player-face row) and with one (the entity-face row).
     {
-        // Hand-built with the OLD writer's exact shape: TAG_String skin
-        // (already truncated in the old world), Nametag always written.
-        // The truncation is the real-world one: the old writer stopped at
-        // the first 0x00 byte, so the stored blob is whatever prefix of
-        // the texture preceded the first transparent pixel - opaque first
-        // pixel, cut at the next one.
+        // Player-face shape: the exact fields the old writer put on the
+        // wire, including a C-string-truncated TAG_String skin.
         std::string legacySkin = makeSkin();
         legacySkin[0] = '\x7f';
         legacySkin[1] = '\x51';
@@ -190,67 +189,44 @@ int main() {
         legacySkin[3] = '\xff'; // Opaque first pixel.
         const std::string truncatedSkin = legacySkin.substr(
             0, legacySkin.find_first_of('\x00', 4)); // C-string shape.
-        nbt::CompoundTag root("");
-        nbt::set_string(&root, "id", "npc");
-        nbt::set_string(&root, "Nametag", "Guard");
-        nbt::set_string(&root, "SkinId", "OldSkin");
-        nbt::set_string(&root, "SkinData", truncatedSkin.c_str());
-        nbt::set_byte(&root, "NoAI", 1);
-        nbt::Tag* pos = new nbt::ListTag("Pos", nbt::TAG_FLOAT);
-        nbt::append(pos, new nbt::FloatTag(8.5f));
-        nbt::append(pos, new nbt::FloatTag(64.0f));
-        nbt::append(pos, new nbt::FloatTag(8.5f));
-        nbt::set(&root, "Pos", pos);
-        nbt::Tag* rot = new nbt::ListTag("Rotation", nbt::TAG_FLOAT);
-        nbt::append(rot, new nbt::FloatTag(45.0f));
-        nbt::append(rot, new nbt::FloatTag(10.0f));
-        nbt::set(&root, "Rotation", rot);
-        nbt::set_float(&root, "HeadYaw", 45.0f);
-        nbt::set_float(&root, "Health", 20.0f);
-        nbt::set_float(&root, "MaxHealth", 20.0f);
-        std::vector<uint8_t> blob;
-        nbt::write(&root, true, blob);
+        auto buildNpcRow = [](const std::string& skin,
+                              bool faceType) {
+            nbt::CompoundTag root("");
+            nbt::set_string(&root, "id", "npc");
+            nbt::set_string(&root, "Nametag", "Guard");
+            nbt::set_string(&root, "SkinId", "OldSkin");
+            if (!skin.empty())
+                nbt::set_string(&root, "SkinData", skin.c_str());
+            nbt::set_byte(&root, "NoAI", 1);
+            if (faceType)
+                nbt::set_byte(&root, "FaceType", 32); // the zombie face.
+            nbt::Tag* pos = new nbt::ListTag("Pos", nbt::TAG_FLOAT);
+            nbt::append(pos, new nbt::FloatTag(8.5f));
+            nbt::append(pos, new nbt::FloatTag(64.0f));
+            nbt::append(pos, new nbt::FloatTag(8.5f));
+            nbt::set(&root, "Pos", pos);
+            nbt::Tag* rot = new nbt::ListTag("Rotation", nbt::TAG_FLOAT);
+            nbt::append(rot, new nbt::FloatTag(45.0f));
+            nbt::append(rot, new nbt::FloatTag(10.0f));
+            nbt::set(&root, "Rotation", rot);
+            nbt::set_float(&root, "HeadYaw", 45.0f);
+            nbt::set_float(&root, "Health", 20.0f);
+            nbt::set_float(&root, "MaxHealth", 20.0f);
+            std::vector<uint8_t> blob;
+            nbt::write(&root, true, blob);
+            return blob;
+        };
 
+        const std::vector<uint8_t> playerFace =
+            buildNpcRow(truncatedSkin, false);
+        const std::vector<uint8_t> entityFace = buildNpcRow("", true);
         PersistedMob back;
-        const bool ok = MobChunkCodec::decodeBlob(blob.data(), blob.size(),
-                                                  &back) &&
-                        back.row_kind == kPersistedRowHumanBody &&
-                        back.type == 0 && back.name_tag == "Guard" &&
-                        back.skin_id == "OldSkin" &&
-                        back.skin_data == truncatedSkin && back.no_ai &&
-                        back.x == 8.5 && back.yaw == 45.0f &&
-                        back.pitch == 10.0f && back.health == 20.0f;
-        expect(ok, "legacy npc player-face row restores onto the generic shape");
-    }
-
-    // ---- 4b. Legacy "npc" entity-face row (FaceType byte present) ----
-    {
-        nbt::CompoundTag root("");
-        nbt::set_string(&root, "id", "npc");
-        nbt::set_string(&root, "Nametag", "Sentinel");
-        nbt::set_byte(&root, "NoAI", 0);
-        nbt::set_byte(&root, "FaceType", 32); // the zombie face.
-        nbt::Tag* pos = new nbt::ListTag("Pos", nbt::TAG_FLOAT);
-        nbt::append(pos, new nbt::FloatTag(0.0f));
-        nbt::append(pos, new nbt::FloatTag(64.0f));
-        nbt::append(pos, new nbt::FloatTag(0.0f));
-        nbt::set(&root, "Pos", pos);
-        nbt::Tag* rot = new nbt::ListTag("Rotation", nbt::TAG_FLOAT);
-        nbt::append(rot, new nbt::FloatTag(0.0f));
-        nbt::append(rot, new nbt::FloatTag(0.0f));
-        nbt::set(&root, "Rotation", rot);
-        nbt::set_float(&root, "Health", 20.0f);
-        nbt::set_float(&root, "MaxHealth", 20.0f);
-        std::vector<uint8_t> blob;
-        nbt::write(&root, true, blob);
-
-        PersistedMob back;
-        const bool ok = MobChunkCodec::decodeBlob(blob.data(), blob.size(),
-                                                  &back) &&
-                        back.row_kind == kPersistedRowMobObject &&
-                        back.type == 32 && back.name_tag == "Sentinel" &&
-                        !back.no_ai;
-        expect(ok, "legacy npc entity-face row maps to the mob-object kind");
+        expect(!MobChunkCodec::decodeBlob(playerFace.data(),
+                                          playerFace.size(), &back),
+               "legacy npc player-face row is rejected (experimental storage retired)");
+        expect(!MobChunkCodec::decodeBlob(entityFace.data(),
+                                          entityFace.size(), &back),
+               "legacy npc entity-face row is rejected (experimental storage retired)");
     }
 
     // ---- 5. Corrupt rows drop, never crash ----

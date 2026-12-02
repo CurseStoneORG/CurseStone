@@ -43,9 +43,12 @@ CurseStone plugin API generation 2.0.0 (`CURSESTONE_API` moved from
   = one plain `AddEntityPacket` whose model is `wireType`).
 - Persistence is one generic entity row (`MobChunkCodec::PersistedMob`);
   the NPC-only storage route is gone. Rows carry the object fields as
-  optional tags, vanilla rows keep byte-identical output, and worlds
-  saved by pre-generic builds (the `id="npc"` rows) still restore with
-  their full state.
+  optional tags and vanilla rows keep byte-identical output. The
+  experimental pre-generic NPC rows (`id="npc"`) are not decoded: the
+  specialized NPC system was internal development-team work, never a
+  published release feature, so its dev-era rows need no compatibility
+  reader — they are dropped at load and the roster rewrites without
+  them on the next save.
 - FIXED: custom skins turning into `Standard_Custom` after a chunk
   reload or restart. Skin data is binary RGBA with 0x00 bytes, which
   the old `TAG_String` round trip truncated at the first null; the

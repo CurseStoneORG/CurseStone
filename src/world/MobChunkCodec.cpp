@@ -51,7 +51,6 @@ constexpr float kMaxSavedHealth = 4096.0f;
 // registry::EntityWireKind value plus one, so the sentinel can never
 // collide with a plugin row and the mapping stays a single rule.
 constexpr uint8_t kRowVanilla = kPersistedRowVanilla;
-constexpr uint8_t kRowMobObject = kPersistedRowMobObject;
 constexpr uint8_t kRowHumanBody = kPersistedRowHumanBody;
 constexpr uint8_t kRowItemObject = kPersistedRowItemObject;
 constexpr uint8_t kMaxRowKind = kRowItemObject;
@@ -169,35 +168,6 @@ bool parseLegacyMobLine(const char* line, PersistedMob* out) {
     return true;
 }
 
-// Decodes one legacy "npc" row (the pre-generic builds' specialized NPC
-// marker). Read-only compatibility: nothing writes this shape anymore,
-// but an old world's bodies must still come back. The old face contract
-// maps onto the generic row kinds - a row without a FaceType byte rode
-// the player-list face (a human body, wire id 0), a row with one rode
-// the AddEntityPacket face of that mob id (a mob-kind object).
-bool decodeLegacyNpcRow(const nbt::Tag* root, PersistedMob* out) {
-    PersistedMob m;
-    m.name_tag = nbt::get_string(root, "Nametag", "");
-    m.skin_id = nbt::get_string(root, "SkinId", "");
-    readSkinData(root, &m.skin_data);
-    m.no_ai = nbt::get_byte(root, "NoAI", 1) != 0;
-    // Face: absent (0) = the player face, every pre-entity-face row's
-    // exact shape. A positive byte is the entity network id the body
-    // drew with; the restore re-validates it against the registry.
-    if (const uint8_t face = (uint8_t)nbt::get_byte(root, "FaceType", 0); face >= 1) {
-        m.row_kind = kRowMobObject;
-        m.type = (int32_t)face;
-    } else {
-        m.row_kind = kRowHumanBody;
-        m.type = 0;
-    }
-    readGeometry(root, &m);
-    if (!sanitizeRow(&m))
-        return false;
-    *out = m;
-    return true;
-}
-
 } // namespace
 
 std::vector<uint8_t> MobChunkCodec::encodeBlob(const PersistedMob& mob) {
@@ -292,17 +262,10 @@ bool MobChunkCodec::decodeBlob(const uint8_t* data, size_t len, PersistedMob* ou
         readSkinData(root, &m.skin_data);
         m.no_ai = nbt::get_byte(root, "NoAI", 0) != 0;
     } else {
-        // The legacy "npc" marker is not a registry name: those rows
-        // decode through their own (read-only) shape onto the generic
-        // kinds.
-        if (std::strcmp(name, "npc") == 0) {
-            const bool ok = decodeLegacyNpcRow(root, &m);
-            delete root;
-            if (!ok)
-                return false;
-            *out = m;
-            return true;
-        }
+        // A plain row must name a registry type; anything else (a name
+        // no registry answers, a retired experimental marker) is not a
+        // world this build wrote, so the row is dropped and the next
+        // save rewrites the roster without it.
         if (!entity::mobTypeFromName(name, &m.type)) {
             delete root;
             return false;

@@ -221,12 +221,13 @@ The face rides persistence: the generic chunk roster row carries the
 row kind (`Kind` byte, human body = 2, mob-face object = 1) plus
 nametag, skin pair (a `TAG_BYTE_ARRAY` — binary-safe), NoAI flag,
 position, rotation and health. Rows written by the pre-generic builds
-(the legacy `id="npc"` marker) decode onto the same generic shapes: a
-row without a `FaceType` byte restores as a player-face human body, a
-row with one restores as a mob-face object of that model id, both with
-their full state. A stored model id this build cannot render falls back
-to the player-list face at load — a newer world's body stays visible
-instead of vanishing.
+(the `id="npc"` marker of the retired specialized NPC storage) are NOT
+decoded: that storage was internal development-team work, never a
+published release feature, so no compatibility reader is kept. A
+retired row is dropped at load and the next save rewrites the roster
+without it; everything a plugin stores through the generic row shape
+restores with its full state, and a stored model id this build cannot
+render falls back to the player-list face at load.
 
 ## 5. Header change and ABI
 

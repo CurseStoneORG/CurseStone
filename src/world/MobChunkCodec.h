@@ -39,9 +39,8 @@
 // blob; the region writer re-serializes big-endian):
 //
 //   CompoundTag {
-//     "id"       : String  — registry name ("sheep", "zombie_pigman", a
-//                            plugin type name, or the legacy "npc" marker
-//                            of pre-generic worlds, still readable)
+//     "id"       : String  — registry name ("sheep", "zombie_pigman")
+//                            or an object-row marker (see "Kind" below)
 //     "Pos"      : List<FLOAT>[3] — feet position
 //     "Rotation" : List<FLOAT>[2] — yaw, pitch
 //     "Health"   : FLOAT
@@ -131,13 +130,14 @@ class MobChunkCodec {
     static std::vector<uint8_t> encodeBlob(const PersistedMob& mob);
 
     // Parses one blob. Tolerant by contract: a corrupted row must never
-    // cost the chunk its other entities. Returns false for malformed or
-    // out-of-range rows (missing id/Pos, non-finite numbers, world
-    // bounds, dead health values); rotations are wrapped into the wire
-    // ranges so hand-edited data cannot push a weird yaw through the
-    // spawn packet. Rows the registry does not know (a plugin type whose
-    // plugin is not loaded, or the legacy "npc" rows) decode through
-    // their own shapes so the World still decides how to restore them.
+    // cost the chunk its other entities. Returns false for malformed,
+    // out-of-range or unresolvable rows (missing id/Pos, non-finite
+    // numbers, world bounds, dead health values, a name the registry
+    // does not answer on a row without a Kind tag); rotations are
+    // wrapped into the wire ranges so hand-edited data cannot push a
+    // weird yaw through the spawn packet. Object rows (rows carrying a
+    // Kind tag) may name themselves with a marker instead of a registry
+    // name and restore through the World's generic fallback.
     static bool decodeBlob(const uint8_t* data, size_t len, PersistedMob* out);
 
     // Replaces the chunk's whole entity list with fresh blobs for

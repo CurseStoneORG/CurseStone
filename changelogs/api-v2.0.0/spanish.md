@@ -45,10 +45,13 @@ CurseStone plugin API generación 2.0.0 (`CURSESTONE_API` pasa de 1.0.3 a
   `wireType`).
 - La persistencia es una fila genérica de entidad
   (`MobChunkCodec::PersistedMob`); la ruta exclusiva de NPCs desapareció.
-  Las filas llevan los campos de objeto como tags opcionales, las filas
-  vanilla mantienen su salida byte a byte, y los mundos guardados por
-  builds pre-genéricos (las filas `id="npc"`) siguen restaurándose con
-  todo su estado.
+  Las filas llevan los campos de objeto como tags opcionales y las filas
+  vanilla mantienen su salida byte a byte. Las filas NPC experimentales
+  pre-genéricas (`id="npc"`) ya no se decodifican: el sistema NPC
+  especializado fue trabajo interno del Dev Team, nunca una
+  funcionalidad publicada, así que sus filas de esa era no necesitan
+  lector de compatibilidad — se descartan al cargar y el roster se
+  reescribe sin ellas en el siguiente guardado.
 - CORREGIDO: las skins personalizadas que se convertían en
   `Standard_Custom` tras recargar un chunk o reiniciar. Los datos de
   skin son RGBA binarios con bytes 0x00, que el viejo viaje

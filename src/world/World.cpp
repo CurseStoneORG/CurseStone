@@ -1989,9 +1989,10 @@ const std::string& humanWireSkin(const entity::Human* h) {
 // registry type rebuilds through that factory (the plugin's real subclass
 // comes back), and every other human-body row rebuilds a plain
 // entity::Human with the persisted nametag, skin pair, NoAI flag,
-// position and rotation. Worlds saved by the pre-generic builds (their
-// rows carry the legacy "npc" marker) decode inside the codec onto the
-// same generic shapes, so old bodies restore with their full state.
+// position and rotation. Rows no registry answers (a plugin type whose
+// plugin is not loaded, or the retired experimental "npc" marker) drop
+// inside the codec — the retired specialized NPC storage was never a
+// published feature and keeps no compatibility reader.
 namespace {
 
 // True when the body rides the player-list wire face: a remote player
