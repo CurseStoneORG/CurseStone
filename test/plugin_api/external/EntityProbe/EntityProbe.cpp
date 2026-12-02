@@ -48,6 +48,7 @@
 #include "cursestone/core/event/entity/EntityDamageByEntityEvent.h"
 #include "cursestone/core/event/entity/EntityDamageEvent.h"
 #include "cursestone/core/event/player/PlayerInteractEntityEvent.h"
+#include "cursestone/core/plugin/core/PluginRegistries.h"
 #include "cursestone/core/world/World.h"
 #include <atomic>
 #include <memory>
@@ -210,13 +211,12 @@ class EntityProbePlugin : public cs::Plugin {
             // while the object keeps the full tag.
             auto greeter = std::make_shared<cursestone::entity::Human>(
                 0, w ? w->shared_from_this() : nullptr);
-            greeter->setNameTag("Â§" "aGreeter
-Line2");
+            greeter->setNameTag("\xc2\xa7" "aGreeter\nLine2");
             greeter->setSkin("", "");
             greeter->setNoAi(true);
             const int64_t eNpc =
                 w ? w->spawnEntityObject(std::move(greeter), 0,
-                                         cs::registries::EntityWireKind::HumanNpc,
+                                         cursestone::registry::EntityWireKind::HumanNpc,
                                          5.5, 64.0, 5.5, 90.0f, 15.0f)
                   : -1;
             auto npcObj = w ? w->entityObject(eNpc) : nullptr;
