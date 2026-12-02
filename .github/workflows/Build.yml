@@ -148,7 +148,15 @@ jobs:
         # their CS_API references resolving against the exe.
         run: |
           cmake --build build/linux-release --target plugin_api_suite --parallel
-          ctest --test-dir build/linux-release -R plugin_api --output-on-failure
+          set -o pipefail
+          ctest --test-dir build/linux-release -R plugin_api --output-on-failure 2>&1 | tee ctest-linux.log
+
+      - name: Summarise plugin_api failures
+        if: failure()
+        run: |
+          grep -n -i -E "fail|error|timeout|assert|not found|E[0-9]{4}" ctest-linux.log | tail -25 | while IFS= read -r l; do
+            echo "::error title=plugin_api::${l:0:400}"
+          done || true
 
       - name: Boot smoke test with the packaged layout (single file)
         # F15: the archive ships ONE binary + start.sh + empty plugins/
@@ -440,7 +448,18 @@ jobs:
             -DCMAKE_CXX_STANDARD=20
 
       - name: Build
-        run: cmake --build build/windows-release --parallel
+        # The raw job log is not reachable from every tool, so a failure
+        # is also summarised as annotations (first compiler/linker errors).
+        run: |
+          set -o pipefail
+          cmake --build build/windows-release --parallel 2>&1 | tee build-windows.log
+
+      - name: Summarise Windows build errors
+        if: failure()
+        run: |
+          grep -E "error C[0-9]+|error LNK[0-9]+|fatal error|FAILED:" build-windows.log | sort -u | head -15 | while IFS= read -r l; do
+            echo "::error title=windows-build::${l:0:400}"
+          done || true
 
       # F9c: the SDK shared library ships WITH the executable (the
       # Windows loader finds cursestone-sdk.dll next to the exe). This
