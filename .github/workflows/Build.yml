@@ -143,9 +143,9 @@ jobs:
 
       - name: Run the plugin API test suite (ctest -R plugin_api)
         # F15: the suite now runs on Linux too — against the MONOLITHIC
-        # executable. Every test plugin, the external EntityProbe (built
-        # against the installed INTERFACE SDK package) and both examples
-        # dlopen with their CS_API references resolving against the exe.
+        # executable. Every test plugin and the external EntityProbe
+        # (built against the installed INTERFACE SDK package) dlopen with
+        # their CS_API references resolving against the exe.
         run: |
           cmake --build build/linux-release --target plugin_api_suite --parallel
           ctest --test-dir build/linux-release -R plugin_api --output-on-failure
@@ -153,25 +153,21 @@ jobs:
       - name: Boot smoke test with the packaged layout (single file)
         # F15: the archive ships ONE binary + start.sh + empty plugins/
         # and worlds/ folders. Prove the packaged layout boots and loads
-        # external plugins — the examples and the external EntityProbe
-        # resolve their SDK symbols against this very executable. The
-        # default data path IS the working directory, so plugins/ next to
-        # the binary is the plugin folder, exactly as shipped.
+        # external plugins — the external EntityProbe resolves its SDK
+        # symbols against this very executable. The default data path IS
+        # the working directory, so plugins/ next to the binary is the
+        # plugin folder, exactly as shipped.
         run: |
           mkdir -p /tmp/shipped/plugins /tmp/shipped/worlds
           cp build/linux-release/CurseStone /tmp/shipped/
           cp start.sh /tmp/shipped/
           chmod +x /tmp/shipped/start.sh /tmp/shipped/CurseStone
-          cp build/linux-release/cursestone-example-cpp.so \
-             build/linux-release/NpcDemo.so /tmp/shipped/plugins/
           find build/linux-release/external/entity-probe -name "EntityProbe*.so" \
             -exec cp {} /tmp/shipped/plugins/ \;
           printf 'plugent spawn\nstop\n' | (cd /tmp/shipped && ./start.sh)
           log=/tmp/shipped/server.log
-          grep -q "Plugin enabled: HelloCpp" "$log"
-          grep -q "\[NpcDemo\] NPC spawned" "$log"
           grep -q "\[EntityProbe\] spawn: Entity=" "$log"
-          echo "packaged-layout boot loaded all external plugins"
+          echo "packaged-layout boot loaded the external probe plugin"
 
       - name: Install the SDK package (headers + CMake config)
         # F15.5: the monolithic SDK install is INTERFACE (no library):
@@ -257,33 +253,29 @@ jobs:
         run: tools/check_monolithic_exports.sh build/linux-arm64-release/CurseStone
 
       - name: Build the plugin API suite (cross)
-        # The suite target cross-builds every test plugin, both examples
-        # and the external EntityProbe (its configure receives this
-        # build's toolchain through test/plugin_api/CMakeLists.txt).
+        # The suite target cross-builds every test plugin and the
+        # external EntityProbe (its configure receives this build's
+        # toolchain through test/plugin_api/CMakeLists.txt).
         run: cmake --build build/linux-arm64-release --target plugin_api_suite --parallel
 
       - name: Boot smoke test with the packaged layout (under qemu)
         # F15: ARM64 CI cannot run the binary natively, but qemu-user runs
         # the guest's own dynamic linker — dlopen, symbol resolution
         # against the executable and cross-DSO exceptions all behave like
-        # on real hardware. One packaged-layout boot loads the examples
-        # and the external probe as plain external .so plugins.
+        # on real hardware. One packaged-layout boot loads the external
+        # probe as a plain external .so plugin.
         run: |
           mkdir -p shipped/plugins shipped/worlds
           cp build/linux-arm64-release/CurseStone shipped/
           cp start.sh shipped/
           chmod +x shipped/start.sh shipped/CurseStone
-          cp build/linux-arm64-release/cursestone-example-cpp.so \
-             build/linux-arm64-release/NpcDemo.so shipped/plugins/
           find build/linux-arm64-release/external/entity-probe -name "EntityProbe*.so" \
             -exec cp {} shipped/plugins/ \;
           printf 'plugent spawn\nstop\n' | \
             (cd shipped && qemu-aarch64 -L /usr/aarch64-linux-gnu ./CurseStone)
           log=shipped/server.log
-          grep -q "Plugin enabled: HelloCpp" "$log"
-          grep -q "\[NpcDemo\] NPC spawned" "$log"
           grep -q "\[EntityProbe\] spawn: Entity=" "$log"
-          echo "ARM64 monolithic boot loaded all external plugins (qemu-user)"
+          echo "ARM64 monolithic boot loaded the external probe plugin (qemu-user)"
 
       - name: Install the SDK package (headers + CMake config)
         run: cmake --install build/linux-arm64-release --prefix sdk-dist/CurseStone-SDK-linux-arm64
@@ -470,16 +462,13 @@ jobs:
           exe="build/windows-release/CurseStone.exe"
           tp="build/windows-release/test/plugin_api"
           probe=$(find build/windows-release/external/entity-probe -name "EntityProbe.dll" | head -1)
-          demo="build/windows-release/NpcDemo.dll"
-          ex="build/windows-release/cursestone-example-cpp.dll"
           python test/plugin_api/isolate_boot.py "$exe" "$tp/TestBase.dll" "$tp/TestDep.dll" test/plugin_api/lua/TestLuaDep
           python test/plugin_api/isolate_boot.py "$exe" "$tp/TestEvents.dll"
           python test/plugin_api/isolate_boot.py "$exe" "$tp/TestWrongHash.dll"
           python test/plugin_api/isolate_boot.py "$exe" "$tp/TestMissingDep.dll"
           python test/plugin_api/isolate_boot.py "$exe" "$probe"
-          python test/plugin_api/isolate_boot.py "$exe" "$demo" "$ex"
-          python test/plugin_api/isolate_boot.py "$exe" "$tp/TestBase.dll" "$tp/TestDep.dll" "$tp/TestEvents.dll" "$tp/TestMissingDep.dll" "$tp/TestWrongHash.dll" "$probe" "$demo" "$ex"
-          python test/plugin_api/isolate_boot.py "$exe" "$tp/TestBase.dll" "$tp/TestDep.dll" "$tp/TestEvents.dll" "$tp/TestMissingDep.dll" "$tp/TestWrongHash.dll" "$probe" "$demo" "$ex" test/plugin_api/lua/TestLuaDep test/plugin_api/lua/TestLuaCaps test/plugin_api/lua/TestLuaRegistries test/plugin_api/lua/TestLuaSandbox test/plugin_api/lua/TestLuaSurface
+          python test/plugin_api/isolate_boot.py "$exe" "$tp/TestBase.dll" "$tp/TestDep.dll" "$tp/TestEvents.dll" "$tp/TestMissingDep.dll" "$tp/TestWrongHash.dll" "$probe"
+          python test/plugin_api/isolate_boot.py "$exe" "$tp/TestBase.dll" "$tp/TestDep.dll" "$tp/TestEvents.dll" "$tp/TestMissingDep.dll" "$tp/TestWrongHash.dll" "$probe" test/plugin_api/lua/TestLuaDep test/plugin_api/lua/TestLuaCaps test/plugin_api/lua/TestLuaRegistries test/plugin_api/lua/TestLuaSandbox test/plugin_api/lua/TestLuaSurface
 
       - name: Run the plugin API test suite (ctest -R plugin_api)
         # Builds the in-tree test plugins, the external EntityProbe

@@ -39,7 +39,7 @@ import tempfile
 import time
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from portal_travel_check import PortalClient  # noqa: E402
+from portal_client import PortalClient  # noqa: E402
 from linux_login_check import STAGE_SPAWN  # noqa: E402
 
 LEVEL_EVENT = 0x16

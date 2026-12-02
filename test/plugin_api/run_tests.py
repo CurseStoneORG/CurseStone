@@ -140,10 +140,6 @@ def main(argv):
                       if os.path.isfile(f) and f.lower().endswith(suffixes))
         probe_so = hits[0] if hits else None
 
-    build_root = os.path.dirname(os.path.abspath(server_bin))
-    lib_ext = ".dll" if os.name == "nt" else ".so"
-    hello_cpp = os.path.join(build_root, "cursestone-example-cpp" + lib_ext)
-    npc_demo = os.path.join(build_root, "NpcDemo" + lib_ext)
     global PACKET_HOOKS
     PACKET_HOOKS = os.environ.get("PLUGIN_API_PACKET_HOOKS", "0") == "1"
     label = "packet-hooks ON" if PACKET_HOOKS else "packet-hooks OFF"
@@ -187,13 +183,6 @@ def main(argv):
     # W3: the CRT banner regression plugin rides every boot too.
     if test_crt:
         shutil.copy(test_crt, os.path.join(runtime, "plugins", os.path.basename(test_crt)))
-    # The shipped examples ride every boot (HelloCpp = class-based SDK,
-    # NpcDemo = entity factory surface).
-    for so in (hello_cpp, npc_demo):
-        if os.path.isfile(so):
-            shutil.copy(so, os.path.join(runtime, "plugins", os.path.basename(so)))
-        else:
-            print(f"WARN: example plugin not built, booting without it: {so}")
     # The C-ABI-removal regression: a bare .so without the SDK entry must
     # be refused with the actionable diagnostic (code 1008).
     if legacy_shell:
@@ -340,11 +329,7 @@ def main(argv):
                              "rebuild it against cursestone::sdk" not in text):
             failures.append("legacy C ABI rejection diagnostic (code 1008) missing")
 
-        # --- 2i. F9 examples ---
-        if not wait_for(log_path, ["Plugin enabled: HelloCpp v1.0.0 [native] by CurseStoneORG"], 10):
-            failures.append("F9 migration markers missing (HelloCpp enabled)")
-
-        # --- 2j. F10 entity API: external probe + NPC demo ---
+        # --- 2i. F10 entity API: external probe ---
         # The external EntityProbe (built against the installed SDK)
         # subclasses Entity/Living/Human/Item/Block, registers them
         # through the factory registry and exercises the object layer
@@ -376,17 +361,7 @@ def main(argv):
                 if not wait_for(log_path, needles, 30):
                     failures.append(f"F10 EntityProbe stage '{action}' markers missing")
 
-        # The NpcDemo example: the Human subclass spawns through its
-        # factory, casts back across the boundary, floats its text and
-        # shuts down with every live body despawned.
-        if os.path.isfile(npc_demo):
-            if not wait_for(log_path, [
-                    "[NpcDemo] NPC spawned eid=",
-                    "[NpcDemo] subclass ok: NpcDemoGreeter health=30.0",
-                    "[NpcDemo] floating text id="], 10):
-                failures.append("F10 NpcDemo spawn/subclass/floating-text markers missing")
-
-        # --- 2k. F11 descriptor surface: parity, benchmark, stale
+        # --- 2j. F11 descriptor surface: parity, benchmark, stale
         # handles, capabilities and the callback bridge ---
         if not wait_for(log_path, [
                 "[TestLuaSurface] parity ok present=",
@@ -433,7 +408,7 @@ def main(argv):
         else:
             failures.append("F11 benchmark numbers missing")
 
-        # --- 2l. F15.3 cross-boundary exceptions: a plugin listener
+        # --- 2k. F15.3 cross-boundary exceptions: a plugin listener
         # throws std::runtime_error; the CORE's dispatch (inside the
         # executable in monolithic mode) catches it and keeps the rest of
         # the chain alive; then the hook throw is caught by the server's
@@ -453,7 +428,7 @@ def main(argv):
                 failures.append("TestThrow enabled despite the hook throw "
                                 "(the server must discard it)")
 
-        # --- 2m. W3 CRT banner: a plugin stamped with a CRT
+        # --- 2l. W3 CRT banner: a plugin stamped with a CRT
         # configuration that disagrees with the server's must be refused
         # with the code-1011 diagnostic BEFORE any of its hooks run —
         # but only where CRT banners exist at all. Windows (MSVC): the
@@ -496,12 +471,6 @@ def main(argv):
                 failures.append("F10 EntityProbe teardown missing (no despawn line)")
             if "entity type 'probe_npc' unregistered" not in text2:
                 failures.append("F10 EntityProbe teardown missing (types survived)")
-        if os.path.isfile(npc_demo):
-            text2 = open(log_path, errors="replace").read()
-            if "entity type 'npcdemo_greeter' unregistered" not in text2:
-                failures.append("F10 NpcDemo teardown missing (type survived)")
-            if "[Registry] despawned " not in text2:
-                failures.append("F10 NpcDemo teardown missing (no despawn line)")
         # F11 teardown: the callback refs were dropped with the plugin.
         text2 = open(log_path, errors="replace").read()
         if "[TestLuaSurface] disabled (callback refs dropped)" not in text2:

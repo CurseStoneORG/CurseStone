@@ -12,7 +12,7 @@ Everything here was read from sources, build files or CI. Items marked **Unverif
 - Language level: C++20 (`CMAKE_CXX_STANDARD 20`, `REQUIRED`). Warnings: `-Wall -Wextra` (GNU/Clang), `/W3` (MSVC). Default build type: Release. The C language stays enabled only for the vendored Lua (built as C99).
 - Lua 5.4 is vendored (`third_party/lua`) and built as static lib `lua` (`lua.c`/`luac.c` excluded, warnings off, `LUA_USE_POSIX` off-Windows).
 - Links: Threads, zlib (required), `dl` on UNIX, `log`+`android` on Android, `ws2_32 wsock32` on Windows. `ENABLE_EXPORTS ON` for symbolized backtraces. The leveldb world backend is self-contained (`world/format/leveldb/DBEngine`, no external library).
-- Extra targets: `cursestone-bot` (`test/bot/`, protocol-84 test client) and the opt-in example plugins `cursestone-example-cpp` / `cursestone-example-npc` (`plugins/HelloCpp/`, `plugins/NpcDemo/`; build against the installed-style SDK surface).
+- Extra target: `cursestone-bot` (`test/bot/`, protocol-84 test client).
 - Size under `src/`: 487 `.cpp`, 565 `.h`, 3 `.hpp`. Zero first-party C sources.
 
 ## 3. Language and conventions

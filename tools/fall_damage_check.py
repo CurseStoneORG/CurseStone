@@ -51,7 +51,7 @@ class FallClient(Client):
         self.server_pos = None  # (x, y, z) from a server MovePlayer RESET
         self.ground_y = 66.0    # measured after respawn (spawn snap - EYE)
 
-    # ---- plumbing (same as plugin_api_check) ----
+    # ---- plumbing (same shape as the other harness checks) ----
     def handle_payload(self, payload: bytes):
         """drain()/expect() path — route through classify() so every
         observer (health, hunger attributes, inventory, drops) also sees

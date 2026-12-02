@@ -263,11 +263,6 @@ drip_water drip_lava dust mob_spell mob_spell_ambient mob_spell_instant
 ink slime rain_splash villager_angry villager_happy enchantment_table`.
 Unknown names / ids return `false` and never raise.
 
-Sample plugin: `plugins/SpawnProtection/`.
-
-Test plugin for the floating text API: `plugins/FloatingTextDemo/`
-drives every call through the `/ft` command.
-
 A folder whose `main` points at a `.so`/`.dll` is **not** loaded: native
 plugins are bare files now, and the log explains the migration (move the
 library into `plugins/`, delete the manifest).
@@ -438,9 +433,9 @@ backslashes. The Lua sandbox uses the same root, keyed by folder name.
   closed) and re-scans the folder (folders for Lua, bare files for C++),
   all on the main thread.
 
-## Reference implementation
+## Reference examples
 
-`plugins/HelloCpp/` (class-based SDK, entity surface) and
-`plugins/NpcDemo/` (the F10 NPC example) — build with the
-`cursestone-example-cpp` / `cursestone-example-npc` CMake targets, then
-drop the produced `.so` / `.dll` directly into `plugins/`.
+The portable SDK ships minimal plugin sources in `sdk/examples/`
+(`Hello.cpp`, `FloatingText.cpp`, `PluginNpc.cpp`): compile one with
+`sdk/build.sh` (see `sdk/README.md`), then drop the produced `.so` /
+`.dll` directly into `plugins/`.

@@ -49,11 +49,10 @@ surface, and the port is mechanical:
    (the shutdown purge removes cancelled bodies before libraries close —
    a task you did not cancel would outlive your library).
 
-Worked example: `plugins/HelloCpp` (the port of the legacy HelloNative
-feature set — lifecycle, join/chat monitors, a `/hcpp` status command, a
-custom entity type, a repeating heartbeat). The legacy library itself is
-deleted; its last shipped source remains reachable in the git history
-(`plugins/HelloNative/` up to the C ABI removal commit).
+Worked example: the SDK ships minimal plugin sources in `sdk/examples/`
+(`Hello.cpp` — lifecycle and hooks, `FloatingText.cpp`, `PluginNpc.cpp`
+— the entity factory surface). Compile one with `sdk/build.sh` and drop
+the produced library into the server's `plugins/` folder.
 
 ## Lua plugins
 

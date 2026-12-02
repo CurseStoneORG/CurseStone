@@ -136,11 +136,12 @@ reposition at most once per moved target per tick (0.15-block
 threshold), the per-world cap is 128, and a world without floating
 texts pays nothing.
 
-## 5. What is tested automatically
+## 5. What exercises the surface
 
-`tools/floating_text_check.py` (two harness clients driving a
-`/ft` command surface through a demo plugin, watching the raw wire of
-both):
+The SDK example `sdk/examples/FloatingText.cpp` drives every call shape
+(spawn, re-text, follow, viewer allow list, TTL expiry) from a native
+plugin; run it against a server and capture the raw wire to see the
+one-packet-per-change contract:
 
 - the static tag reaches BOTH viewers as `AddPlayerPacket` (title as
   username, eid) + `SetEntityDataPacket` (INVISIBLE bit 5, nametag =

@@ -15,7 +15,7 @@
 # Pulls in the server binary and every test plugin. The Lua test plugins
 # are plain files: run_tests.py copies them from the source tree.
 add_custom_target(plugin_api_suite
-    DEPENDS CurseStone cursestone-example-cpp
+    DEPENDS CurseStone
     COMMENT "Building the plugin_api test suite (server + test plugins)"
 )
 
@@ -52,10 +52,7 @@ if(MSVC)
 endif()
 
 # The F10 external probe rides the suite: building the suite builds it.
-# The NPC example rides too: a stale EXCLUDE_FROM_ALL .so would otherwise
-# fail its E1010 stamp check mid-suite (every public-header edit bumps the
-# ABI hash) and the driver would wait out its marker timeouts.
-add_dependencies(plugin_api_suite entity_probe cursestone-example-npc)
+add_dependencies(plugin_api_suite entity_probe)
 
 # ---- the integration test ----
 # run_tests.py boots the real server against a throwaway data dir that

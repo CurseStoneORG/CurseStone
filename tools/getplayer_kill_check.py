@@ -29,7 +29,7 @@ import sys
 import time
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from portal_travel_check import PortalClient  # noqa: E402
+from portal_client import PortalClient  # noqa: E402
 from linux_login_check import STAGE_SPAWN, STAGE_CHUNKS  # noqa: E402
 
 TEXT_PACKET = 0x07

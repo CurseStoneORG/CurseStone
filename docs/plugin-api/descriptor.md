@@ -92,7 +92,7 @@ manual surface, each item justified and test-covered:
 | `import(path)` global function | a bare global function, not a table member | TestLuaDep module import |
 | `events.CAUSE` constants | constants, not callables | TestLuaRegistries damage-cause flow |
 | the string->typed-event dispatch inside `events.on` | one dynamic bridge by design (a descriptor row per event name would change the Lua call shape) | F4/F8 event markers, priority ladder |
-| `resolveWorld` / `pushWorld` (the CS.World handle type) | handle type plumbing, not methods | stale world answers nil/false (MultiWorldTest) |
+| `resolveWorld` / `pushWorld` (the CS.World handle type) | handle type plumbing, not methods | stale world answers nil/false (suite boot markers) |
 | `bindEventsCause` / `bindPluginFields` | stamps onto descriptor-created globals after bindGenerated | suite boot markers |
 
 ## Parity

@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""End-to-end nether-portal travel check for a local CurseStone server.
+"""Shared live-server login client for the harness checks.
 
-Needs the PortalTest plugin (builds an obsidian frame near the spawn) and
-an ops.txt entry for the test player. Sequence, all through the real
-protocol-84 wire:
+PortalClient extends fall_damage_check.FallClient with the parts a
+multi-packet check needs:
 
-  1. login -> /gamemode 1 -> creative-tap a flint & steel (slot 0)
-  2. /tp onto the frame platform, USE_ITEM the base row -> portal lights
-  3. step inside -> ChangeDimension(1) to the nether (portal auto-built)
-  4. step into the arrival portal -> ChangeDimension(0) back, landing at
-     the ORIGINAL overworld portal (registry round trip)
+  - a dedicated RX thread: ACKs and split reassembly never stall while
+    the main thread sleeps, which is what keeps the server's
+    retransmit flood from drowning the session;
+  - RakNet reliable delivery: track + retransmit on NACK / RTO;
+  - the common game actions (move, chat, creative take, use-item-on)
+    and position / dimension / block telemetry.
 
-Usage:
-    python3 tools/portal_travel_check.py [--host 127.0.0.1] [--port 19132]
+Consumers: getplayer_kill_check.py, fire_particles_check.py,
+particle_check.py, plugin_particles_check.py.
 """
-import argparse
 import queue
 import socket
 import struct
@@ -25,17 +24,12 @@ import zlib
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from fall_damage_check import FallClient, bestr  # noqa: E402
-from linux_login_check import STAGE_SPAWN, STAGE_CHUNKS  # noqa: E402
 
 MOVE_PLAYER = 0x10
 USE_ITEM = 0x1F
 CONTAINER_SET_SLOT = 0x2C
 CHANGE_DIMENSION = 0x36
 UPDATE_BLOCK = 0x13
-PLAY_STATUS = 0x02
-
-# Frame layout (must match plugins/PortalTest/src/main.lua).
-FRAME = dict(W=130, Y=71, Z=130)
 
 
 class PortalClient(FallClient):
@@ -203,94 +197,3 @@ class PortalClient(FallClient):
         ui += struct.pack(">h", 0)              # damage
         ui += struct.pack("<H", 0)              # no nbt
         self.send_game(ui)
-
-
-def login(host, port, name):
-    for attempt in range(3):
-        c = PortalClient(host, port, name)
-        if c.handshake():
-            print(f"[{name}] handshake retry {attempt + 1}")
-            continue
-        if c.login():
-            print(f"[{name}] login retry {attempt + 1}")
-            continue
-        if not c.expect(STAGE_SPAWN, seconds=6.0):
-            print(f"[{name}] spawn retry {attempt + 1}")
-            continue
-        c.expect(STAGE_CHUNKS, seconds=5.0)
-        c.start_rx()   # dedicated receiver keeps ACKs flowing
-        c.watch(1.0)
-        return c
-    print(f"FAIL[{name}]: could not complete login")
-    return None
-
-
-def run(host: str, port: int) -> int:
-    name = "FallPort"
-    c = login(host, port, name)
-    if not c:
-        return 1
-    print(f"[{name}] login OK; preparing creative flint & steel...")
-
-    c.say("/gamemode 1")
-    time.sleep(0.8)
-    c.creative_take(0, 259)          # flint & steel into the hand
-    time.sleep(0.5)
-
-    W, Y, Z = FRAME["W"], FRAME["Y"], FRAME["Z"]
-    c.say(f"/teleport {W + 1.5} {Y} {Z + 1.5}")   # platform in front of frame
-    time.sleep(1.0)
-    c.watch(1.0)
-    print(f"[{name}] teleport result pos: {c.last_reset}")
-    c.move(W + 1.5, Y + 1.62, Z + 1.5)            # feet on the front floor
-    time.sleep(0.3)
-
-    # Light the portal: click the base row of the frame.
-    c.use_item_on(W + 1, Y, Z, 1, W + 1.5, Y + 1.62, Z + 1.5, 259)
-    time.sleep(1.0)
-    c.watch(1.5)
-    print(f"[{name}] portal blocks on wire: {c.portal_blocks} "
-          f"unacked={len(c.unacked)}")
-
-    # Step into the portal interior (feet on top of the base row).
-    c.move(W + 1.5, Y + 2 + 1.62, Z + 0.5)
-    print(f"[{name}] stepping into the portal (overworld -> nether)...")
-    c.watch(6.0)
-    if 1 not in c.dimensions:
-        print(f"FAIL: no ChangeDimension(1) seen; dims={c.dimensions}")
-        return 2
-    nether_pos = c.last_reset
-    print(f"[{name}] arrived in nether at {nether_pos}")
-
-    # Re-enter the arrival portal: walk one block towards its plane.
-    if not nether_pos:
-        print("FAIL: no arrival position")
-        return 3
-    ax, ay, az = nether_pos
-    c.move(ax, ay, az - 1.0)         # interior plane sits one block -Z
-    print(f"[{name}] stepping back through the arrival portal...")
-    time.sleep(0.5)
-    c.move(ax, ay, az - 1.0)
-    c.watch(6.0)
-    if 0 not in c.dimensions:
-        print(f"FAIL: no ChangeDimension(0) seen; dims={c.dimensions}")
-        return 4
-    back_pos = c.last_reset
-    print(f"[{name}] back in overworld at {back_pos}")
-
-    # Round trip: the return must land at the ORIGINAL portal (the frame
-    # platform), which the coordinate search finds in the registry.
-    dx = abs(back_pos[0] - (W + 1.5))
-    dz = abs(back_pos[2] - (Z + 1.5))
-    ok = dx <= 4.0 and dz <= 4.0
-    print(f"[{name}] round-trip offset dx={dx:.2f} dz={dz:.2f} "
-          f"portal_blocks={c.portal_blocks} -> {'OK' if ok else 'FAIL'}")
-    return 0 if ok else 5
-
-
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="CurseStone portal travel E2E")
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=19132)
-    args = ap.parse_args()
-    sys.exit(run(args.host, args.port))

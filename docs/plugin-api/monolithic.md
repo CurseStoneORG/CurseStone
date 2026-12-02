@@ -108,12 +108,15 @@ cmake --build build --parallel
 #    Expect: "[5xx/58x] Linking CXX executable CurseStone", no
 #    libcursestone-sdk produced next to it.
 
-# 2. Build the HelloCpp example as the external plugin.
-cmake --build build --target cursestone-example-cpp
+# 2. Install the portable SDK (headers + builder + examples) and
+#    compile the Hello example as the external plugin.
+cmake --install build --prefix sdk-dist/CurseStone-SDK
+sh sdk-dist/CurseStone-SDK/build.sh \
+   sdk-dist/CurseStone-SDK/examples/Hello.cpp -o Hello
 
 # 3. Stage the packaged layout.
 mkdir -p termux-data/plugins
-cp build/cursestone-example-cpp.so termux-data/plugins/
+cp Hello.so termux-data/plugins/
 
 # 4. Boot with the plugins folder next to the binary (data path = CWD).
 cd termux-data && cp ../build/CurseStone . && printf 'stop\n' | ./CurseStone
@@ -122,9 +125,9 @@ cd termux-data && cp ../build/CurseStone . && printf 'stop\n' | ./CurseStone
 Expected output (all three are the pass criteria):
 
 - no `dlopen failed` / `cannot locate symbol` line for
-  `cursestone-example-cpp.so` — bionic resolved the CS_API surface
+  `Hello.so` — bionic resolved the CS_API surface
   against the executable;
-- `Plugin enabled: HelloCpp v1.0.0 [native] by CurseStoneORG` — the
+- `Plugin enabled: Hello v1.0.0 [native] by CurseStoneORG` — the
   plugin's hooks ran against the server's singletons;
 - exit code 0 on `stop` and a clean `Shutdown complete.` line.
 
