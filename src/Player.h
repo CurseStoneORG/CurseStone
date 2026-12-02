@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include "utils/MainLogger.hpp"
 #include <atomic>
 #include <deque>
@@ -81,6 +82,27 @@ struct PortalArrival {
     uint8_t axis = 0;
 };
 
+// A non-owning view of one player's skin pair (the id string plus the
+// raw RGBA blob the login packet decoded). The views point INTO the
+// Player's own storage: they stay valid while that Player object is
+// alive and its skin fields are untouched - the login is the only write
+// today, so for a live session the views are stable. Do not use them
+// after the Player is destroyed or after a future skin mutation on it,
+// and never hand the views to another thread without keeping the Player
+// alive yourself. Copy the strings when the data must outlive the call:
+//
+//   const auto skin = player->getPlayerSkin();
+//   std::string skinId(skin.id);
+//   std::string skinData(skin.data);
+//
+// The binary blob is preserved byte-exactly - std::string_view carries
+// embedded 0x00 bytes fine, which is exactly why this getter exists
+// alongside the const std::string& references skinId()/skinData() return.
+struct PlayerSkinView {
+    std::string_view id;   // The skin's identifier (e.g. "Standard_Custom").
+    std::string_view data; // The raw RGBA skin bytes (64x32x4 or 64x64x4).
+};
+
 struct PlayerConfig {
     std::string username;
     std::string uuid;
@@ -124,6 +146,13 @@ class CS_API Player : public IPlayer,
     }
     const std::string& skinData() const {
         return cfg_.skin_data;
+    }
+    // The pair in one call, without copying either string: the views
+    // reference cfg_'s own storage (see PlayerSkinView for the exact
+    // lifetime contract). Plugins reusing a player's skin for their own
+    // human entities copy the fields out of the view.
+    PlayerSkinView getPlayerSkin() const {
+        return PlayerSkinView{cfg_.skin_id, cfg_.skin_data};
     }
     bool isOnline() const override {
         return connected_.load(std::memory_order_relaxed);
