@@ -12,6 +12,7 @@
 // Payload access is lazy: payload() encodes the packet body once into a
 // local buffer (read-only view; this API never rewrites packets).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 #include "network/protocol/DataPacket.h"
@@ -19,12 +20,12 @@
 #include <vector>
 
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::network {
 
-class PacketReceiveEvent : public Event, public Cancellable {
+class CS_API PacketReceiveEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player = nullptr;
     const cursestone::network::protocol::DataPacket* packet = nullptr;

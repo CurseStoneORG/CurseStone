@@ -30,11 +30,12 @@
 // grants them by default. /plugins reload additionally keeps its own
 // isOp() check.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 
 namespace cursestone {
 
-class PluginsCommand : public Command {
+class CS_API PluginsCommand : public Command {
   public:
     PluginsCommand()
         : Command("plugins", "List loaded plugins (op only)", "/plugins [reload]",

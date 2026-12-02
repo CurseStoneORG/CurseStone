@@ -46,6 +46,7 @@
 //   WorkbenchManager::get().onPacketOut(player_name, pid, size);
 //   WorkbenchManager::get().onDisconnect(player_name, reason, session_ms);
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <atomic>
 #include <chrono>
@@ -61,7 +62,7 @@
 namespace cursestone {
 
 // ---- Tick profiler sample ----
-struct TickSample {
+struct CS_API TickSample {
     uint64_t tick_id = 0;
     uint64_t total_ms = 0;
     uint64_t scheduler_ms = 0;
@@ -72,7 +73,7 @@ struct TickSample {
 };
 
 // ---- Packet log entry ----
-struct PacketLogEntry {
+struct CS_API PacketLogEntry {
     std::string timestamp;
     std::string direction; // "IN " or "OUT"
     std::string player;
@@ -81,7 +82,7 @@ struct PacketLogEntry {
 };
 
 // ---- Disconnect dump ----
-struct DisconnectDump {
+struct CS_API DisconnectDump {
     std::string player_name;
     std::string reason;
     uint64_t session_duration_ms = 0;
@@ -93,7 +94,7 @@ struct DisconnectDump {
     std::string diagnosis;
 };
 
-class WorkbenchManager {
+class CS_API WorkbenchManager {
   public:
     static WorkbenchManager& get() {
         static WorkbenchManager instance;

@@ -36,13 +36,14 @@
 // and expires when the goal stops refreshing it. Without the hold, the
 // head would snap back onto the body between two goal ticks.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
-class LookControl {
+class CS_API LookControl {
   public:
     /// @brief The tick the request stays hot after the last setLookAt.
     static constexpr int32_t kRequestHoldTicks = 4;

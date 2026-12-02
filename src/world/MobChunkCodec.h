@@ -76,6 +76,7 @@
 // re-validated by the World on restore, so the format layer never
 // drifts from the entity registry.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -108,7 +109,7 @@ inline constexpr uint8_t kPersistedRowItemObject = 3; ///< Item-entity face.
  * keep their default values for vanilla rows, so every vanilla aggregate
  * keeps its exact historical bytes.
  */
-struct PersistedMob {
+struct CS_API PersistedMob {
     int32_t type = 0; ///< Protocol-84 network id (entity::EntityTypes).
     /// Feet position (the record is the wire-position authority).
     double x = 0.0;
@@ -162,7 +163,7 @@ struct PersistedMob {
  * re-validated by the World on restore, so the format layer never drifts
  * from the entity registry.
  */
-class MobChunkCodec {
+class CS_API MobChunkCodec {
   public:
     /**
      * @brief Serializes one entity as a little-endian NBT compound blob.

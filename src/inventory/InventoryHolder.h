@@ -27,12 +27,13 @@
 // implements this interface so the inventory can ask its holder for
 // context (e.g. who to send packets to, where to spawn the container).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <memory>
 namespace cursestone::inventory {
 
-class Inventory;
+class CS_API Inventory;
 
-class InventoryHolder {
+class CS_API InventoryHolder {
   public:
     virtual ~InventoryHolder() = default;
     // Returns the inventory this holder owns. May return nullptr if the

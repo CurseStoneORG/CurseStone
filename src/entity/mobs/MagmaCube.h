@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // MagmaCube — protocol-84 mob id 42 ("magma_cube"). Hostile Nether mob; id 42 is the renamed magma cube id, carried by its own creative egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the magma_cube (protocol-84 id 42).
-struct MagmaCube : MobType {
+struct CS_API MagmaCube : MobType {
     static constexpr int32_t kId = 42;
     static constexpr const char* kName = "magma_cube";
     static constexpr MobKind kKind = MobKind::Hostile;

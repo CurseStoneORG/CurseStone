@@ -38,12 +38,13 @@
 // CommandReader), encola un CallbackTask con ServerScheduler::scheduleSync
 // and the callback runs next tick, on the main thread.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include "plugin/backends/lua/LuaPlugin.h"
 
 namespace cursestone::plugin {
 
-class LuaCommand : public Command {
+class CS_API LuaCommand : public Command {
   public:
     enum class PermMode { PUBLIC, OP, NODE };
 

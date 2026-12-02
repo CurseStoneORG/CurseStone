@@ -25,17 +25,18 @@
 // Stub for now: actual TCP listen + per-connection thread will be
 // implemented in Phase 21 (full server wiring).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "../../CurseStone.h"
 #include <memory>
 #include <atomic>
 
 namespace cursestone {
-class Server;
+class CS_API Server;
 
 namespace network {
 
-class RCONInstance {
+class CS_API RCONInstance {
   public:
     explicit RCONInstance(Server* server) : server_(server) {
     }

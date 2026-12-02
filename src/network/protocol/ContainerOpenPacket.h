@@ -39,6 +39,7 @@
 // already sit on the client when the record lands — see
 // Player::openFurnaceAt for the open batch order.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -46,7 +47,7 @@
 
 namespace cursestone::network::protocol {
 
-class ContainerOpenPacket : public DataPacket {
+class CS_API ContainerOpenPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CONTAINER_OPEN_PACKET;

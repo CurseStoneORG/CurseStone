@@ -22,18 +22,19 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/BoundingBox.h"
 #include "vgen/structure/StructurePiece.h"
 
 namespace vgen {
 
-class Level;
-class Random;
-class CompoundTag;
+class CS_API Level;
+class CS_API Random;
+class CS_API CompoundTag;
 enum class StructureFeatureType : int8_t;
 
-class StructureStart {
+class CS_API StructureStart {
 public:
 
 	StructureStart(int x, int z)

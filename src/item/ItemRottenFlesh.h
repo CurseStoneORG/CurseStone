@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemFood.h"
 #include <string>
 namespace cursestone::item {
 // 80% chance of Hunger for 30 s after eating.
-class ItemRottenFlesh : public ItemFood {
+class CS_API ItemRottenFlesh : public ItemFood {
   public:
     ItemRottenFlesh() : ItemFood(367, 4, 0.8f) {
     }

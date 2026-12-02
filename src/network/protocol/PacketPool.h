@@ -29,6 +29,7 @@
 // type, append it to the switch in PacketPool::create() — no other change
 // required.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include "Info.h"
@@ -36,7 +37,7 @@
 
 namespace cursestone::network::protocol {
 
-class PacketPool {
+class CS_API PacketPool {
   public:
     // Singleton accessor.
     static PacketPool& get() {

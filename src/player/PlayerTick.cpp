@@ -519,7 +519,10 @@ void Player::handleInteract(int action, int64_t targetEid) {
     // F10: the right-click (use) interaction fires the cancellable
     // PlayerInteractEntityEvent before anything else — listeners can
     // refuse it entirely. The left-click (attack) route keeps its own
-    // path: the melee hit lands in EntityDamageByEntityEvent.
+    // path: the melee hit lands in EntityDamageByEntityEvent, and a
+    // left click (a phone tap on touch clients) on a plugin entity body
+    // — which has no damage pipeline of its own — fires the same event
+    // with the attack action so plugins see every tap.
     if (action == network::protocol::InteractPacket::ACTION_RIGHT_CLICK) {
         // Resolve the clicked body: connected players first, then the
         // world's records, then the world's plugin entity objects.
@@ -549,13 +552,44 @@ void Player::handleInteract(int action, int64_t targetEid) {
         if (!target && recType == 0 && !body)
             return; // nothing clicked
         auto ev = event::EventManager::get().fire<event::player::PlayerInteractEntityEvent>(
-            this, body.get(), targetEid, recType);
+            this, body.get(), targetEid, recType,
+            network::protocol::InteractPacket::ACTION_RIGHT_CLICK);
         if (ev.isCancelled())
             return;
         return; // the era has no further vanilla use-on-entity action
     }
     if (action != network::protocol::InteractPacket::ACTION_LEFT_CLICK)
         return;
+
+    // F10 (touch compatibility): a left click on a plugin entity body
+    // with no player target and no world record — the shape every NPC /
+    // mob object a plugin spawned through spawnEntityObject takes — has
+    // no damage pipeline to run, so it would be silently swallowed.
+    // Fire the cancellable PlayerInteractEntityEvent with the attack
+    // action instead: desktop left clicks and phone taps both reach the
+    // plugin. No attack cooldown here (no damage lands; the cooldown
+    // only throttles the melee pipeline below).
+    {
+        world::World* lvl = getWorld();
+        bool hasRecord = false;
+        if (lvl) {
+            world::MobEntity* rec = lvl->mob(targetEid);
+            if (rec)
+                hasRecord = true;
+        }
+        if (!hasRecord && lvl) {
+            std::shared_ptr<entity::Entity> body = lvl->entityObject(targetEid);
+            if (body) {
+                auto ev = event::EventManager::get()
+                              .fire<event::player::PlayerInteractEntityEvent>(
+                                  this, body.get(), targetEid, 0,
+                                  network::protocol::InteractPacket::ACTION_LEFT_CLICK);
+                if (ev.isCancelled())
+                    return;
+                return; // plugin body: the plugin owns the reaction
+            }
+        }
+    }
 
     // Apply a server-side attack spam cooldown.
     uint64_t now_ms = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(

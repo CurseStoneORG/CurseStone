@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/biome/Biome.h"
 
 namespace vgen {
 
-class RiverBiome : public Biome {
+class CS_API RiverBiome : public Biome {
 public:
 
 	RiverBiome(int id) :

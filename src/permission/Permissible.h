@@ -23,9 +23,10 @@
 // Permissible — interface for objects that can hold permissions
 // (Players, CommandSenders).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 namespace cursestone::permission {
-class Permissible {
+class CS_API Permissible {
   public:
     virtual ~Permissible() = default;
     virtual bool hasPermission(const std::string& name) const = 0;

@@ -37,20 +37,21 @@
 //   - the durability is saves in the field `meta` of the ItemStack (mirrors the reference server
 //     Tool::useOn(block, damage=2)).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Item.h"
 #include <string>
 #include <cstdint>
 
 namespace cursestone {
-class Player;
+class CS_API Player;
 namespace world {
-class World;
+class CS_API World;
 }
 }
 
 namespace cursestone::item {
 
-class ItemFlintSteel : public Item {
+class CS_API ItemFlintSteel : public Item {
   public:
     ItemFlintSteel() : Item(259) {
     }

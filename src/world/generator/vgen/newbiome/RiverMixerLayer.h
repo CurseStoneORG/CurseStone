@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class RiverMixerLayer : public Layer {
+class CS_API RiverMixerLayer : public Layer {
 public:
 
 	RiverMixerLayer(RandomSeed seedMixup, LayerPtr& biomes, LayerPtr& rivers);

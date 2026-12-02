@@ -25,12 +25,13 @@
 // block-impact pattern as the reference server (sphere raymarch + finite block
 // resistance). TNT damage = 4f * power (capped by maxResistance).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "math/Vector3.h"
 #include "world/Position.h"
 #include <vector>
 #include <cstdint>
 namespace cursestone::world {
-class Explosion {
+class CS_API Explosion {
   public:
     Explosion(Position pos, float power) : pos_(pos), power_(power) {
     }

@@ -56,6 +56,7 @@
 //      already been asked to stop, which only happens during a
 //      deliberate stop()/destructor call).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <vector>
 #include <thread>
 #include <queue>
@@ -74,7 +75,7 @@ namespace cursestone::scheduler {
 // never influence scheduling). Snapshot + diff at two instants gives the
 // queue wait / busy / idle numbers for that window — the spawn-pregen
 // worker-scaling report reads exactly that.
-struct PoolStats {
+struct CS_API PoolStats {
     std::atomic<uint64_t> submitted{0};      // tasks accepted (both lanes)
     std::atomic<uint64_t> completed{0};      // tasks run to completion
     std::atomic<uint64_t> queue_wait_ns{0};  // sum of (pop - enqueue) per task
@@ -87,7 +88,7 @@ struct PoolStats {
     std::atomic<uint64_t> depth_max{0};      // queue high-water (both lanes)
 };
 
-class AsyncPool {
+class CS_API AsyncPool {
   public:
     explicit AsyncPool(int n_workers = 4) : n_(n_workers > 0 ? n_workers : 1) {
         for (int i = 0; i < n_; ++i)

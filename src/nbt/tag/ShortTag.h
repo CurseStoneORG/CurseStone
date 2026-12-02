@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ShortTag — NBT TAG_SHORT value.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 
@@ -30,7 +31,7 @@
 
 namespace cursestone::nbt {
 
-class ShortTag : public Tag {
+class CS_API ShortTag : public Tag {
   public:
     explicit ShortTag(int16_t v) : Tag(TAG_SHORT), value(v) {}
     ShortTag(const char* name, int16_t v) : Tag(TAG_SHORT), value(v) {

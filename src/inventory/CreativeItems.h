@@ -39,13 +39,14 @@
 // Ojo con `damage`: no siempre es un color de 4 bits. En los spawn eggs
 // (id 383) es la variante de entidad y llega hasta 48.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "item/ItemStack.h"
 #include <vector>
 #include <cstdint>
 
 namespace cursestone::inventory {
 
-struct CreativeItemDef {
+struct CS_API CreativeItemDef {
     uint16_t id;
     uint8_t damage;
 };

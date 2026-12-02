@@ -24,6 +24,7 @@
 // to nearby players. The reference server's hierarchy maps block/lava/etc.
 // sounds to an integer ID; we use the same numeric IDs.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "world/Position.h"
 #include <cstdint>
 namespace cursestone::world::sound {
@@ -47,7 +48,7 @@ enum SoundId : uint32_t {
     SOUND_WATER_LAVA = 1019,
     SOUND_CROP_EATEN = 1020,
 };
-class Sound {
+class CS_API Sound {
   public:
     Sound(SoundId id, Position pos, float pitch = 1.0f, float volume = 1.0f)
         : id_(id), pos_(pos), pitch_(pitch), volume_(volume) {

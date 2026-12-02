@@ -2740,6 +2740,35 @@ bool World::setEntityNoAi(int64_t eid, bool noAi) {
     return true;
 }
 
+// The hot half of the equipment API: one pass over the body's stacks, one
+// equipment packet per non-empty group (held item, armor set), straight to
+// the current chunk viewers. Human::setHeldItem / Human::setArmorAt call
+// this on every change; plugins that fill stacks through their own path
+// call it directly.
+bool World::refreshEntityEquipment(int64_t eid) {
+    std::shared_ptr<entity::Entity> obj = entityObject(eid);
+    const MobEntity* snap = mob(eid);
+    if (!obj || !snap)
+        return false;
+    const entity::Human* h = dynamic_cast<const entity::Human*>(obj.get());
+    if (!h)
+        return false;
+    MobEntity copy = *snap;
+    // Same persistence contract as setEntityNameTag: an equipment change
+    // on a persisted NPC body reaches its disk row at the next save sweep.
+    if (copy.transient &&
+        copy.wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc) {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        markMobsDirtyLocked(copy.cx, copy.cz);
+    }
+    std::vector<std::shared_ptr<network::protocol::DataPacket>> face;
+    face.reserve(2);
+    appendHumanEquipment(face, eid, h);
+    for (const auto& pk : face)
+        sendToChunkViewers(this, copy.cx, copy.cz, pk);
+    return true;
+}
+
 void World::despawnEntitiesOfTypes(const std::vector<int32_t>& types) {
     std::vector<int64_t> doomed;
     {

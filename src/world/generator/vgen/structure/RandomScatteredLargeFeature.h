@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "StructureFeature.h"
 #include "StructureStart.h"
@@ -30,11 +31,11 @@
 
 namespace vgen {
 
-class BiomeSource;
-class Random;
-class ChunkPos;
+class CS_API BiomeSource;
+class CS_API Random;
+class CS_API ChunkPos;
 
-class ScatteredFeatureStart : public StructureStart {
+class CS_API ScatteredFeatureStart : public StructureStart {
 public:
 	ScatteredFeatureStart();
 	ScatteredFeatureStart(int x, int z);
@@ -46,7 +47,7 @@ public:
 	}
 };
 
-class RandomScatteredLargeFeature : public StructureFeature {
+class CS_API RandomScatteredLargeFeature : public StructureFeature {
 
 public:
 	RandomScatteredLargeFeature();

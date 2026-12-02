@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class SavannaTreeFeature : public TreeFeature {
+class CS_API SavannaTreeFeature : public TreeFeature {
 public:
 
 	SavannaTreeFeature(Entity* manuallyPlaced = nullptr);

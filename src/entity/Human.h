@@ -24,14 +24,15 @@
 // Holds inventory, armor, food, experience, and the skin the client
 // renders. Player subclass adds network session handling.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Living.h"
 #include <memory>
 #include <string>
 namespace cursestone::inventory {
-class PlayerInventory;
+class CS_API PlayerInventory;
 }
 namespace cursestone::item {
-struct ItemStack;
+struct CS_API ItemStack;
 }
 namespace cursestone::entity {
 class CS_API Human : public Living {
@@ -82,9 +83,11 @@ class CS_API Human : public Living {
     static bool isWireSafeSkinSize(size_t bytes);
 
     // ---- Held item and armor (F10) ----
-    // Convenience over the player inventory. When this human has no
-    // inventory (a bare NPC before setInventory) the getters answer
-    // the empty stack and the setters are no-ops.
+    // Convenience over the player inventory; a bare NPC materializes its
+    // own inventory on the first setter call, so the setters always work.
+    // Every successful change re-sends the wire equipment to the body's
+    // current viewers through the world (World::refreshEntityEquipment),
+    // so a spawned NPC picks up the stack live — no respawn needed.
     item::ItemStack heldItem() const;
     void setHeldItem(const item::ItemStack& stack);
     // Armor slots: 0 = helmet, 1 = chestplate, 2 = leggings, 3 = boots.

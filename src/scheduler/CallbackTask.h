@@ -23,10 +23,11 @@
 // CallbackTask — wraps a std::function<void()> as a Task. Used
 // by the Server to defer one-shot work onto the main thread.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Task.h"
 #include <functional>
 namespace cursestone::scheduler {
-class CallbackTask : public Task {
+class CS_API CallbackTask : public Task {
   public:
     explicit CallbackTask(std::function<void()> fn) : fn_(std::move(fn)) {
     }

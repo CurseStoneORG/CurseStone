@@ -44,6 +44,7 @@
 // writing 5+ bytes for an empty slot shifts every subsequent slot's id
 // by 3+ bytes, producing "duplicate Stone Shovels" / wrong items.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include "item/ItemStack.h"
@@ -52,7 +53,7 @@
 
 namespace cursestone::network::protocol {
 
-class ContainerSetContentPacket : public DataPacket {
+class CS_API ContainerSetContentPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CONTAINER_SET_CONTENT_PACKET;

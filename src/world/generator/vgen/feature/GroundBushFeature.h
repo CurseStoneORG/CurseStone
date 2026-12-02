@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 
 namespace vgen {
 
-class GroundBushFeature : public TreeFeature {
+class CS_API GroundBushFeature : public TreeFeature {
 public:
 
 	GroundBushFeature(int trunkType, int leafType);

@@ -7,6 +7,7 @@
 // settings.plugin-packet-hooks plus the plugin's cs::registries::
 // enablePacketHooks() opt-in. Disarmed cost: one relaxed atomic load.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 #include "../Cancellable.h"
 #include "network/protocol/DataPacket.h"
@@ -14,12 +15,12 @@
 #include <vector>
 
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::network {
 
-class PacketSendEvent : public Event, public Cancellable {
+class CS_API PacketSendEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player = nullptr;
     const cursestone::network::protocol::DataPacket* packet = nullptr;

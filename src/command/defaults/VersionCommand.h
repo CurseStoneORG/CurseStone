@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 namespace cursestone {
-class VersionCommand : public Command {
+class CS_API VersionCommand : public Command {
   public:
     VersionCommand() : Command("version", "Show server version info") {
     }

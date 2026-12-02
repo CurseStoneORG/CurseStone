@@ -50,11 +50,12 @@
 // ya aplicaba el proyecto para puertas y pistones, asi ambos sistemas
 // quedan alineados y los mapeos son consistentes entre si.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::block {
 
-struct BlockOrientation {
+struct CS_API BlockOrientation {
     // yaw (grados, [0,360)) → cuadrante 0=sur,1=oeste,2=norte,3=este.
     static uint8_t quadrant(float yawDeg) {
         yawDeg = yawDeg - 360.0f * (int)(yawDeg / 360.0f);

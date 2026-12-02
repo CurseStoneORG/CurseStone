@@ -29,6 +29,7 @@
 // is up, and a burning body runs for cover (the burn branch stays inert
 // until mob burning exists on this server).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Goal.h"
 #include "entity/ai/Mob.h"
 
@@ -36,7 +37,7 @@ namespace cursestone::entity::ai {
 
 /// @brief Era RestrictSunGoal(mob): paths avoid sun during the day (no
 ///        control flags — the era ctor never set any).
-class RestrictSunGoal final : public Goal {
+class CS_API RestrictSunGoal final : public Goal {
   public:
     explicit RestrictSunGoal(Mob& holder) : holder_(holder) {}
 
@@ -51,7 +52,7 @@ class RestrictSunGoal final : public Goal {
 
 /// @brief Era FleeSunGoal(mob, speedMultiplier): a burning body runs to
 ///        shade (flag 1 = MOVE).
-class FleeSunGoal final : public Goal {
+class CS_API FleeSunGoal final : public Goal {
   public:
     FleeSunGoal(Mob& holder, float speedMultiplier)
         : holder_(holder), speed_multiplier_(speedMultiplier) {

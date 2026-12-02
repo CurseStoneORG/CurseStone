@@ -27,6 +27,7 @@
 //   [1 byte ID 0x25]
 //   [Int32 BE] health (0..20)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -34,7 +35,7 @@
 
 namespace cursestone::network::protocol {
 
-class SetHealthPacket : public DataPacket {
+class CS_API SetHealthPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return SET_HEALTH_PACKET;

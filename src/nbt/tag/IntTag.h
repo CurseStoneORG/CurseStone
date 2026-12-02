@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // IntTag — NBT TAG_INT value.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 
@@ -30,7 +31,7 @@
 
 namespace cursestone::nbt {
 
-class IntTag : public Tag {
+class CS_API IntTag : public Tag {
   public:
     explicit IntTag(int32_t v) : Tag(TAG_INT), value(v) {}
     IntTag(const char* name, int32_t v) : Tag(TAG_INT), value(v) {

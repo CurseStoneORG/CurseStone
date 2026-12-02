@@ -27,6 +27,7 @@
 //   [1 byte ID 0x0c]
 //   [Int64 BE] eid
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -34,7 +35,7 @@
 
 namespace cursestone::network::protocol {
 
-class RemoveEntityPacket : public DataPacket {
+class CS_API RemoveEntityPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return REMOVE_ENTITY_PACKET;

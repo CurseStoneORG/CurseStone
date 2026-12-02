@@ -3,6 +3,7 @@
 // out and for NBT roots. Owning C++ code holds these instead of raw
 // pointers so early returns cannot leak.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -13,7 +14,7 @@
 namespace cursestone::utils {
 
 // Byte buffer returned by helpers that allocate with malloc (caller frees).
-struct FreeDeleter {
+struct CS_API FreeDeleter {
     void operator()(void* p) const noexcept { free(p); }
 };
 using BufferPtr = std::unique_ptr<uint8_t[], FreeDeleter>;

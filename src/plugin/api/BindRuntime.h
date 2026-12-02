@@ -55,13 +55,13 @@
 #include <unordered_map>
 #include <vector>
 
-struct lua_State;
+struct CS_API lua_State;
 namespace cursestone {
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 namespace world {
-class World;
+class CS_API World;
 }
 } // namespace cursestone
 namespace cursestone::entity {
@@ -69,7 +69,7 @@ enum class DamageApply : int;
 }
 
 namespace cursestone::plugin {
-class LuaPlugin;
+class CS_API LuaPlugin;
 
 // ---------------------------------------------------------------- handles
 // One generation counter per live object address, per class. makeHandle
@@ -179,7 +179,7 @@ CS_API void registerGeneratedTable(lua_State* L, const char* metaName,
 /** @brief The descriptor surface as data for the parity test: one
  *  array of {class, luaName, capability} per class, ending with a null
  *  name. Registered by the generated binder; read by TestLuaSurface. */
-struct MethodInfo {
+struct CS_API MethodInfo {
     const char* luaName;
     int trustedOnly; // 1 = Trusted capability
 };

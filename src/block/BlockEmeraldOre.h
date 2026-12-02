@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockSolid.h"
 #include <string>
 namespace cursestone::block {
-class BlockEmeraldOre : public BlockSolid {
+class CS_API BlockEmeraldOre : public BlockSolid {
   public:
     uint8_t id() const override {
         return 129;

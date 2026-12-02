@@ -29,15 +29,16 @@
 // Copiado 1:1 de `handheld/src/world/level/levelgen/synth/PerlinNoise.h`
 // (SSMGAlt/PocketEdition).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "world/generator/noise/MersenneRandom.h"
 #include "world/generator/noise/Synth.h"
 
 namespace cursestone::world::generator {
 
-class ImprovedNoise;
+class CS_API ImprovedNoise;
 
-class PerlinNoise : public Synth {
+class CS_API PerlinNoise : public Synth {
   public:
     explicit PerlinNoise(int levels);
     PerlinNoise(MersenneRandom* random, int levels);

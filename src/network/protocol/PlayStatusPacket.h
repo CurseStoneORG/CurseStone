@@ -33,6 +33,7 @@
 //   LOGIN_FAILED_SERVER  = 2  (server outdated)
 //   PLAYER_SPAWN         = 3  (tell client to show the world)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -40,7 +41,7 @@
 
 namespace cursestone::network::protocol {
 
-class PlayStatusPacket : public DataPacket {
+class CS_API PlayStatusPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return PLAY_STATUS_PACKET;

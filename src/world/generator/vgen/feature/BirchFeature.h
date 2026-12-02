@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 
@@ -30,7 +31,7 @@ namespace vgen {
 /**
  * Same as tree feature, but slightly taller and white in color.
  */
-class BirchFeature : public TreeFeature {
+class CS_API BirchFeature : public TreeFeature {
 public:
 
 	BirchFeature(Entity* placer = nullptr, bool superBirch = false);

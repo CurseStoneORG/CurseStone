@@ -29,6 +29,7 @@
 //   - bindEvents    : events.on
 // registerApi() the flame all in order.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <lua.hpp>
 #include "CurseStone.h" // CURSESTONE_API — the ONLY version constant (unified:
                         // server version == plugin API version)
@@ -59,7 +60,7 @@ std::string pluginLogText(const std::string& pluginName, const std::string& msg)
 // registers all the API in the state. the binds add its calls here.
 // F11: takes the plugin so the generated surface binds with the right
 // capability set (trusted vs sandbox) and registers the callback store.
-class LuaPlugin;
+class CS_API LuaPlugin;
 void registerApi(lua_State* L, LuaPlugin* pl);
 
 // API core: the name-keyed player handle metatable, the `import` global

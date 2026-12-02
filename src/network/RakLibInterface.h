@@ -39,6 +39,7 @@
 // This mirrors the reference server's RakLibServer (which extends Thread) and
 // communicates via ThreadSafeArray.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "AdvancedSourceInterface.h"
 #include "raklib/RakLibServer.h"
@@ -54,14 +55,14 @@
 #include <condition_variable>
 
 namespace cursestone {
-class Server;
+class CS_API Server;
 
 namespace network {
 
 // Inbound event types (RakLib → main thread)
 enum class RakLibEventType { SESSION_OPEN, SESSION_CLOSE, PACKET_RECEIVED };
 
-struct RakLibEvent {
+struct CS_API RakLibEvent {
     RakLibEventType type;
     std::string ip;
     uint16_t port = 0;
@@ -73,7 +74,7 @@ struct RakLibEvent {
 // Outbound action types (main → RakLib)
 enum class RakLibActionType { SEND_PACKET, CLOSE_SESSION };
 
-struct RakLibAction {
+struct CS_API RakLibAction {
     RakLibActionType type;
     // The dotted-quad endpoint is parsed ONCE on the main thread, at
     // enqueue time. The drain loop used to run sscanf() on a string
@@ -88,7 +89,7 @@ struct RakLibAction {
     WireStream stream = WireStream::Unordered;
 };
 
-class RakLibInterface : public AdvancedSourceInterface {
+class CS_API RakLibInterface : public AdvancedSourceInterface {
   public:
     explicit RakLibInterface(Server* server);
     ~RakLibInterface() override;

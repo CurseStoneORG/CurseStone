@@ -31,10 +31,11 @@
 // dirt does). `miningRule` is a jump-table switch — O(1) with no data
 // segment; unlisted ids fall back to generic hand-harvestable stone.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::item {
-struct ItemStack;
+struct CS_API ItemStack;
 }
 
 namespace cursestone::block {
@@ -46,7 +47,7 @@ namespace cursestone::block {
 // (wood/gold 0, stone 1, iron 2, diamond 3).
 constexpr int8_t T_NONE = -1;
 
-struct BlockMiningRule {
+struct CS_API BlockMiningRule {
     float hardness; // 0 = instant break, < 0 = unbreakable (liquids).
     int8_t tool;
     int8_t tier;

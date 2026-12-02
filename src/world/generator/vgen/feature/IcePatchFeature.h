@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
 namespace vgen {
 
-class IcePatchFeature : public Feature {
+class CS_API IcePatchFeature : public Feature {
 public:
 
 	IcePatchFeature(int radius);

@@ -20,6 +20,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemConstants.h"
 #include "Item.h"
 #include <string>
@@ -29,7 +30,7 @@ namespace cursestone::item {
 // 325 with damage 1 — the standalone 335 id never reaches this
 // protocol). Only the milk variant is edible: drinking it strips every
 // status effect and swaps the stack for an empty bucket.
-class ItemBucket : public Item {
+class CS_API ItemBucket : public Item {
   public:
     // Aux value that marks the milk variant of the bucket.
     static constexpr uint8_t META_MILK = 1;

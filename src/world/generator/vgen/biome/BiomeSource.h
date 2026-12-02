@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 #include "vgen/newbiome/Layer.h"
@@ -30,14 +31,14 @@
 
 namespace vgen {
 
-class Level;
-class Biome;
-class ChunkPos;
-class LevelChunk;
-class Layer;
-class LayerData;
+class CS_API Level;
+class CS_API Biome;
+class CS_API ChunkPos;
+class CS_API LevelChunk;
+class CS_API Layer;
+class CS_API LayerData;
 
-class BiomeSource {
+class CS_API BiomeSource {
 public:
 
 	BiomeSource(RandomSeed seed);

@@ -30,6 +30,7 @@
 //
 // C++20. Uses std::vector<uint8_t> for buffers (memory-safe, no manual free).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "Info.h"
 #include "../../utils/Binary.h"
@@ -41,7 +42,7 @@
 
 namespace cursestone::network::protocol {
 
-class DataPacket {
+class CS_API DataPacket {
   public:
     virtual ~DataPacket() = default;
     virtual uint8_t pid() const = 0;
@@ -71,7 +72,7 @@ class DataPacket {
 };
 
 // Cursor-based decoder. Wraps a byte span and reads little-endian values.
-class PacketReader {
+class CS_API PacketReader {
   public:
     PacketReader(const uint8_t* data, size_t len) : data_(data), len_(len), off_(0) {
     }
@@ -120,7 +121,7 @@ class PacketReader {
 };
 
 // Cursor-based encoder. Appends little-endian values to a std::vector.
-class PacketWriter {
+class CS_API PacketWriter {
   public:
     explicit PacketWriter(std::vector<uint8_t>& out) : out_(out) {
     }

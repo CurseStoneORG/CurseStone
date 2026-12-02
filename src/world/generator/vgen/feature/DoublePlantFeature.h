@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
 namespace vgen {
 
-class DoublePlantFeature : public Feature {
+class CS_API DoublePlantFeature : public Feature {
 public:
 
 	virtual bool place(BlockSource& region, const BlockPos& pos, Random& random) const override;

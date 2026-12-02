@@ -50,34 +50,34 @@
 #include <csignal>
 
 namespace cursestone {
-class Player;
-class CommandMap;
-class CommandReader;
+class CS_API Player;
+class CS_API CommandMap;
+class CS_API CommandReader;
 namespace world {
-class World;
+class CS_API World;
 } // World alias is defined in CurseStone.h.
 namespace network {
-class Network;
+class CS_API Network;
 }
 namespace inventory {
-class CraftingManager;
+class CS_API CraftingManager;
 }
 namespace scheduler {
-class AsyncPool;
+class CS_API AsyncPool;
 }
 namespace permission {
-class BanList;
+class CS_API BanList;
 }
 namespace nbt {
 namespace tag {
-class CompoundTag;
+class CS_API CompoundTag;
 }
 } // NBT class declaration.
 namespace block {
 void register_all_blocks();
 }
 namespace item {
-class Item;
+class CS_API Item;
 }
 
 // Shared owner for an NBT root tag; releases it when the reference count reaches zero.

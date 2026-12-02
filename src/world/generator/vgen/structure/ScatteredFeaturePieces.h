@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/v1/LargeFeature.h"
 #include "vgen/Vanilla.h"
@@ -31,7 +32,7 @@
 
 namespace vgen {
 
-class ScatteredFeaturePiece : public StructurePiece {
+class CS_API ScatteredFeaturePiece : public StructurePiece {
 	protected:
 		int mWidth, mHeight, mDepth;
 		int mHeightPosition = -1;
@@ -44,7 +45,7 @@ class ScatteredFeaturePiece : public StructurePiece {
 		bool updateAverageGroundHeight(BlockSource *region, const BoundingBox& chunkBB, int offset);
 };
 
-class DesertPyramidPiece : public ScatteredFeaturePiece {
+class CS_API DesertPyramidPiece : public ScatteredFeaturePiece {
 	private: 
 		bool mHasPlacedChest[4];
 
@@ -61,12 +62,12 @@ class DesertPyramidPiece : public ScatteredFeaturePiece {
 		virtual void readAdditionalSaveData(const CompoundTag& tag) override;
 };
 
-class MossStoneSelector : public BlockSelector {
+class CS_API MossStoneSelector : public BlockSelector {
 public:
 	void next(Random& random, int worldX, int worldY, int worldZ, bool isEdge) override;
 };
 
-class JunglePyramidPiece : public ScatteredFeaturePiece {
+class CS_API JunglePyramidPiece : public ScatteredFeaturePiece {
 private:
 	bool mHasPlacedMainChest;
 	bool mHasPlacedHiddenChest;
@@ -87,7 +88,7 @@ protected:
 	virtual void readAdditionalSaveData(const CompoundTag& tag) override;
 };
 
-class SwamplandHut : public ScatteredFeaturePiece {
+class CS_API SwamplandHut : public ScatteredFeaturePiece {
 private:
 	bool mSpawnedWitch = false;
 

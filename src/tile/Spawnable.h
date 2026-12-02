@@ -24,8 +24,9 @@
 // furnace, sign). Used by the network layer to broadcast tile
 // state changes.
 #pragma once
+#include "cursestone/CsExport.h"
 namespace cursestone::tile {
-class Spawnable {
+class CS_API Spawnable {
   public:
     virtual ~Spawnable() = default;
     // Spawn block entity data packet to clients in range.

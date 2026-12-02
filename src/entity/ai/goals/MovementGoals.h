@@ -30,13 +30,14 @@
 // else keeps the era shape: control flags, canUse/canContinueToUse,
 // start/stop/tick.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Goal.h"
 #include "entity/ai/Mob.h"
 
 namespace cursestone::entity::ai {
 
 /// @brief Era FloatGoal: paddle while in water or lava (flag 4 = JUMP).
-class FloatGoal final : public Goal {
+class CS_API FloatGoal final : public Goal {
   public:
     explicit FloatGoal(Mob& holder) : holder_(holder) {
         setRequiredControlFlags(kControlJump);
@@ -54,7 +55,7 @@ class FloatGoal final : public Goal {
 
 /// @brief Era RandomStrollGoal: a 1-in-120 chance per tick to walk to a
 ///        random ground position (flag 3 = MOVE|LOOK).
-class RandomStrollGoal final : public Goal {
+class CS_API RandomStrollGoal final : public Goal {
   public:
     RandomStrollGoal(Mob& holder, float speedMultiplier)
         : holder_(holder), speed_multiplier_(speedMultiplier) {
@@ -73,7 +74,7 @@ class RandomStrollGoal final : public Goal {
 
 /// @brief Era RandomLookAroundGoal: glance at a random direction (flag
 ///        3 = MOVE|LOOK; the look wins the head while it runs).
-class RandomLookAroundGoal final : public Goal {
+class CS_API RandomLookAroundGoal final : public Goal {
   public:
     explicit RandomLookAroundGoal(Mob& holder) : holder_(holder) {
         setRequiredControlFlags(kControlMove | kControlLook);
@@ -92,7 +93,7 @@ class RandomLookAroundGoal final : public Goal {
 
 /// @brief Era LookAtPlayerGoal: watch the nearest player (flag 2 =
 ///        LOOK).
-class LookAtPlayerGoal final : public Goal {
+class CS_API LookAtPlayerGoal final : public Goal {
   public:
     LookAtPlayerGoal(Mob& holder, float maxDistance, float startChance = 0.02f)
         : holder_(holder), max_distance_(maxDistance),

@@ -24,6 +24,7 @@
 // Base class for living entities with health, armor, and effects.
 // Mobs, players, and humans derive from this class. AI is not included.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Entity.h"
 #include "Attribute.h"
 #include "Effect.h"

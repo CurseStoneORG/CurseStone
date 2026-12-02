@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class Direction {
+class CS_API Direction {
 public:
 	enum Type : unsigned char {
 		SOUTH = 0,

@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockFlowable.h"
 #include <string>
 #include "BlockIds.h"
 namespace cursestone::block {
-class BlockSnowLayer : public BlockFlowable {
+class CS_API BlockSnowLayer : public BlockFlowable {
   public:
     uint8_t id() const override {
         return SNOW_LAYER_ID;

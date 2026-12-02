@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 namespace cursestone {
-class StopCommand : public Command {
+class CS_API StopCommand : public Command {
   public:
     StopCommand() : Command("stop", "Stop the server", "", "cursestone.command.stop") {
     }

@@ -31,11 +31,12 @@
 // onRun() starts. It's declared std::atomic<bool> so both sides see
 // a consistent value without needing a mutex for this single flag.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <atomic>
 namespace cursestone::scheduler {
-class TaskHandler;
-class Task {
+class CS_API TaskHandler;
+class CS_API Task {
   public:
     virtual ~Task() = default;
     virtual void onRun() {
@@ -75,7 +76,7 @@ class Task {
     std::atomic<bool> cancelled_{false};
 };
 
-class AsyncTask : public Task {
+class CS_API AsyncTask : public Task {
   public:
     // Worker-thread entry. Subclasses do the work here.
     void onRun() override {

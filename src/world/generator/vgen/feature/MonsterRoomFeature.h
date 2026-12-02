@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
@@ -29,7 +30,7 @@ namespace vgen {
 
 enum class EntityType;
 
-class MonsterRoomFeature : public Feature {
+class CS_API MonsterRoomFeature : public Feature {
 
 public:
 

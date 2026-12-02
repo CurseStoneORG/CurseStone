@@ -44,10 +44,10 @@
 #include "entity/Living.h"
 
 namespace cursestone {
-class Player;
-class Entity;
+class CS_API Player;
+class CS_API Entity;
 namespace entity::ai {
-class MobAIManager;
+class CS_API MobAIManager;
 }
 namespace registry {
 // Opaque: the plugin-entity wire kind used by the F10 object layer
@@ -55,20 +55,20 @@ namespace registry {
 enum class EntityWireKind : uint8_t;
 }
 namespace block {
-class LiquidFlow;
+class CS_API LiquidFlow;
 }
 namespace tile {
-class Tile;
+class CS_API Tile;
 }
 namespace world::generator {
-class Generator;
+class CS_API Generator;
 }
 }
 
 namespace cursestone::world {
 namespace particle {
-class FloatingTextParticle;
-class Particle;
+class CS_API FloatingTextParticle;
+class CS_API Particle;
 }
 
 // Distance beyond a player's grown hitbox where an arrow's client-known
@@ -84,7 +84,7 @@ class Particle;
 constexpr double kArrowClientFreezeDist = 5.0;
 
 // Represents a flying or stuck arrow and tracks its server-side physics.
-struct ArrowEntity {
+struct CS_API ArrowEntity {
     int64_t eid = 0;
     int64_t shooter_eid = -1; // Shooter runtime ID; -1 means none.
     double x = 0.0, y = 0.0, z = 0.0;
@@ -113,7 +113,7 @@ struct ArrowEntity {
 // Server-side record of a thrown splash potion (entity type 86).
 // Physics mirror the vanilla 0.15.10 ThrownPotion binary: gravity 0.05,
 // drag 0.99 (0.8 in water), throw power 0.5, up-angle offset -20.
-struct SplashPotionEntity {
+struct CS_API SplashPotionEntity {
     int64_t eid = 0;
     int64_t shooter_eid = -1; // Thrower runtime ID; -1 means none.
     double x = 0.0, y = 0.0, z = 0.0;
@@ -126,7 +126,7 @@ struct SplashPotionEntity {
 // Server-side record of a thrown experience bottle (entity type 68).
 // Same Throwable physics as the splash potion (gravity 0.05, drag 0.99);
 // the break spawns 3..10 XP split into canonical orbs.
-struct ExperienceBottleEntity {
+struct CS_API ExperienceBottleEntity {
     int64_t eid = 0;
     int64_t shooter_eid = -1;
     double x = 0.0, y = 0.0, z = 0.0;
@@ -139,7 +139,7 @@ struct ExperienceBottleEntity {
 // behaviour mirror the vanilla ExperienceOrb binary: gravity -0.04, water
 // buoyancy +0.2, horizontal drag 0.98 x block friction (0.588 default),
 // lifetime 6000 ticks, value carried in metadata index 11 (TYPE_INT).
-struct ExperienceOrbEntity {
+struct CS_API ExperienceOrbEntity {
     int64_t eid = 0;
     double x = 0.0, y = 0.0, z = 0.0;
     double vx = 0.0, vy = 0.0, vz = 0.0;
@@ -153,7 +153,7 @@ struct ExperienceOrbEntity {
 };
 
 // Tracks a dropped item, its position, motion, and pickup state.
-struct DroppedItem {
+struct CS_API DroppedItem {
     int64_t eid = 0; // Runtime entity ID.
     uint16_t itemId = 0;
     uint8_t count = 1;
@@ -177,7 +177,7 @@ struct DroppedItem {
     double lmx = 0.0, lmy = 0.0, lmz = 0.0;
 };
 
-struct FallingBlockEntity {
+struct CS_API FallingBlockEntity {
     int64_t eid = 0;
     uint8_t blockId = 0;              // Block ID restored on landing.
     uint8_t blockData = 0;            // Block metadata preserved during the fall.
@@ -206,7 +206,7 @@ constexpr float kHeadYawFollowBody = -1000.0f;
 
 // Combat state lives here (not in the brain): damage can arrive from any
 // thread through the plugin APIs, while brains are main-thread-only.
-struct MobEntity {
+struct CS_API MobEntity {
     int64_t eid = 0;
     int32_t type = 0;  // Protocol-84 network id (entity::EntityTypes).
     double x = 0.0, y = 0.0, z = 0.0; // Feet position.
@@ -296,7 +296,7 @@ inline bool itemWithinPickupVolume(const DroppedItem& di, double px, double py, 
     return itemWithinPickupVolume(di.x, di.y, di.z, px, py, pz);
 }
 
-struct WorldConfig {
+struct CS_API WorldConfig {
     std::string name;
     std::string format = "anvil";     ///< Supported formats: anvil and leveldb.
     std::string generator = "normal"; ///< Supported generators: normal, flat, Nether, void.
@@ -887,6 +887,21 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // F10: flips the NoAI metadata of a plugin entity live (object field
     // + one SetEntityDataPacket to the current viewers).
     bool setEntityNoAi(int64_t eid, bool noAi);
+    /**
+     * @brief Re-sends the held item + armor of a plugin human body to its
+     *        current viewers (MobEquipmentPacket / MobArmorEquipmentPacket).
+     *
+     * @details The hot half of the equipment API: Human::setHeldItem and
+     *          Human::setArmorAt call it on every change so a spawned NPC
+     *          picks up the new stack without a respawn; plugins that
+     *          mutate stacks through their own path can call it directly.
+     *          A persisted HumanNpc row is marked dirty, so the change
+     *          also reaches the disk roster at the next save sweep.
+     *
+     * @return false when the eid is not a live plugin entity carrying an
+     *         entity::Human body (vanilla records, players, unknown ids).
+     */
+    bool refreshEntityEquipment(int64_t eid);
     // Registry teardown: despawns every entity whose record type is in
     // @p types (the plugin disable/reload path).
     void despawnEntitiesOfTypes(const std::vector<int32_t>& types);

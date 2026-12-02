@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Villager — protocol-84 mob id 15 ("villager"). Passive villager mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the villager (protocol-84 id 15).
-struct Villager : MobType {
+struct CS_API Villager : MobType {
     static constexpr int32_t kId = 15;
     static constexpr const char* kName = "villager";
     static constexpr MobKind kKind = MobKind::Passive;

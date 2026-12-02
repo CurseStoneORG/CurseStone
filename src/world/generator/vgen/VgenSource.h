@@ -23,6 +23,7 @@
 // CurseStone | vgen — VgenSource: the vanilla 1.0.0 overworld generator
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "world/generator/Generator.h"
 #include "world/performance/TerrainCache.h"
 #include "world/generator/NeighborChunkIO.h"
@@ -43,7 +44,7 @@
 
 namespace cursestone::world::generator {
 
-class VgenSource : public Generator, public vgen::ITerrainFeed, public ISpillQueue {
+class CS_API VgenSource : public Generator, public vgen::ITerrainFeed, public ISpillQueue {
 public:
         explicit VgenSource(int64_t seed);
         ~VgenSource() override;

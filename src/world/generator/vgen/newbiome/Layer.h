@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class LayerData {
+class CS_API LayerData {
 public:
 
         int* mParentArea = mBuff0;
@@ -40,10 +41,10 @@ private:
         int mBuff1[24 * 24];
 };
 
-class Layer;
+class CS_API Layer;
 typedef std::shared_ptr<Layer> LayerPtr;
 
-class Layer : public std::enable_shared_from_this<Layer>{
+class CS_API Layer : public std::enable_shared_from_this<Layer>{
 protected:
 
         static const int OCEAN_ID = 0;

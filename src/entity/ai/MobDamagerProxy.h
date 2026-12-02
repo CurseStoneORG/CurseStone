@@ -32,13 +32,14 @@
 // The proxy carries exactly those three, refreshed from the mob record
 // right before every use.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CurseStone.h" // `using World = world::World;`
 #include "entity/Entity.h"
 #include <memory>
 
 namespace cursestone::entity::ai {
 
-class MobDamagerProxy final : public entity::Entity {
+class CS_API MobDamagerProxy final : public entity::Entity {
   public:
     MobDamagerProxy(int64_t mobEid, int32_t mobType,
                     std::shared_ptr<World> lvl)

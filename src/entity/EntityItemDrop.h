@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Projectile.h"
 #include <string>
 namespace cursestone::entity {

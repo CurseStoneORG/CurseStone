@@ -22,17 +22,18 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 
 #include "vgen/Random.h"
 
 namespace vgen {
 
-class ImprovedNoise;
-class Vec2;
-class Vec3;
+class CS_API ImprovedNoise;
+class CS_API Vec2;
+class CS_API Vec3;
 
-class PerlinNoise {
+class CS_API PerlinNoise {
 public:
 
 	PerlinNoise(int levels);

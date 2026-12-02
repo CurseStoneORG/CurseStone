@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 
 #include "vgen/Vanilla.h"
@@ -34,21 +35,21 @@
 
 namespace vgen {
 
-class Feature;
-class BiomeDecorator;
-class BlockSource;
-class Random;
-class BlockPos;
-class PerlinSimplexNoise;
-class LevelStorage;
-class BlockVolume;
+class CS_API Feature;
+class CS_API BiomeDecorator;
+class CS_API BlockSource;
+class CS_API Random;
+class CS_API BlockPos;
+class CS_API PerlinSimplexNoise;
+class CS_API LevelStorage;
+class CS_API BlockVolume;
 
 typedef std::vector<MobSpawnerData> MobList;
 
-class Biome;
+class CS_API Biome;
 typedef std::unique_ptr<Biome> BiomePtr;
 
-class Biome {
+class CS_API Biome {
 public:
 
 	static const Color DEFAULT_WATER_COLOR, DEFAULT_UNDERWATER_COLOR;

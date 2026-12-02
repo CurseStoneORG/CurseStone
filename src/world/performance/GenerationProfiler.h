@@ -34,6 +34,7 @@
 // numbers overlap on purpose: read them as "what does each part cost",
 // not as a partition of gen.total.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <atomic>
 #include <chrono>
@@ -68,7 +69,7 @@ enum class Stage : uint8_t {
     Count
 };
 
-class GenerationProfiler {
+class CS_API GenerationProfiler {
   public:
     struct Entry {
         uint64_t ns = 0;
@@ -129,7 +130,7 @@ class GenerationProfiler {
 };
 
 // Times one scope into one stage. Cheap enough to sprinkle freely.
-class ScopedStage {
+class CS_API ScopedStage {
   public:
     explicit ScopedStage(Stage s)
         : stage_(s), start_(GenerationProfiler::enabled()

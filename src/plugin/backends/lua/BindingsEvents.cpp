@@ -478,14 +478,18 @@ int events_on(lua_State* L) {
         };
         hook<event::player::PlayerInteractEvent>(pl, ref, f, {});
     } else if (name == "PlayerInteractEntity") {
-        // F10: fired when a player right-clicks an entity (plugin NPC
-        // bodies included). Cancelling swallows the interaction.
+        // F10: fired when a player clicks an entity, both buttons (plugin
+        // NPC bodies included). `action` carries the InteractPacket byte:
+        // 1 = right-click ("use"), 2 = left-click ("attack" — the shape a
+        // phone tap takes on touch clients). Cancelling swallows it.
         auto f = [](lua_State* L, int eIdx, event::player::PlayerInteractEntityEvent& ev) {
             fillPlayer<event::player::PlayerInteractEntityEvent>(L, eIdx, ev);
             lua_pushinteger(L, (lua_Integer)ev.targetEid);
             lua_setfield(L, eIdx, "targetEid");
             lua_pushinteger(L, (lua_Integer)ev.targetType);
             lua_setfield(L, eIdx, "targetType");
+            lua_pushinteger(L, (lua_Integer)ev.action);
+            lua_setfield(L, eIdx, "action");
             lua_pushboolean(L, ev.target != nullptr ? 1 : 0);
             lua_setfield(L, eIdx, "hasBody");
         };

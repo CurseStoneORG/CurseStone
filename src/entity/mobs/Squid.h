@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Squid — protocol-84 mob id 17 ("squid"). Aquatic mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the squid (protocol-84 id 17).
-struct Squid : MobType {
+struct CS_API Squid : MobType {
     static constexpr int32_t kId = 17;
     static constexpr const char* kName = "squid";
     static constexpr MobKind kKind = MobKind::Water;

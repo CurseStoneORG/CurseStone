@@ -23,6 +23,7 @@
 // CurseStone | vgen — mob spawn list entry stub.
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 #include "vgen/WeighedRandom.h"
 #include <functional>
@@ -74,7 +75,7 @@ enum class EntityType : int {
 	ZombieVillager
 };
 
-struct EntityDefinitionIdentifier {
+struct CS_API EntityDefinitionIdentifier {
 	std::string mNamespace = "minecraft";
 	std::string mName;
 	std::string mFilter;
@@ -110,17 +111,17 @@ inline std::string EntityTypeToString(EntityType type) {
 	}
 }
 
-class Mob;
+class CS_API Mob;
 
 // EntityClassTree subset — the biome registry only asks whether a
 // spawn category belongs to a family; identity is enough here.
-struct EntityClassTree {
+struct CS_API EntityClassTree {
 	static bool isTypeInstanceOf(EntityType a, EntityType b) {
 		return a == b;
 	}
 };
 
-class MobSpawnerData : public WeighedRandom::WeighedRandomItem {
+class CS_API MobSpawnerData : public WeighedRandom::WeighedRandomItem {
 public:
 	EntityDefinitionIdentifier mIdentifier;
 	EntityType mobClassId;

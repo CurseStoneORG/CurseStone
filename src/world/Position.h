@@ -25,14 +25,15 @@
 // tile-entities and players to know "where am I, in which world?".
 // Uses composition with mcp_vector3_t instead of C struct inheritance.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "math/Vector3.h"
 #include <memory>
 #include <cmath>
 
 namespace cursestone::world {
-class World;
+class CS_API World;
 
-class Position {
+class CS_API Position {
   public:
     double x{0}, y{0}, z{0};
 

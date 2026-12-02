@@ -25,6 +25,7 @@
 // Answers "ping" requests sent by external server list services.
 // C++.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "../SourceInterface.h"
 #include "../../CurseStone.h"
@@ -36,11 +37,11 @@
 #include <chrono>
 
 namespace cursestone {
-class Server;
+class CS_API Server;
 
 namespace network {
 
-class QueryHandler : public SourceInterface {
+class CS_API QueryHandler : public SourceInterface {
   public:
     explicit QueryHandler(Server* server) : server_(server) {
     }

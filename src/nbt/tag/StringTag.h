@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // StringTag — NBT TAG_String (uint16 length prefix + UTF-8 bytes).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstddef>
 #include <string>
@@ -31,7 +32,7 @@
 
 namespace cursestone::nbt {
 
-class StringTag : public Tag {
+class CS_API StringTag : public Tag {
   public:
     StringTag(const char* value, size_t len) : Tag(TAG_STRING) {
         if (len)

@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Item.h"
 #include <cstdint>
 namespace cursestone::item {
@@ -38,7 +39,7 @@ enum ToolType : int {
     SWORD = 3,
     HOE = 4,
 };
-class ItemTool : public Item {
+class CS_API ItemTool : public Item {
   public:
     ItemTool(uint16_t id, ToolType t, ToolMaterial m) : Item(id), type_(t), material_(m) {
     }

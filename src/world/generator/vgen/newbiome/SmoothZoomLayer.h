@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class SmoothZoomLayer : public Layer {
+class CS_API SmoothZoomLayer : public Layer {
 public:
 
 	SmoothZoomLayer(RandomSeed seedMixup, LayerPtr& parent);

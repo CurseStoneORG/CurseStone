@@ -30,14 +30,15 @@
 // speedMultiplier * baseSpeed, and jumps when the target sits just
 // above the body.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::entity::ai {
 
-class Mob;
-class JumpControl;
+class CS_API Mob;
+class CS_API JumpControl;
 
-class MoveControl {
+class CS_API MoveControl {
   public:
     /// @brief Era constants: a below-this (squared) displacement is a
     ///        "no move wanted" and the era MAX_TURN rodata value.

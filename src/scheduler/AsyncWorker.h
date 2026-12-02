@@ -30,6 +30,7 @@
 // code: unlike AsyncWorker, it bounds the number of concurrent
 // threads instead of spawning a new OS thread per call.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <thread>
 #include <atomic>
 #include <functional>
@@ -38,7 +39,7 @@
 #include "../utils/ThreadPort.h"
 #include "../utils/MainLogger.hpp"
 namespace cursestone::scheduler {
-class AsyncWorker {
+class CS_API AsyncWorker {
   public:
     using Work = std::function<void()>;
     explicit AsyncWorker(Work w) : work_(std::move(w)) {

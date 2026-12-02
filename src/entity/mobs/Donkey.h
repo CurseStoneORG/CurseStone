@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Donkey — protocol-84 mob id 24 ("donkey"). Passive mount mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the donkey (protocol-84 id 24).
-struct Donkey : MobType {
+struct CS_API Donkey : MobType {
     static constexpr int32_t kId = 24;
     static constexpr const char* kName = "donkey";
     static constexpr MobKind kKind = MobKind::Passive;

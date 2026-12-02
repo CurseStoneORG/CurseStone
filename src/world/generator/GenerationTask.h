@@ -25,6 +25,7 @@
 // generator->generate + populate, and posts the chunk back to the
 // World thread via a thread-safe queue.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "world/generator/Generator.h"
 #include "world/format/Chunk.h"
 #include "world/format/ChunkSection.h"
@@ -33,7 +34,7 @@
 #include <memory>
 #include <string.h>
 namespace cursestone::world::generator {
-class GenerationTask {
+class CS_API GenerationTask {
   public:
     using DoneCallback = std::function<void(mcp_chunk_t*)>;
     GenerationTask(std::shared_ptr<Generator> gen, int32_t x, int32_t z, int64_t seed,

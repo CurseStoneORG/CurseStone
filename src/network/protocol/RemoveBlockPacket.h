@@ -32,6 +32,7 @@
 //
 // Yes, MCPE protocol 84 quirks: x and z are Int32 BE, y is a single byte.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -39,7 +40,7 @@
 
 namespace cursestone::network::protocol {
 
-class RemoveBlockPacket : public DataPacket {
+class CS_API RemoveBlockPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return REMOVE_BLOCK_PACKET;

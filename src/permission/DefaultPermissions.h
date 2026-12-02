@@ -24,9 +24,10 @@
 // by CommandSender::hasPermission. Mirrors permission/
 // DefaultPermissions.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Permissible.h"
 namespace cursestone::permission {
-class DefaultPermissions {
+class CS_API DefaultPermissions {
   public:
     static void registerCorePermissions(Permissible& p);
 };

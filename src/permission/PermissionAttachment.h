@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <unordered_map>
 namespace cursestone::permission {
-class PermissionAttachment {
+class CS_API PermissionAttachment {
   public:
     void setPermission(const std::string& name, bool value) {
         perms_[name] = value;

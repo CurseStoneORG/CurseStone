@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Wolf — protocol-84 mob id 14 ("wolf"). Neutral mob: tameable, and hostile only once provoked.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the wolf (protocol-84 id 14).
-struct Wolf : MobType {
+struct CS_API Wolf : MobType {
     static constexpr int32_t kId = 14;
     static constexpr const char* kName = "wolf";
     static constexpr MobKind kKind = MobKind::Neutral;

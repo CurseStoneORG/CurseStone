@@ -21,12 +21,13 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
 namespace vgen {
 
-class GlowStoneFeature : public Feature {
+class CS_API GlowStoneFeature : public Feature {
 public:
 
 	virtual bool place(BlockSource& region, const BlockPos& pos, Random& random) const override;

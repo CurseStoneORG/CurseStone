@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemArmor.h"
 #include <string>
 namespace cursestone::item {
-class ItemLeatherLeggings : public ItemArmor {
+class CS_API ItemLeatherLeggings : public ItemArmor {
   public:
     ItemLeatherLeggings() : ItemArmor(300, ArmorMaterial::ARMOR_LEATHER, ArmorSlot::LEGGINGS, 2) {
     }

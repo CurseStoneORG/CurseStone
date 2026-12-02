@@ -20,13 +20,16 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// Human.cpp — the F10 equipment convenience surface. Everything routes
-// through the player inventory when the human carries one; bare plugin
-// humans (NPCs without setInventory) answer the empty stack and swallow
-// writes instead of crashing.
+// Human.cpp — the F10 equipment convenience surface. Reads answer the
+// empty stack while no inventory exists; the setters materialize one on
+// first use and broadcast the change to the body's viewers through the
+// world, so every NPC can carry and swap stacks live.
 #include "Human.h"
 #include "inventory/PlayerInventory.h"
 #include "item/ItemStack.h"
+// The equipment setters broadcast through the world; the header only
+// forward-declares World, so the full definition lands here.
+#include "world/World.h"
 
 #include <cstdint>
 
@@ -125,10 +128,18 @@ item::ItemStack Human::heldItem() const {
     return inv->getHeldItem();
 }
 
+// Bare plugin humans (NPCs) are built without an inventory; the equipment
+// setters materialize one on first use so an NPC can carry a stack from
+// the first call on. Every successful change re-sends the wire equipment
+// to the body's current viewers through the world (no respawn needed);
+// the world lookup no-ops for bodies without a live record (players route
+// through their own inventory paths).
 void Human::setHeldItem(const item::ItemStack& stack) {
     if (!inv_)
-        return;
+        inv_ = std::make_shared<inventory::PlayerInventory>();
     inv_->setItemInHand(stack);
+    if (world_)
+        world_->refreshEntityEquipment(runtime_id_);
 }
 
 item::ItemStack Human::armorAt(int slot) const {
@@ -139,9 +150,13 @@ item::ItemStack Human::armorAt(int slot) const {
 }
 
 void Human::setArmorAt(int slot, const item::ItemStack& stack) {
-    if (!inv_ || slot < 0 || slot > 3)
+    if (slot < 0 || slot > 3)
         return;
+    if (!inv_)
+        inv_ = std::make_shared<inventory::PlayerInventory>();
     inv_->setItem(inventory::PlayerInventory::ARMOR_OFFSET + slot, stack);
+    if (world_)
+        world_->refreshEntityEquipment(runtime_id_);
 }
 
 } // namespace cursestone::entity

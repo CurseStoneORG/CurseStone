@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 /*
           A random generator class based on Mersenne-Twister.
@@ -46,7 +47,7 @@
 
 namespace vgen {
 
-class Random {
+class CS_API Random {
 public:
 
 	Random() {

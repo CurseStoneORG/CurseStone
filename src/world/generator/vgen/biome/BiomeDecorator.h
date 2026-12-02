@@ -22,25 +22,26 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 #include "vgen/synth/PerlinSimplexNoise.h"
 
 namespace vgen {
 
-class Feature;
-class BlockSource;
-class LevelChunk;
-class Random;
-class Biome;
-class BlockPos;
+class CS_API Feature;
+class CS_API BlockSource;
+class CS_API LevelChunk;
+class CS_API Random;
+class CS_API Biome;
+class CS_API BlockPos;
 
-class FlowerFeature;
+class CS_API FlowerFeature;
 typedef std::unique_ptr<FlowerFeature> FlowerFeaturePtr;
-class DoublePlantFeature;
+class CS_API DoublePlantFeature;
 typedef std::unique_ptr<DoublePlantFeature> DoublePlantFeaturePtr;
 
-class BiomeDecorator {
+class CS_API BiomeDecorator {
 public:
 
 	static char gaussianKernel[5][5];

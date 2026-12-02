@@ -24,10 +24,11 @@
 // ServerScheduler owns a list of TaskHandlers and ticks them in
 // order of nextRun.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Task.h"
 #include <memory>
 namespace cursestone::scheduler {
-class TaskHandler {
+class CS_API TaskHandler {
   public:
     TaskHandler(uint64_t task_id, std::shared_ptr<Task> task)
         : task_id_(task_id), task_(std::move(task)) {

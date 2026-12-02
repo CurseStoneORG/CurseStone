@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemFood.h"
 #include <string>
 namespace cursestone::item {
 // Bowl residue: the empty bowl goes back to the inventory after eating.
-class ItemRabbitStew : public ItemFood {
+class CS_API ItemRabbitStew : public ItemFood {
   public:
     ItemRabbitStew() : ItemFood(413, 10, 12.0f, false, 281) {
     }

@@ -29,6 +29,7 @@
  * YAML support, future phases may vendor yaml-cpp.
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <string>
 #include <utility>
@@ -41,7 +42,7 @@
 
 namespace cursestone::utils {
 
-class Config {
+class CS_API Config {
   public:
     Config() = default;
     ~Config() = default;

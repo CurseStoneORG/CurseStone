@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Creeper — protocol-84 mob id 33 ("creeper"). Hostile mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the creeper (protocol-84 id 33).
-struct Creeper : MobType {
+struct CS_API Creeper : MobType {
     static constexpr int32_t kId = 33;
     static constexpr const char* kName = "creeper";
     static constexpr MobKind kKind = MobKind::Hostile;

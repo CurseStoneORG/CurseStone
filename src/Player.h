@@ -47,37 +47,37 @@
 // world/format/Chunk.h owns this C struct; Player only ever passes
 // pointers to it (the async chunk encode pipeline snapshots and hands
 // them to workers).
-struct mcp_chunk;
+struct CS_API mcp_chunk;
 typedef struct mcp_chunk mcp_chunk_t;
 
 namespace cursestone {
-class Server;
-class Network;
-class SourceInterface;
+class CS_API Server;
+class CS_API Network;
+class CS_API SourceInterface;
 namespace world {
-class World;
+class CS_API World;
 }
 namespace network::protocol {
-class DataPacket;
-class LoginPacket;
-class DropItemPacket;
-class BlockEntityDataPacket;
+class CS_API DataPacket;
+class CS_API LoginPacket;
+class CS_API DropItemPacket;
+class CS_API BlockEntityDataPacket;
 // Forward-declared: the violation record only appears by reference in the
 // Player interface (PlayerNetwork.cpp includes the full header).
-struct SanitizeViolation;
+struct CS_API SanitizeViolation;
 }
 namespace inventory {
-class PlayerInventory;
-class DoubleChestInventory;
+class CS_API PlayerInventory;
+class CS_API DoubleChestInventory;
 }
 namespace tile {
-class Tile;
-class TileChest;
-class TileFurnace;
+class CS_API Tile;
+class CS_API TileChest;
+class CS_API TileFurnace;
 }
 
 // Portal anchor and axis resolved during cross-dimension travel.
-struct PortalArrival {
+struct CS_API PortalArrival {
     int32_t x = -1, y = 0, z = 0; // -1 means no portal.
     uint8_t axis = 0;
 };
@@ -104,12 +104,12 @@ struct PortalArrival {
  * embedded 0x00 bytes fine, which is exactly why this getter exists
  * alongside the const std::string& references skinId()/skinData() return.
  */
-struct PlayerSkinView {
+struct CS_API PlayerSkinView {
     std::string_view id;   ///< The skin's identifier (e.g. "Standard_Custom").
     std::string_view data; ///< The raw RGBA skin bytes (64x32x4 or 64x64x4).
 };
 
-struct PlayerConfig {
+struct CS_API PlayerConfig {
     std::string username;
     std::string uuid;
     std::string xuid;      // Xbox Live ID.

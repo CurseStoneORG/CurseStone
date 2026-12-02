@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Tile.h"
 #include "Spawnable.h"
 #include <string>
 namespace cursestone::tile {
-class TileSpawner : public Tile, public Spawnable {
+class CS_API TileSpawner : public Tile, public Spawnable {
   public:
     TileSpawner(cursestone::world::Position pos) : Tile("MobSpawner", pos) {
     }

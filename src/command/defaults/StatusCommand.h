@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // StatusCommand.h — /status: RAM, TPS, uptime, players, plugins and per-world tick time.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 #include <vector>
@@ -34,7 +35,7 @@ namespace cursestone {
  * console runs on the CommandReader thread; player commands already run there.
  * Players are limited to one use every 2 seconds.
  */
-class StatusCommand : public Command {
+class CS_API StatusCommand : public Command {
   public:
     StatusCommand()
         : Command("status", "Show server RAM, TPS, players, plugins and world tick time", "",

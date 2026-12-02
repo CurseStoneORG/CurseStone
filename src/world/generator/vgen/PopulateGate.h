@@ -51,6 +51,7 @@
 // dependencies always point down-rank, so the lowest unfinished populate
 // is always runnable and progress is guaranteed.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <condition_variable>
 #include <cstdint>
 #include <map>
@@ -92,7 +93,7 @@ inline uint64_t populateRank(int32_t cx, int32_t cz) {
 // value on every worker and every run. The table lives per VgenSource; a
 // thread-local pointer carries it into BiomeDecorator::decorate for the
 // duration of one populate.
-class PlainsRefTable {
+class CS_API PlainsRefTable {
 public:
     void note(uint64_t rank, int grass) {
         std::lock_guard<std::mutex> lk(mtx_);
@@ -128,7 +129,7 @@ inline PlainsRefTable*& currentPlainsRef() {
 
 // RAII installer — populate has early returns, so the restore must not
 // depend on reaching the end of the function.
-class PlainsRefGuard {
+class CS_API PlainsRefGuard {
 public:
     explicit PlainsRefGuard(PlainsRefTable& table)
         : saved_(currentPlainsRef()) {
@@ -142,7 +143,7 @@ private:
     PlainsRefTable* saved_;
 };
 
-class PopulateGate {
+class CS_API PopulateGate {
 public:
     // Claim a slot for a chunk that was requested and will populate.
     // Idempotent; called when the request is accepted, before any task

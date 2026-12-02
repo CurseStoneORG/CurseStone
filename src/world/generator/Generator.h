@@ -39,12 +39,12 @@
 
 namespace cursestone::world::generator {
 
-class TerrainNoise; // definido en TerrainShape.h
+class CS_API TerrainNoise; // definido en TerrainShape.h
 
 // NOTE: la generacion corre 1 chunk por tarea en el worker del AsyncPool,
 // asi que el ctx vive y muere en un solo hilo: un puntero plano sin
 // ownership es seguro.
-struct GenerationContext {
+struct CS_API GenerationContext {
     int64_t seed; // world seed
     int32_t chunk_x;
     int32_t chunk_z;

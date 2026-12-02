@@ -23,10 +23,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // WorkbenchCommand.h — /workbench command for server diagnostics.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 namespace cursestone {
-class WorkbenchCommand : public Command {
+class CS_API WorkbenchCommand : public Command {
   public:
     WorkbenchCommand()
         : Command("workbench", "Server diagnostics: start/stop/status/report", "",

@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 #include "vgen/structure/BoundingBox.h"
@@ -32,19 +33,19 @@
 
 namespace vgen {
 
-class Level;
-class BlockSource;
-class Random;
-class Block;
+class CS_API Level;
+class CS_API BlockSource;
+class CS_API Random;
+class CS_API Block;
 
-class CompoundTag;
+class CS_API CompoundTag;
 
-class ChunkPos;
-class StructurePiece;
+class CS_API ChunkPos;
+class CS_API StructurePiece;
 typedef std::vector<Unique<StructurePiece> > PieceList;
 typedef std::vector<StructurePiece*> ReferencedPieceList;
 
-class BlockSelector {
+class CS_API BlockSelector {
 protected:
 
 	FullBlock nextBlock;
@@ -62,7 +63,7 @@ public:
 
 };
 
-class PieceWeight {
+class CS_API PieceWeight {
 public:
 
 	std::string pieceClass;
@@ -93,7 +94,7 @@ public:
 
 typedef std::vector<PieceWeight> PieceWeightList;
 
-class StructurePiece {
+class CS_API StructurePiece {
 public:
 
 	StructurePiece(int genDepth)

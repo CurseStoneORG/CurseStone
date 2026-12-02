@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemTool.h"
 #include <string>
 namespace cursestone::item {
-class ItemPickaxeGolden : public ItemTool {
+class CS_API ItemPickaxeGolden : public ItemTool {
   public:
     ItemPickaxeGolden() : ItemTool(285, ToolType::PICKAXE, ToolMaterial::TOOL_GOLD) {
     }

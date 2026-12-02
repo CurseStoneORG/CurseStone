@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
 namespace vgen {
 
-class SpringFeature : public Feature {
+class CS_API SpringFeature : public Feature {
 public:
 
 	SpringFeature(BlockID block);

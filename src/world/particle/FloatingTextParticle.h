@@ -46,6 +46,7 @@
 // most once per moved target per tick, and a world without floating
 // texts pays nothing.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <array>
 #include <cstddef>
@@ -56,18 +57,18 @@
 #include <vector>
 
 namespace cursestone {
-class Player;
+class CS_API Player;
 namespace world {
-class World;
+class CS_API World;
 }
 } // namespace cursestone
 
 namespace cursestone::network::protocol {
-class AddPlayerPacket;
-class DataPacket;
-class MovePlayerPacket;
-class RemoveEntityPacket;
-class SetEntityDataPacket;
+class CS_API AddPlayerPacket;
+class CS_API DataPacket;
+class CS_API MovePlayerPacket;
+class CS_API RemoveEntityPacket;
+class CS_API SetEntityDataPacket;
 } // namespace cursestone::network::protocol
 
 namespace cursestone::world::particle {
@@ -85,7 +86,7 @@ namespace cursestone::world::particle {
  * returns from another world receives the text exactly like a player that
  * was in range at spawn time.
  */
-class FloatingTextParticle {
+class CS_API FloatingTextParticle {
   public:
     // Ticks between viewer reconciliations (one second at 20 TPS).
     static constexpr uint64_t kViewerSyncTicks = 20;

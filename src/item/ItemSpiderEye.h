@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemFood.h"
 #include <string>
 namespace cursestone::item {
 // Always poisons the eater for 4 s.
-class ItemSpiderEye : public ItemFood {
+class CS_API ItemSpiderEye : public ItemFood {
   public:
     ItemSpiderEye() : ItemFood(375, 2, 3.2f) {
     }

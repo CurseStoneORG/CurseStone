@@ -25,13 +25,14 @@
 // A Network may have multiple SourceInterfaces (RakLib for client traffic,
 // QueryHandler for GS4 status, RCON for remote console).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <string>
 #include <cstdint>
 
 namespace cursestone::network {
 
-class SourceInterface {
+class CS_API SourceInterface {
   public:
     virtual ~SourceInterface() = default;
     virtual std::string getName() const = 0;

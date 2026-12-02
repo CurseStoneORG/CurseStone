@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Slime — protocol-84 mob id 37 ("slime"). Hostile mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the slime (protocol-84 id 37).
-struct Slime : MobType {
+struct CS_API Slime : MobType {
     static constexpr int32_t kId = 37;
     static constexpr const char* kName = "slime";
     static constexpr MobKind kKind = MobKind::Hostile;

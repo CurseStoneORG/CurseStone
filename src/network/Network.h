@@ -25,6 +25,7 @@
 // Owns the RakLibInterface (UDP), QueryHandler (GS4), RCON listener.
 // Routes incoming packets to the right Player.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "SourceInterface.h"
 #include "AdvancedSourceInterface.h"
@@ -37,17 +38,17 @@
 
 namespace cursestone {
 
-class Player;
-class Server;
-struct PlayerConfig;
+class CS_API Player;
+class CS_API Server;
+struct CS_API PlayerConfig;
 
 namespace network::protocol {
-class DataPacket;
+class CS_API DataPacket;
 }
 
 namespace network {
 
-class Network {
+class CS_API Network {
   public:
     explicit Network(Server* server) : server_(server) {
     }

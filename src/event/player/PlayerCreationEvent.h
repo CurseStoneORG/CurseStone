@@ -50,7 +50,7 @@
 namespace cursestone {
 class CS_API Player;
 class CS_API Server;
-struct PlayerConfig;
+struct CS_API PlayerConfig;
 }
 
 namespace cursestone::event::player {

@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class VoronoiZoom : public Layer {
+class CS_API VoronoiZoom : public Layer {
 public:
 
 	static const int ZOOM_BITS = 2;

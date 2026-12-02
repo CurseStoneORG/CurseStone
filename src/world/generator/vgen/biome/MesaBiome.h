@@ -22,18 +22,19 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/biome/Biome.h"
 #include "vgen/biome/BiomeDecorator.h"
 
 namespace vgen {
 
-class PerlinSimplexNoise;
-class BlockSource;
-class Random;
-class BlockPos;
+class CS_API PerlinSimplexNoise;
+class CS_API BlockSource;
+class CS_API Random;
+class CS_API BlockPos;
 
-class MesaBiome : public Biome {
+class CS_API MesaBiome : public Biome {
 public:
 
 	class Decorator : public BiomeDecorator {

@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class RareBiomeSpotLayer : public Layer {
+class CS_API RareBiomeSpotLayer : public Layer {
 public:
 
 	RareBiomeSpotLayer(RandomSeed seedMixup, LayerPtr& parent);

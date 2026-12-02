@@ -27,12 +27,13 @@
 // human-readable title, and the network type id sent to the client in
 // ContainerOpenPacket. Mirrors the reference server's InventoryType.java exactly.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <unordered_map>
 #include <memory>
 namespace cursestone::inventory {
 
-class InventoryType {
+class CS_API InventoryType {
   public:
     static constexpr int CHEST = 0;
     static constexpr int DOUBLE_CHEST = 1;

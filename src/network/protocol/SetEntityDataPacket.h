@@ -50,6 +50,7 @@
 // byte (sneak bit + sprint bit), never just one of the bits — otherwise we
 // would clobber the other bit on the receiving client.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -58,7 +59,7 @@
 
 namespace cursestone::network::protocol {
 
-class SetEntityDataPacket : public DataPacket {
+class CS_API SetEntityDataPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return SET_ENTITY_DATA_PACKET;

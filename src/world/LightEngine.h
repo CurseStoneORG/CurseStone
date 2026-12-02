@@ -55,6 +55,7 @@
 // protocol-84 client never receives a chunk whose border pass has not
 // run yet — clients keep the light bytes they get).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 #include <deque>
@@ -66,9 +67,9 @@
 
 namespace cursestone::world {
 
-class World;
+class CS_API World;
 
-class LightEngine {
+class CS_API LightEngine {
   public:
     // Light falls off after 15 steps, so a region 15 blocks wider than the
     // change on every side can never miss a source further away: the

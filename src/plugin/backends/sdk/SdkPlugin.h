@@ -39,6 +39,7 @@
 // SAFETY: opened with RTLD_LOCAL (plugins stay
 // symbol-isolated from each other); every hook runs on the main thread.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "plugin/core/PluginBase.h"
 #include "cursestone/Plugin.h"
 #include <memory>
@@ -46,7 +47,7 @@
 
 namespace cursestone::plugin {
 
-class SdkPlugin : public PluginBase {
+class CS_API SdkPlugin : public PluginBase {
   public:
     SdkPlugin(std::string libPath, std::string dataRoot);
     ~SdkPlugin() override;

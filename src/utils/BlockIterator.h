@@ -25,13 +25,14 @@
 // visiting each block coordinate in order. Used for player targeting
 // (block break/place selection) and projectile collision.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "CurseStone.h"
 #include <cstdint>
 
 namespace cursestone::utils {
 
-class BlockIterator {
+class CS_API BlockIterator {
   public:
     BlockIterator(const math::Vector3& start, const math::Vector3& direction, double maxDistance);
 

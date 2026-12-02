@@ -33,6 +33,7 @@
 // destruye pueda limpiar todas sus suscripciones sin dejar callbacks
 // colgantes que apunten a memoria liberada.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Event.h"
 #include "EventPriority.h"
 #include <functional>
@@ -40,7 +41,7 @@
 
 namespace cursestone::event {
 
-struct RegisteredListener {
+struct CS_API RegisteredListener {
     uint64_t id = 0;
     void* owner = nullptr;
     EventPriority priority = EventPriority::NORMAL;

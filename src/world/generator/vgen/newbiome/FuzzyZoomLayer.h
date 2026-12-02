@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/ZoomLayer.h"
 
 namespace vgen {
 
-class FuzzyZoomLayer : public ZoomLayer {
+class CS_API FuzzyZoomLayer : public ZoomLayer {
 public:
 
 	FuzzyZoomLayer(RandomSeed seedMixup, LayerPtr& parent);

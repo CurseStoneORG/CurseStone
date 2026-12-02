@@ -42,7 +42,7 @@
 
 namespace cursestone {
 
-class Player; // forward
+class CS_API Player; // forward
 
 namespace inventory {
 

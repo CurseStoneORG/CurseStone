@@ -24,10 +24,11 @@
 // Nothing here is required for the server to run — the hot paths keep a
 // plain scalar fallback, so a CPU with no SIMD features still works.
 #pragma once
+#include "cursestone/CsExport.h"
 
 namespace cursestone::performance {
 
-struct CpuFeatures {
+struct CS_API CpuFeatures {
     // x86
     bool sse41 = false;
     bool avx2 = false;

@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/biome/Biome.h"
 
 namespace vgen {
 
-class ExtremeHillsBiome : public Biome {
+class CS_API ExtremeHillsBiome : public Biome {
 	static const bool GENERATE_EMERALD_ORE;
 public:
 

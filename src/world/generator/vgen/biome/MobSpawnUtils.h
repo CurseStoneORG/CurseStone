@@ -23,11 +23,12 @@
 // CurseStone | vgen — mob herd helper stubs (dead code: the server
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/biome/MobSpawnerData.h"
 
 namespace vgen {
 
-class MobSpawnUtils {
+class CS_API MobSpawnUtils {
 public:
 	static void spawnHorseHerd(std::vector<Mob*>& mobHerd, Random& random) {
 		UNUSED_VARIABLE(mobHerd);

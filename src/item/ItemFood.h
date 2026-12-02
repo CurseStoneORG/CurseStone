@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Item.h"
 namespace cursestone::item {
-class ItemFood : public Item {
+class CS_API ItemFood : public Item {
   public:
     // food: hunger points restored (half drumsticks). saturation: hidden
     // saturation restored (drains before hunger). always_edible: can be

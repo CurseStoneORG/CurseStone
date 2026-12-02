@@ -30,6 +30,7 @@
 // unless the navigation enables doors — the port keeps both halves of
 // that behavior exactly.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Goal.h"
 #include "entity/ai/Mob.h"
 
@@ -37,7 +38,7 @@ namespace cursestone::entity::ai {
 
 /// @brief Era DoorInteractGoal(mob): detects a door cell on the current
 ///        path the body just collided with.
-class DoorInteractGoal : public Goal {
+class CS_API DoorInteractGoal : public Goal {
   public:
     explicit DoorInteractGoal(Mob& holder) : holder_(holder) {}
 
@@ -58,7 +59,7 @@ class DoorInteractGoal : public Goal {
 
 /// @brief Era BreakDoorGoal(mob): break a blocking wooden door on hard
 ///        difficulty (240 ticks of pounding).
-class BreakDoorGoal final : public DoorInteractGoal {
+class CS_API BreakDoorGoal final : public DoorInteractGoal {
   public:
     explicit BreakDoorGoal(Mob& holder) : DoorInteractGoal(holder) {}
 

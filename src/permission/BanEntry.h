@@ -23,10 +23,11 @@
 // BanEntry — a single ban record. Has target (name or IP), reason,
 // expiration (0 = permanent), and source.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <cstdint>
 namespace cursestone::permission {
-class BanEntry {
+class CS_API BanEntry {
   public:
     BanEntry(std::string target, std::string reason = "Banned", int64_t expires = 0)
         : target_(std::move(target)), reason_(std::move(reason)), expires_(expires) {

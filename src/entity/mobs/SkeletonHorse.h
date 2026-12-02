@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SkeletonHorse — protocol-84 mob id 26 ("skeleton_horse"). Passive undead mount mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the skeleton_horse (protocol-84 id 26).
-struct SkeletonHorse : MobType {
+struct CS_API SkeletonHorse : MobType {
     static constexpr int32_t kId = 26;
     static constexpr const char* kName = "skeleton_horse";
     static constexpr MobKind kKind = MobKind::Passive;

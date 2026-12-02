@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Ghast — protocol-84 mob id 40 ("ghast"). Hostile Nether mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the ghast (protocol-84 id 40).
-struct Ghast : MobType {
+struct CS_API Ghast : MobType {
     static constexpr int32_t kId = 40;
     static constexpr const char* kName = "ghast";
     static constexpr MobKind kKind = MobKind::Hostile;

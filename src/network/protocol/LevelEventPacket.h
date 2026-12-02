@@ -50,6 +50,7 @@
 //   - For break particle: BLOCK CENTER  = x+0.5, y+0.5, z+0.5
 //   - For place sound:    BLOCK CORNER  = x, y, z  (no +0.5)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -57,7 +58,7 @@
 
 namespace cursestone::network::protocol {
 
-class LevelEventPacket : public DataPacket {
+class CS_API LevelEventPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return LEVEL_EVENT_PACKET;

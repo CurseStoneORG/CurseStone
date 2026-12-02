@@ -23,13 +23,14 @@
 // Container — interface for tiles that expose an inventory (chest,
 // furnace, brewing stand). Mirrors tile/Container.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <vector>
 #include <cstdint>
 namespace cursestone::item {
-struct ItemStack;
+struct CS_API ItemStack;
 }
 namespace cursestone::tile {
-class Container {
+class CS_API Container {
   public:
     virtual ~Container() = default;
     virtual int size() const = 0;

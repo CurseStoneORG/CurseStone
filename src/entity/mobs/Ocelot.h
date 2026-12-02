@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Ocelot — protocol-84 mob id 22 ("ocelot"). Passive land mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the ocelot (protocol-84 id 22).
-struct Ocelot : MobType {
+struct CS_API Ocelot : MobType {
     static constexpr int32_t kId = 22;
     static constexpr const char* kName = "ocelot";
     static constexpr MobKind kKind = MobKind::Passive;

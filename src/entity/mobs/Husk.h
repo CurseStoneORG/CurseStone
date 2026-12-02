@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Husk — protocol-84 mob id 47 ("husk"). Hostile undead mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the husk (protocol-84 id 47).
-struct Husk : MobType {
+struct CS_API Husk : MobType {
     static constexpr int32_t kId = 47;
     static constexpr const char* kName = "husk";
     static constexpr MobKind kKind = MobKind::Hostile;

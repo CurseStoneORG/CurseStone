@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemFood.h"
 #include <string>
 namespace cursestone::item {
 // Edible even at full hunger. Grants strong effects on eat.
-class ItemEnchantedGoldenApple : public ItemFood {
+class CS_API ItemEnchantedGoldenApple : public ItemFood {
   public:
     ItemEnchantedGoldenApple() : ItemFood(466, 4, 9.6f, true) {
     }

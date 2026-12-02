@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemFood.h"
 #include <string>
 namespace cursestone::item {
 // Item 350. Meta variants: 0 cooked fish, 1 cooked salmon.
-class ItemCookedFish : public ItemFood {
+class CS_API ItemCookedFish : public ItemFood {
   public:
     ItemCookedFish() : ItemFood(350, 5, 6.0f) {
     }

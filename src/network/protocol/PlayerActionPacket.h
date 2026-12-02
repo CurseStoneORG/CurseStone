@@ -32,6 +32,7 @@
 //   [Int32 BE] z
 //   [Int32 BE] face
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -39,7 +40,7 @@
 
 namespace cursestone::network::protocol {
 
-class PlayerActionPacket : public DataPacket {
+class CS_API PlayerActionPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return PLAYER_ACTION_PACKET;

@@ -28,6 +28,7 @@
 //   [Byte] type                     // 0 = drop, 1 = drop all (Q vs Ctrl+Q)
 //   [Slot] item                     // id/damage/count of the dropped item
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace cursestone::network::protocol {
 
-class DropItemPacket : public DataPacket {
+class CS_API DropItemPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return DROP_ITEM_PACKET;

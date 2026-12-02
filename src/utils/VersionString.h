@@ -27,13 +27,14 @@
  * Used by the Server and by plugin manifests.
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <string>
 #include <cstdint>
 
 namespace cursestone::utils {
 
-class VersionString {
+class CS_API VersionString {
   public:
     VersionString() = default;
     explicit VersionString(const std::string& s);

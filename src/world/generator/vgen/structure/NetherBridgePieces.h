@@ -21,14 +21,15 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/StructurePiece.h"
 
 namespace vgen {
 
-class NBStartPiece;
+class CS_API NBStartPiece;
 
-class NetherBridgePiece : public StructurePiece {
+class CS_API NetherBridgePiece : public StructurePiece {
 
 public:
 
@@ -63,7 +64,7 @@ protected:
 
 };
 
-class NBBridgeCrossing : public NetherBridgePiece {
+class CS_API NBBridgeCrossing : public NetherBridgePiece {
 
 	static const int width = 19;
 	static const int height = 10;
@@ -85,7 +86,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBStartPiece : public NBBridgeCrossing {
+class CS_API NBStartPiece : public NBBridgeCrossing {
 
 public:
 
@@ -109,7 +110,7 @@ protected:
 	virtual void readAdditionalSaveData(const CompoundTag& tag) override;
 };
 
-class NBBridgeStraight : public NetherBridgePiece {
+class CS_API NBBridgeStraight : public NetherBridgePiece {
 
 	static const int width = 5;
 	static const int height = 10;
@@ -130,7 +131,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBBridgeEndFiller : public NetherBridgePiece {
+class CS_API NBBridgeEndFiller : public NetherBridgePiece {
 	static const int width = 5;
 	static const int height = 10;
 	static const int depth = 8;
@@ -156,7 +157,7 @@ protected:
 	virtual void readAdditionalSaveData(const CompoundTag& tag) override;
 };
 
-class NBRoomCrossing : public NetherBridgePiece {
+class CS_API NBRoomCrossing : public NetherBridgePiece {
 
 	static const int width = 7;
 	static const int height = 9;
@@ -177,7 +178,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBStairsRoom : public NetherBridgePiece {
+class CS_API NBStairsRoom : public NetherBridgePiece {
 
 	static const int width = 7;
 	static const int height = 11;
@@ -198,7 +199,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBMonsterThrone : public NetherBridgePiece {
+class CS_API NBMonsterThrone : public NetherBridgePiece {
 
 	static const int width = 7;
 	static const int height = 8;
@@ -225,7 +226,7 @@ protected:
 	virtual void readAdditionalSaveData(const CompoundTag& tag) override;
 };
 
-class NBCastleEntrance : public NetherBridgePiece {
+class CS_API NBCastleEntrance : public NetherBridgePiece {
 
 	static const int width = 13;
 	static const int height = 14;
@@ -246,7 +247,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBCastleStalkRoom : public NetherBridgePiece {
+class CS_API NBCastleStalkRoom : public NetherBridgePiece {
 
 	static const int width = 13;
 	static const int height = 14;
@@ -267,7 +268,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBCastleSmallCorridorPiece : public NetherBridgePiece {
+class CS_API NBCastleSmallCorridorPiece : public NetherBridgePiece {
 
 	static const int width = 5;
 	static const int height = 7;
@@ -288,7 +289,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBCastleSmallCorridorCrossingPiece : public NetherBridgePiece {
+class CS_API NBCastleSmallCorridorCrossingPiece : public NetherBridgePiece {
 
 	static const int width = 5;
 	static const int height = 7;
@@ -309,7 +310,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBCastleSmallCorridorRightTurnPiece : public NetherBridgePiece {
+class CS_API NBCastleSmallCorridorRightTurnPiece : public NetherBridgePiece {
 
 	static const int width = 5;
 	static const int height = 7;
@@ -337,7 +338,7 @@ protected:
 	virtual void readAdditionalSaveData(const CompoundTag& tag) override;
 };
 
-class NBCastleSmallCorridorLeftTurnPiece : public NetherBridgePiece {
+class CS_API NBCastleSmallCorridorLeftTurnPiece : public NetherBridgePiece {
 
 	static const int width = 5;
 	static const int height = 7;
@@ -365,7 +366,7 @@ protected:
 	virtual void readAdditionalSaveData(const CompoundTag& tag) override;
 };
 
-class NBCastleCorridorStairsPiece : public NetherBridgePiece {
+class CS_API NBCastleCorridorStairsPiece : public NetherBridgePiece {
 
 	static const int width = 5;
 	static const int height = 14;
@@ -386,7 +387,7 @@ public:
 	virtual bool postProcess(BlockSource* level, Random& random, const BoundingBox& chunkBB) override;
 };
 
-class NBCastleCorridorTBalconyPiece : public NetherBridgePiece {
+class CS_API NBCastleCorridorTBalconyPiece : public NetherBridgePiece {
 
 	static const int width = 9;
 	static const int height = 7;

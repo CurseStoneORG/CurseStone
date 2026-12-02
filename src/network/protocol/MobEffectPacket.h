@@ -29,13 +29,14 @@
 //   [Byte]    particles (1 visible, 0 hidden)
 //   [Int BE]  duration in ticks
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <cstdint>
 
 namespace cursestone::network::protocol {
 
-class MobEffectPacket : public DataPacket {
+class CS_API MobEffectPacket : public DataPacket {
   public:
     static constexpr uint8_t EVENT_ADD = 1;
     static constexpr uint8_t EVENT_MODIFY = 2;

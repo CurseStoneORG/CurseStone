@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Mooshroom — protocol-84 mob id 16 ("mooshroom"). Passive land mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the mooshroom (protocol-84 id 16).
-struct Mooshroom : MobType {
+struct CS_API Mooshroom : MobType {
     static constexpr int32_t kId = 16;
     static constexpr const char* kName = "mooshroom";
     static constexpr MobKind kKind = MobKind::Passive;

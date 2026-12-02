@@ -36,6 +36,7 @@
 // arm swings (same behaviour as the era reference Player::processMovement's
 // ANIMATE_PACKET handling).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -50,7 +51,7 @@ constexpr uint32_t ANIMATE_ACTION_SWING_ARM = 1;
 // the bed view.
 constexpr uint32_t ANIMATE_ACTION_WAKE_UP = 3;
 
-class AnimatePacket : public DataPacket {
+class CS_API AnimatePacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return ANIMATE_PACKET;

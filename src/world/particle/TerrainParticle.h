@@ -27,11 +27,12 @@
 // TerrainParticle). Air (id 0) has no break texture on the client, so
 // validData() rejects it before it reaches the wire.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "GenericParticle.h"
 #include "ParticleFamily.h"
 namespace cursestone::world::particle {
 
-class TerrainParticle : public GenericParticle {
+class CS_API TerrainParticle : public GenericParticle {
   public:
     static constexpr ParticleId kId = PARTICLE_TERRAIN;
     static constexpr DataKind kDataKind = DataKind::Block;

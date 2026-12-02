@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "command/Command.h"
 
@@ -34,7 +35,7 @@ namespace cursestone {
 //   /effect <player> <effect(id|name)> [seconds] [amplifier]
 //   /effect <player> clear
 // A duration of 0 removes the effect (vanilla rule), "clear" removes all.
-class EffectCommand : public Command {
+class CS_API EffectCommand : public Command {
   public:
     EffectCommand()
         : Command("effect", "Add or remove potion effects",

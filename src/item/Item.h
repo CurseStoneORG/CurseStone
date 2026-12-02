@@ -31,7 +31,7 @@
 #include <memory>
 
 namespace cursestone {
-class Player; // Provides the hunger and eating effect hooks.
+class CS_API Player; // Provides the hunger and eating effect hooks.
 }
 
 namespace cursestone::item {

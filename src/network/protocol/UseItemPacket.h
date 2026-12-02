@@ -45,6 +45,7 @@
 //   [Uint16 LE] nbtLen  — only present if id != 0. (LE, not BE!)
 //   [nbtLen B] nbt      — only present if nbtLen > 0.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -52,7 +53,7 @@
 
 namespace cursestone::network::protocol {
 
-class UseItemPacket : public DataPacket {
+class CS_API UseItemPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return USE_ITEM_PACKET;

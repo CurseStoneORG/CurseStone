@@ -35,6 +35,7 @@
 // dropping the packet on violation fail-safe: the validator can only miss a
 // crasher, never invent one.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -44,7 +45,7 @@ namespace cursestone::network::protocol {
 
 // One detected outbound-byte problem. Fixed-size fields, no allocation:
 // this is filled on the packet hot path.
-struct SanitizeViolation {
+struct CS_API SanitizeViolation {
     bool violated = false;
     const char* field = "";   // "x", "motionY", "slot count", "metadata"...
     const char* problem = ""; // "NaN", "infinite", "walk out of bounds"...

@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 
 namespace vgen {
 
-class SwampTreeFeature : public TreeFeature {
+class CS_API SwampTreeFeature : public TreeFeature {
 public:
 
 	SwampTreeFeature();

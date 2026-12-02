@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/StructurePiece.h"
 
 namespace vgen {
 
-struct MineshaftData {
+struct CS_API MineshaftData {
 
 	const FullBlock woodBlock, fenceBlock;
 
@@ -36,7 +37,7 @@ struct MineshaftData {
 	MineshaftData(bool surface);
 };
 
-class MineshaftPiece : public StructurePiece {
+class CS_API MineshaftPiece : public StructurePiece {
 
 protected:
 
@@ -71,7 +72,7 @@ public:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class MineshaftRoom : public MineshaftPiece {
+class CS_API MineshaftRoom : public MineshaftPiece {
 
 public:
 
@@ -100,7 +101,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class MineshaftCorridor : public MineshaftPiece {
+class CS_API MineshaftCorridor : public MineshaftPiece {
 
 public:
 
@@ -136,7 +137,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class MineshaftCrossing : public MineshaftPiece {
+class CS_API MineshaftCrossing : public MineshaftPiece {
 
 public:
 
@@ -168,7 +169,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class MineshaftStairs : public MineshaftPiece {
+class CS_API MineshaftStairs : public MineshaftPiece {
 
 public:
 

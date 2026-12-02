@@ -22,11 +22,12 @@
  */
 // Location — Position + yaw + pitch. Mirrors level/Location.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Position.h"
 
 namespace cursestone::world {
 
-class Location : public Position {
+class CS_API Location : public Position {
   public:
     Location() = default;
     Location(double x, double y, double z, std::shared_ptr<World> l = nullptr, double yaw = 0.0,

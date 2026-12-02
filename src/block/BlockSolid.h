@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Block.h"
 namespace cursestone::block {
-class BlockSolid : public Block {
+class CS_API BlockSolid : public Block {
   public:
     bool isSolid() const override {
         return true;

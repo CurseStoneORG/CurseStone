@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class AddDeepOceanLayer : public Layer {
+class CS_API AddDeepOceanLayer : public Layer {
 public:
 
 	AddDeepOceanLayer(RandomSeed seedMixup, LayerPtr& parent);

@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockTransparent.h"
 namespace cursestone::block {
-class BlockLiquid : public BlockTransparent {
+class CS_API BlockLiquid : public BlockTransparent {
   public:
     bool isSolid() const override {
         return false;

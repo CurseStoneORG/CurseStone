@@ -23,6 +23,7 @@
 // CurseStone | vgen — minimal NBT value shim.
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <vector>
 #include <memory>
@@ -30,15 +31,15 @@
 
 namespace vgen {
 
-class CompoundTag;
-class ListTag;
+class CS_API CompoundTag;
+class CS_API ListTag;
 
-class Tag {
+class CS_API Tag {
 public:
 	virtual ~Tag() = default;
 };
 
-class IntArrayTag : public Tag {
+class CS_API IntArrayTag : public Tag {
 public:
 	std::vector<int> mValues;
 	std::vector<int>& data = mValues;
@@ -46,7 +47,7 @@ public:
 	IntArrayTag(std::vector<int> v) : mValues(std::move(v)) {}
 };
 
-class CompoundTag : public Tag {
+class CS_API CompoundTag : public Tag {
 public:
 	std::string mName;
 	CompoundTag() = default;
@@ -111,7 +112,7 @@ private:
 	std::unordered_map<std::string, std::unique_ptr<Tag>> mOthers;
 };
 
-class ListTag : public Tag {
+class CS_API ListTag : public Tag {
 public:
 	std::vector<std::unique_ptr<Tag>> mTags;
 	void add(std::unique_ptr<CompoundTag> t) { mTags.push_back(std::move(t)); }

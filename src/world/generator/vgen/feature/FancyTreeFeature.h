@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class FancyTreeFeature : public TreeFeature {
+class CS_API FancyTreeFeature : public TreeFeature {
 protected:
 
 	class FoliageCoords : public BlockPos {

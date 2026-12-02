@@ -26,6 +26,7 @@
 // Ports of the same-named classes in
 // <minecraftpe/impl/entity/ai/goals/> (MCPE 0.8.1 decompile).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Goal.h"
 #include "entity/ai/Mob.h"
 
@@ -33,7 +34,7 @@ namespace cursestone::entity::ai {
 
 /// @brief Era MeleeAttackGoal(mob, speedMultiplier, mustSee): chase the
 ///        attack target and melee it (flag 3 = MOVE|LOOK).
-class MeleeAttackGoal final : public Goal {
+class CS_API MeleeAttackGoal final : public Goal {
   public:
     MeleeAttackGoal(Mob& holder, float speedMultiplier, bool mustSee)
         : holder_(holder), speed_multiplier_(speedMultiplier), must_see_(mustSee) {
@@ -56,7 +57,7 @@ class MeleeAttackGoal final : public Goal {
 
 /// @brief Era ArrowAttackGoal(mob, speedMultiplier, attackType,
 ///        delayBetweenAttack): keep the range, shoot (flag 3).
-class ArrowAttackGoal final : public Goal {
+class CS_API ArrowAttackGoal final : public Goal {
   public:
     ArrowAttackGoal(Mob& holder, float speedMultiplier, int32_t attackType,
                     int32_t delayBetweenAttack)
@@ -81,7 +82,7 @@ class ArrowAttackGoal final : public Goal {
 };
 
 /// @brief Era SwellGoal(mob): the creeper fuse driver (flag 1 = MOVE).
-class SwellGoal final : public Goal {
+class CS_API SwellGoal final : public Goal {
   public:
     explicit SwellGoal(Mob& holder) : holder_(holder) {
         setRequiredControlFlags(kControlMove);

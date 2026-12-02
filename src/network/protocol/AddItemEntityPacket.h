@@ -34,6 +34,7 @@
 //   [Float BE] speedY
 //   [Float BE] speedZ
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -41,7 +42,7 @@
 
 namespace cursestone::network::protocol {
 
-class AddItemEntityPacket : public DataPacket {
+class CS_API AddItemEntityPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return ADD_ITEM_ENTITY_PACKET;

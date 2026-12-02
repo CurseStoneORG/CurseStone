@@ -29,6 +29,7 @@
 // a single windowid byte (ContainerClosePacket, attached as design
 // reference).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -36,7 +37,7 @@
 
 namespace cursestone::network::protocol {
 
-class ContainerClosePacket : public DataPacket {
+class CS_API ContainerClosePacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CONTAINER_CLOSE_PACKET;

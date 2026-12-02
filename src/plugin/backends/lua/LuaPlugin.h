@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/EventPriority.h"
 #include "plugin/core/PluginBase.h"
 #include <lua.hpp>
@@ -32,13 +33,13 @@
 namespace cursestone::plugin {
 
 /// @brief Server-wide Lua execution limits. Zero disables a limit.
-struct PluginLimits {
+struct CS_API PluginLimits {
     int64_t instructions = 1000000; ///< Maximum VM instructions per outermost call.
     int64_t timeMs = 100;           ///< Maximum wall-clock time per outermost call.
     int maxErrors = 10;             ///< Consecutive failures before auto-disable.
 };
 
-class LuaPlugin : public PluginBase {
+class CS_API LuaPlugin : public PluginBase {
   public:
     /** @brief plugin.yml trusted: true (no sandbox, no limits). */
     bool isTrusted() const {

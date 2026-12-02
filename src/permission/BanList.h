@@ -24,12 +24,13 @@
 // banned-players.json and banned-ips.json. Two instances: one for
 // names, one for IPs.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BanEntry.h"
 #include <vector>
 #include <algorithm>
 #include <string>
 namespace cursestone::permission {
-class BanList {
+class CS_API BanList {
   public:
     explicit BanList(std::string file_path) : file_path_(std::move(file_path)) {
     }

@@ -30,6 +30,7 @@
 // BodyControl reconciler. The brain reproduces that wiring once per mob
 // and exposes the era newServerAiStep pipeline.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CurseStone.h" // `using World = world::World;`
 #include "entity/ai/BodyControl.h"
 #include "entity/ai/GoalSelector.h"
@@ -43,7 +44,7 @@
 
 namespace cursestone {
 namespace world {
-struct MobEntity;
+struct CS_API MobEntity;
 }
 namespace entity {
 namespace ai {
@@ -51,7 +52,7 @@ namespace ai {
 /// @brief Shove speed below which a consumed knockback stops sliding.
 constexpr float kKnockbackStop = 0.02f;
 
-class MobBrain {
+class CS_API MobBrain {
   public:
     /// @param type the protocol-84 registry id (selects the goal set).
     /// @param seed diversifies the per-mob randomness.

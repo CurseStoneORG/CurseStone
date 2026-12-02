@@ -140,7 +140,7 @@ CS_API float mobMaxHealth(int32_t id);
 /// the era collision boxes, which the AI actuation sweeps against; the
 /// eye height is the look-pitch pivot the 0.15.10 client renders the
 /// head tilt around.
-struct MobProfile {
+struct CS_API MobProfile {
     float walk_speed;   ///< Vanilla movement-speed attribute (blocks/tick).
     float width;        ///< Collision box width (blocks).
     float height;       ///< Collision box height above the feet.

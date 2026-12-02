@@ -57,7 +57,7 @@
 #include <utility>
 #include <cstdint>
 namespace cursestone::scheduler {
-class AsyncTask;
+class CS_API AsyncTask;
 class CS_API ServerScheduler {
   public:
     static ServerScheduler& get();

@@ -28,6 +28,7 @@
 // and the list survives restarts (plain text file, one portal per line:
 // "x y z axis").
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -35,7 +36,7 @@
 
 namespace cursestone::world {
 
-class PortalRegistry {
+class CS_API PortalRegistry {
   public:
     struct Portal {
         int32_t x = 0, y = 0, z = 0; // anchor portal block

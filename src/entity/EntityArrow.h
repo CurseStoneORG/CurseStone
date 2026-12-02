@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Projectile.h"
 #include <string>
 namespace cursestone::entity {
-class EntityArrow : public Projectile {
+class CS_API EntityArrow : public Projectile {
   public:
     using Projectile::Projectile;
     EntityArrow(int64_t rid, std::shared_ptr<World> l) : Projectile(rid, std::move(l)) {

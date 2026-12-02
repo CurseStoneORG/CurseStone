@@ -22,16 +22,17 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 
 #include "vgen/Random.h"
 
 namespace vgen {
 
-class SimplexNoise;
-class Vec3;
+class CS_API SimplexNoise;
+class CS_API Vec3;
 
-class PerlinSimplexNoise {
+class CS_API PerlinSimplexNoise {
 public:
 
 	PerlinSimplexNoise(RandomSeed seed, int levels);

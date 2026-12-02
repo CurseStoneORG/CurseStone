@@ -22,15 +22,16 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/StructureFeature.h"
 #include "vgen/structure/StructureStart.h"
 
 namespace vgen {
 
-class Dimension;
+class CS_API Dimension;
 
-class MineshaftFeature : public StructureFeature {
+class CS_API MineshaftFeature : public StructureFeature {
 
 public:
 
@@ -55,7 +56,7 @@ protected:
 
 };
 
-class MineshaftStart : public StructureStart {
+class CS_API MineshaftStart : public StructureStart {
 
 public:
 

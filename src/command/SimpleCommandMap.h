@@ -21,13 +21,14 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CommandMap.h"
 #include <string>
 #include <unordered_map>
 #include <vector>
 #include <memory>
 namespace cursestone {
-class SimpleCommandMap : public CommandMap {
+class CS_API SimpleCommandMap : public CommandMap {
   public:
     bool registerCommand(std::unique_ptr<Command> cmd) override;
     // Reemplaza un comando existente por este (o lo registra normal si

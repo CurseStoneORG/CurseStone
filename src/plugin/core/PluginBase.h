@@ -32,11 +32,12 @@
 //   disable()-> onDisable hook + unlisten + task cancel (idempotent).
 //   ~Plugin  -> unload; dtors must clean up even after a failed load().
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 
 namespace cursestone::plugin {
 
-class PluginBase {
+class CS_API PluginBase {
   public:
     virtual ~PluginBase() = default;
 

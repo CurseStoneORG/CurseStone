@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Cow — protocol-84 mob id 11 ("cow"). Passive land mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the cow (protocol-84 id 11).
-struct Cow : MobType {
+struct CS_API Cow : MobType {
     static constexpr int32_t kId = 11;
     static constexpr const char* kName = "cow";
     static constexpr MobKind kKind = MobKind::Passive;

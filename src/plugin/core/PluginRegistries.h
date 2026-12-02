@@ -42,6 +42,7 @@
 // THREADING: register/remove run on the main thread (plugin lifecycle);
 // the lookups are hot paths on the tick loop and take the same mutex.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -52,21 +53,21 @@
 
 namespace cursestone {
 namespace block {
-class Block;
+class CS_API Block;
 }
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 namespace inventory {
-class Recipe;
+class CS_API Recipe;
 }
 namespace item {
-class Item;
+class CS_API Item;
 }
 namespace world {
-class World;
+class CS_API World;
 namespace generator {
-class Generator;
+class CS_API Generator;
 }
 }
 }
@@ -80,7 +81,7 @@ enum class EntityWireKind : uint8_t { Mob = 0, HumanNpc = 1, Item = 2 };
 /** @brief Builds one fresh entity object for the type (F10 factory). */
 using EntityFactory = std::function<std::shared_ptr<entity::Entity>(world::World*)>;
 
-struct EntityTypeInfo {
+struct CS_API EntityTypeInfo {
     int32_t id = 0;
     std::string name;                  // canonical lowercase name
     std::vector<std::string> aliases;  // extra accepted spellings
@@ -93,7 +94,7 @@ struct EntityTypeInfo {
     EntityWireKind kind = EntityWireKind::Mob;
 };
 
-class PluginRegistries {
+class CS_API PluginRegistries {
   public:
     /** @brief Generator factory: builds a fresh generator instance. */
     using GeneratorFactory = std::function<std::shared_ptr<world::generator::Generator>()>;

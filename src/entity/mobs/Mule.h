@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Mule — protocol-84 mob id 25 ("mule"). Passive mount mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the mule (protocol-84 id 25).
-struct Mule : MobType {
+struct CS_API Mule : MobType {
     static constexpr int32_t kId = 25;
     static constexpr const char* kName = "mule";
     static constexpr MobKind kKind = MobKind::Passive;

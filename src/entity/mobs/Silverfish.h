@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Silverfish — protocol-84 mob id 39 ("silverfish"). Hostile mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the silverfish (protocol-84 id 39).
-struct Silverfish : MobType {
+struct CS_API Silverfish : MobType {
     static constexpr int32_t kId = 39;
     static constexpr const char* kName = "silverfish";
     static constexpr MobKind kKind = MobKind::Hostile;

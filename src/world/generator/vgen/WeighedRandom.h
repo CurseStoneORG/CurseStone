@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Random.h"
 
 namespace vgen {
 
-class WeighedRandom {
+class CS_API WeighedRandom {
 public:
 
 	class WeighedRandomItem {

@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Entity.h"
 namespace cursestone::entity {
 class CS_API Projectile : public Entity {

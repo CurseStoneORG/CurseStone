@@ -25,6 +25,7 @@
 // / close to the base SourceInterface. Mirrors the reference server's
 // AdvancedSourceInterface.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "SourceInterface.h"
 #include <string>
@@ -33,7 +34,7 @@
 
 namespace cursestone {
 
-class Player;
+class CS_API Player;
 
 namespace network {
 
@@ -68,7 +69,7 @@ enum class WireStream : uint8_t {
     ChunkOrdered = 2,
 };
 
-class AdvancedSourceInterface : public SourceInterface {
+class CS_API AdvancedSourceInterface : public SourceInterface {
   public:
     // Send a packet (already-encoded bytes including the leading ID byte)
     // to the player identified by `ip`:`port`, routed through the given

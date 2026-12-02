@@ -68,6 +68,7 @@
 // defecto y usa SOLO las nuestras — con la lista completa que manda el
 // CraftingManager es lo correcto.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include "item/ItemStack.h"
@@ -76,7 +77,7 @@
 #include <cstdint>
 
 namespace cursestone::inventory {
-class CraftingManager;
+class CS_API CraftingManager;
 }
 
 namespace cursestone::network::protocol {
@@ -84,7 +85,7 @@ namespace cursestone::network::protocol {
 // Una entrada de receta lista para serializar — copia ligera de
 // inventory::Recipe (el manager puede recargarse mientras el packet
 // queued for output, so the packet owns its own copy).
-struct CraftingEntry {
+struct CS_API CraftingEntry {
     inventory::RecipeType type = inventory::RECIPE_SHAPED;
     cursestone::item::ItemStack result;
     std::array<uint16_t, 9> grid{};
@@ -96,7 +97,7 @@ struct CraftingEntry {
     std::array<uint8_t, 16> uuid{};
 };
 
-class CraftingDataPacket : public DataPacket {
+class CS_API CraftingDataPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CRAFTING_DATA_PACKET;

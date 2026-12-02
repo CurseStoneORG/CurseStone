@@ -38,6 +38,7 @@
 //   - fireSpreadEnabled() and netherEnabled() are new Server.h methods.
 //   - Obsidian portal detection belongs to ItemFlintSteel.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockTransparent.h"
 #include "BlockIds.h"
 #include <cstdint>
@@ -45,16 +46,16 @@
 
 namespace cursestone {
 namespace world {
-class World;
+class CS_API World;
 }
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 }
 
 namespace cursestone::block {
 
-class BlockFire : public BlockTransparent {
+class CS_API BlockFire : public BlockTransparent {
   public:
     // ---- Identidad ----
     uint8_t id() const override {

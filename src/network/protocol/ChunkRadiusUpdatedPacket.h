@@ -27,6 +27,7 @@
 //   [1 byte ID 0x3e]
 //   [Int32 BE] radius   (the reference server putInt)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -34,7 +35,7 @@
 
 namespace cursestone::network::protocol {
 
-class ChunkRadiusUpdatedPacket : public DataPacket {
+class CS_API ChunkRadiusUpdatedPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CHUNK_RADIUS_UPDATED_PACKET;

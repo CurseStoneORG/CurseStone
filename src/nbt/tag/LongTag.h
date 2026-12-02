@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // LongTag — NBT TAG_LONG value.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 
@@ -30,7 +31,7 @@
 
 namespace cursestone::nbt {
 
-class LongTag : public Tag {
+class CS_API LongTag : public Tag {
   public:
     explicit LongTag(int64_t v) : Tag(TAG_LONG), value(v) {}
     LongTag(const char* name, int64_t v) : Tag(TAG_LONG), value(v) {
