@@ -4,8 +4,15 @@
 
 | Value | What it governs | Where |
 | ----- | --------------- | ----- |
+| Project version (currently `1.0.4`) | the CurseStone server release line the repository carries; derived metadata (the SDK package version file) follows it | `CMakeLists.txt` `project(... VERSION ...)` |
 | `CURSESTONE_API` (currently `2.0.0`) | the plugin-facing surface version; major moved to 2.0.0 when the legacy C ABI v1 was removed | `src/CurseStone.h` / `include/cursestone/Version.h` |
 | `CURSESTONE_ABI_HASH` (MD5) | the class-based SDK: an exact header-content fingerprint | computed by CMake over every plugin-facing header (facades + the `<cursestone/core/...>` mirror) |
+
+The axes are independent and must not be conflated: the project version
+follows the published release line (1.0.x), while the API generation
+already diverged from it when the C ABI v1 removal made 2.0.0 a breaking
+major. Bumping one never bumps the others implicitly, and no version bump
+authorizes publishing a release.
 
 ## The ABI hash (class-based SDK)
 

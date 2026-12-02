@@ -62,7 +62,7 @@ SPLASH_RGB = 0xFF0000             # red; wire data = 0xFF000000 | rgb
 ITEM_BREAK_STICK = 280 << 16      # item packing: stick id in bits 16+
 CARRIER_DROP = 1.62               # carrier hangs this far under the text line
 
-PLUGIN_YML = ("name: ParticleAPI\nmain: src/main.lua\napi: 1.0.3\n"
+PLUGIN_YML = ("name: ParticleAPI\nmain: src/main.lua\napi: 2.0.0\n"
               "version: 1.0.0\nauthor: CurseStone\n")
 
 PLUGIN_MAIN_LUA = '''-- ParticleAPI check driver: fires one of every particle event shape

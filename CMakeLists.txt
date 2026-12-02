@@ -22,7 +22,7 @@
 ]]
 
 cmake_minimum_required(VERSION 3.20)
-project(CurseStone VERSION 1.0.3 LANGUAGES C CXX) # C is kept for third_party/lua
+project(CurseStone VERSION 1.0.4 LANGUAGES C CXX) # C is kept for third_party/lua
 
 # ---- Language standards ----
 # C20/C23 (c2x) for RakLib / NBT / Binary / math / chunk data structs.

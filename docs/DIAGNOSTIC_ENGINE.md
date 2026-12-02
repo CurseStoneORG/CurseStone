@@ -94,7 +94,7 @@ Failures render immediately (the boot keeps going when it is safe):
 
    |
  4 | api: 0.8.0
-   |      ^^^^^ expected API version 1.0.3
+   |      ^^^^^ expected API version 2.0.0
    |
 
   help: This plugin requires an older API version.

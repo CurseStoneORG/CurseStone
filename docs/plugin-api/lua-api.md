@@ -7,7 +7,7 @@ script under `src/`. The VM is Lua 5.4, opened per plugin.
 # plugins/MyPlugin/plugin.yml
 name: MyPlugin
 main: src/main.lua
-api: 1.0.3
+api: 2.0.0
 version: 1.0.0
 author: YourName
 trusted: true        # OPTIONAL — see the sandbox section

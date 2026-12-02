@@ -23,7 +23,7 @@ The rules in one line each:
   descriptor inside it and that is the whole identity.
 
 The plugin API version is `CURSESTONE_API` in `src/CurseStone.h`
-(currently `1.0.3`).
+(currently `2.0.0`).
 
 ## Folder plugins (Lua)
 
@@ -31,7 +31,7 @@ The plugin API version is `CURSESTONE_API` in `src/CurseStone.h`
 # plugins/MyPlugin/plugin.yml
 name: MyPlugin          # identity; duplicates (case-insensitive) disable all copies
 main: src/main.lua      # entry script inside src/
-api: 1.0.3              # required server plugin API
+api: 2.0.0              # required server plugin API
 version: 1.0.0
 author: YourName
 ```

@@ -5,7 +5,7 @@ Everything here was read from sources, build files or CI. Items marked **Unverif
 ## 1. Identity and constants
 - MCPE 0.15.x server, protocol 84 only (`CURRENT_PROTOCOL = 84` in `network/protocol/Info.h`; `PROTOCOL_VERSION 84` in `src/CurseStone.h`). LGPL-3.0-or-later.
 - `src/CurseStone.h` (umbrella header): `CURSESTONE_API "2.0.0"` (the plugin API generation), codename "Obsidian", tick rate 20/s (`CURSESTONE_TICK_MS 50`).
-- Version axes are independent (root `AGENTS.md` section 6): the project version lives in `CMakeLists.txt` `project(... VERSION ...)` and drives the SDK package version file; `CURSESTONE_API` is the plugin API generation (2.0.0 — moved from 1.0.3 when the legacy C ABI v1 was removed; see `docs/plugin-api/versioning.md`); the SDK ABI hash is computed from the public headers at build time. Do not bump any of them silently; report drift if you see it.
+- Version axes are independent (root `AGENTS.md` section 6): the project version is `CMakeLists.txt` `project(... VERSION 1.0.4 ...)` and drives the SDK package version file; `CURSESTONE_API` is the plugin API generation ("2.0.0" — moved from 1.0.3 when the legacy C ABI v1 was removed; see `docs/plugin-api/versioning.md`); the SDK ABI hash is computed from the public headers at build time. Do not bump any of them silently; report drift if you see it.
 
 ## 2. Build shape (`CMakeLists.txt`)
 - One executable, `CurseStone`. Sources are globbed with `CONFIGURE_DEPENDS`; new files need no CMake edit. All first-party sources are C++ (`.cpp` with `.h`/`.hpp` headers); a legacy `.c` glob remains but matches nothing — do not add new C sources.

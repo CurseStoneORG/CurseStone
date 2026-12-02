@@ -76,7 +76,7 @@ BASE_PAYLOAD = (WIRE_BLOCKS + WIRE_DATA + WIRE_DATA + WIRE_DATA + 256
 WEDIT_MARKER_PREFIX = "wedit="
 PLAYER_NAME = "WEditBot"
 
-PLUGIN_YML = ("name: WEditProbe\nmain: src/main.lua\napi: 1.0.3\n"
+PLUGIN_YML = ("name: WEditProbe\nmain: src/main.lua\napi: 2.0.0\n"
               "version: 1.0.0\nauthor: CurseStone\n")
 
 PLUGIN_MAIN_LUA = '''-- WEditProbe: plants one chest through the WorldEdit route shortly after

@@ -34,7 +34,7 @@ TALL_GRASS_ID = 31
 PLAYER_NAME = "SettleBot"
 PLANT_MARKER = "readback=31/31"
 
-PLUGIN_YML = ("name: JoinSettleProbe\nmain: src/main.lua\napi: 1.0.3\n"
+PLUGIN_YML = ("name: JoinSettleProbe\nmain: src/main.lua\napi: 2.0.0\n"
               "version: 1.0.0\nauthor: CurseStone\n")
 
 PLUGIN_MAIN_LUA = '''-- JoinSettleProbe: plants tall grass (id 31 — an id the registry must

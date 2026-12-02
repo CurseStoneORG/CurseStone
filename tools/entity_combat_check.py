@@ -55,7 +55,7 @@ EYE = 1.62
 
 FIXTURE_PLUGIN_YML = """name: EntityCombatFixture
 main: src/main.lua
-api: 1.0.3
+api: 2.0.0
 version: 1.0.0
 author: Dr1xyDev
 """

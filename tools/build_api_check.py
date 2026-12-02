@@ -49,7 +49,7 @@ PLAYER_NAMES = ("BuildTester", "BuildWatcher")
 
 PLUGIN_YML = """name: BuildApiCheck
 main: src/main.lua
-api: 1.0.3
+api: 2.0.0
 version: 1.0.0
 author: harness
 """

@@ -40,7 +40,7 @@ SHEEP_TYPE = 13  # protocol-84 network id (entity::EntityTypeId::SHEEP)
 
 PLUGIN_YML = """name: MobBench
 main: src/main.lua
-api: 1.0.3
+api: 2.0.0
 version: 1.0.0
 author: CurseStoneORG
 """

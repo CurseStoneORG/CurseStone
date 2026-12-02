@@ -47,7 +47,7 @@ PLANT_MARKER = "readback=54"
 # after doFirstSpawn; even a loaded box answers in well under a second).
 RESYNC_WINDOW_S = 8.0
 
-PLUGIN_YML = ("name: JoinChestProbe\nmain: src/main.lua\napi: 1.0.3\n"
+PLUGIN_YML = ("name: JoinChestProbe\nmain: src/main.lua\napi: 2.0.0\n"
               "version: 1.0.0\nauthor: CurseStone\n")
 
 PLUGIN_MAIN_LUA = '''-- JoinChestProbe: plants one chest (id 54, facing 2) on the spawn
