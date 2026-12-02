@@ -2740,11 +2740,14 @@ bool World::setEntityNoAi(int64_t eid, bool noAi) {
     return true;
 }
 
-// The hot half of the equipment API: one pass over the body's stacks, one
-// equipment packet per non-empty group (held item, armor set), straight to
-// the current chunk viewers. Human::setHeldItem / Human::setArmorAt call
-// this on every change; plugins that fill stacks through their own path
-// call it directly.
+// The hot half of the equipment API: one pass over the body's stacks,
+// both equipment packets straight to the current chunk viewers — always
+// sent, zeros included, so a swap TO empty (clearing the hand or the
+// armor set) reaches the clients too. The spawn face uses the skip-empty
+// appendHumanEquipment instead; a refresh that skipped empty groups
+// would leave stale gear rendered forever. Human::setHeldItem /
+// Human::setArmorAt call this on every change; plugins that fill stacks
+// through their own path call it directly.
 bool World::refreshEntityEquipment(int64_t eid) {
     std::shared_ptr<entity::Entity> obj = entityObject(eid);
     const MobEntity* snap = mob(eid);
@@ -2761,11 +2764,33 @@ bool World::refreshEntityEquipment(int64_t eid) {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         markMobsDirtyLocked(copy.cx, copy.cz);
     }
-    std::vector<std::shared_ptr<network::protocol::DataPacket>> face;
-    face.reserve(2);
-    appendHumanEquipment(face, eid, h);
-    for (const auto& pk : face)
-        sendToChunkViewers(this, copy.cx, copy.cz, pk);
+    using namespace network::protocol;
+    const item::ItemStack held = h->heldItem();
+    auto eq = std::make_shared<MobEquipmentPacket>();
+    eq->eid = eid;
+    eq->itemId = (int16_t)held.id;
+    eq->itemCount = held.isEmpty() ? 0 : (uint8_t)held.count;
+    eq->itemDamage = (int16_t)held.meta;
+    sendToChunkViewers(this, copy.cx, copy.cz, eq);
+    const item::ItemStack helm = h->armorAt(0);
+    const item::ItemStack chest = h->armorAt(1);
+    const item::ItemStack legs = h->armorAt(2);
+    const item::ItemStack boots = h->armorAt(3);
+    auto armor = std::make_shared<MobArmorEquipmentPacket>();
+    armor->eid = eid;
+    armor->helmetId = (int16_t)helm.id;
+    armor->helmetCount = helm.isEmpty() ? 0 : (uint8_t)helm.count;
+    armor->helmetDamage = (int16_t)helm.meta;
+    armor->chestplateId = (int16_t)chest.id;
+    armor->chestplateCount = chest.isEmpty() ? 0 : (uint8_t)chest.count;
+    armor->chestplateDamage = (int16_t)chest.meta;
+    armor->leggingsId = (int16_t)legs.id;
+    armor->leggingsCount = legs.isEmpty() ? 0 : (uint8_t)legs.count;
+    armor->leggingsDamage = (int16_t)legs.meta;
+    armor->bootsId = (int16_t)boots.id;
+    armor->bootsCount = boots.isEmpty() ? 0 : (uint8_t)boots.count;
+    armor->bootsDamage = (int16_t)boots.meta;
+    sendToChunkViewers(this, copy.cx, copy.cz, armor);
     return true;
 }
 

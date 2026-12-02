@@ -652,3 +652,71 @@ target_compile_definitions(cursestone-example-npc PRIVATE
 )
 target_link_libraries(cursestone-example-npc PRIVATE cursestone::sdk)
 
+
+# ---- F10+ API probe plugin (opt-in build) ----
+# ApiProbe runs the live /apiprobe suite through every exposed family
+# (NbtApi roundtrip, packet construction, World spawn, the equipment
+# surface, math) and prints one PASS/FAIL line per check — the operator
+# verifies the exposed surface on the running server.
+add_library(cursestone-example-apiprobe SHARED EXCLUDE_FROM_ALL
+    plugins/ApiProbe/src/ApiProbe.cpp
+)
+set_target_properties(cursestone-example-apiprobe PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "ApiProbe"
+    CXX_VISIBILITY_PRESET hidden
+)
+target_compile_definitions(cursestone-example-apiprobe PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
+)
+target_link_libraries(cursestone-example-apiprobe PRIVATE cursestone::sdk)
+
+# ---- Touch interaction demo (opt-in build) ----
+# TouchMsg answers BOTH buttons on its NPC (right click, left click /
+# phone tap) — the regression demo for the swallowed left-click path.
+add_library(cursestone-example-touchmsg SHARED EXCLUDE_FROM_ALL
+    plugins/TouchMsg/src/TouchMsg.cpp
+)
+set_target_properties(cursestone-example-touchmsg PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "TouchMsg"
+    CXX_VISIBILITY_PRESET hidden
+)
+target_compile_definitions(cursestone-example-touchmsg PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
+)
+target_link_libraries(cursestone-example-touchmsg PRIVATE cursestone::sdk)
+
+# ---- Live equipment demo (opt-in build) ----
+# EquipDemo swaps an NPC's held stack and armor set at runtime through
+# Human::setHeldItem / setArmorAt — the regression demo for the
+# no-inventory NPC bug.
+add_library(cursestone-example-equipdemo SHARED EXCLUDE_FROM_ALL
+    plugins/EquipDemo/src/EquipDemo.cpp
+)
+set_target_properties(cursestone-example-equipdemo PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "EquipDemo"
+    CXX_VISIBILITY_PRESET hidden
+)
+target_compile_definitions(cursestone-example-equipdemo PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
+)
+target_link_libraries(cursestone-example-equipdemo PRIVATE cursestone::sdk)
+
+# ---- DevToolsCS source-loader prototype (opt-in build, POSIX only) ----
+# Compiles single-file plugins from data_pl/DevToolsCS/src with the host
+# toolchain and installs them into plugins/ — see
+# docs/experimental/DevToolsCS.md for the design and its limits.
+add_library(cursestone-example-devtoolscs SHARED EXCLUDE_FROM_ALL
+    plugins/DevToolsCS/src/DevToolsCS.cpp
+)
+set_target_properties(cursestone-example-devtoolscs PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "DevToolsCS"
+    CXX_VISIBILITY_PRESET hidden
+)
+target_compile_definitions(cursestone-example-devtoolscs PRIVATE
+    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}"
+)
+target_link_libraries(cursestone-example-devtoolscs PRIVATE cursestone::sdk)

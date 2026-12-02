@@ -26,6 +26,7 @@ change or disappear without notice while the system evolves.
 | Document | System | Source |
 |---|---|---|
 | [world-storage-leveldb.md](world-storage-leveldb.md) | The opt-in LevelDB world backend (self-contained DBEngine + provider + chunk codec) | `src/world/format/leveldb/` |
+| [DevToolsCS.md](DevToolsCS.md) | The source-loader prototype: compile single-file plugins with the host toolchain and load them (pmmp-DevTools style) | `plugins/DevToolsCS/src/DevToolsCS.cpp` |
 
 ## Historical experimental work log
 
