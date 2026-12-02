@@ -26,10 +26,14 @@
 #include "vgen/Vanilla.h"
 
 #include "vgen/Random.h"
+// mNoiseLevels is a vector of ImprovedNoise by value: MSVC instantiates the
+// vector's members as soon as the class is complete and refuses an incomplete
+// element type (C2036), so the definition has to be here and not just a
+// forward declaration.
+#include "vgen/synth/ImprovedNoise.h"
 
 namespace vgen {
 
-class CS_API ImprovedNoise;
 class CS_API Vec2;
 class CS_API Vec3;
 

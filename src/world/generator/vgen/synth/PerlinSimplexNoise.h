@@ -26,10 +26,14 @@
 #include "vgen/Vanilla.h"
 
 #include "vgen/Random.h"
+// mNoiseLevels is a vector of SimplexNoise by value: MSVC instantiates the
+// vector's members as soon as the class is complete and refuses an incomplete
+// element type (C2036), so the definition has to be here and not just a
+// forward declaration.
+#include "vgen/synth/SimplexNoise.h"
 
 namespace vgen {
 
-class CS_API SimplexNoise;
 class CS_API Vec3;
 
 class CS_API PerlinSimplexNoise {
