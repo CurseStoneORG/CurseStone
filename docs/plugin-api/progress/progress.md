@@ -1744,3 +1744,50 @@ this entry, pushed on refactor-plugin-api.
   comment.
 
 Commits: this change, pushed on refactor-plugin-api.
+
+## Experimental policy, docs/experimental/, Doxygen, project 1.0.4 — DONE
+
+- POLICY: the root AGENTS.md now owns the experimental/production policy
+  (definition, compat rules, the exact `// EXPERIMENTAL CODE: in full
+  development` marker + rules, docs/experimental/ requirements, the
+  promotion lifecycle, Doxygen standards, the three version axes,
+  release restrictions, testing duties). .claude/rules/ gained Rule F
+  and routes experimental docs; CONTRIBUTING.md points at AGENTS.md.
+- NPC legacy compat REMOVED: decodeLegacyNpcRow + the id="npc" branch
+  dropped (the specialized NPC system was never in any release —
+  verified against the release tags); the two dead Lua binding
+  declarations left in src/plugin/api/Bridges.h are gone too.
+  tools/entity_persistence_check.cpp now asserts both retired shapes
+  are REJECTED (18 checks ALL PASS); the generic row, vanilla bytes,
+  mobs.dat importer and skin byte-array pair untouched.
+- docs/experimental/: README (policy + index) +
+  world-storage-leveldb.md (evidence-based state of the opt-in LevelDB
+  backend, which now carries the exact marker in LevelDB.h/DBEngine.h
+  with experimental status in the Doxygen notes).
+- Obsolete scaffolding removed: the optional external-LevelDB CMake
+  block, cmake/FindLevelDB.cmake and the CURSESTONE_LEVELDB define
+  (defined, never read; no source includes leveldb/db.h).
+- Doxygen: MobChunkCodec/PersistedMob/kPersistedRow*, PlayerSkinView +
+  getPlayerSkin, World::entityObject(s)/spawnEntityObject, LevelDB +
+  DBEngine now carry /** */ docs (English, @brief/@param/@return/
+  @note). Doxyfile reads include/cursestone/ and excludes
+  docs/experimental/ from the official set; generated + verified with
+  Doxygen 1.18.0 (exit 0, zero warnings on the new entities).
+- VERSIONS: project version 1.0.4 (CMake project(), ConfigVersion
+  verified, Doxyfile PROJECT_NUMBER); CURSESTONE_API stays "2.0.0" (the
+  plugin API generation — moving it would refuse every api-2.0.0
+  plugin); 13 tool fixtures + doc examples stamped api: 1.0.3 moved to
+  2.0.0 (a 2.0.0 server refuses 1.x majors); versioning.md documents
+  the three independent axes.
+- VERIFIED: full build clean (584 targets, exit 0), portable-sdk
+  target assembles, PluginNpc builds clean-room against the portable
+  SDK, EntityProbe builds against the installed SDK package,
+  entity_persistence_check 18/18 + player_skin_view_check ALL PASS,
+  lint_comments shows no new findings. NO release, NO tag, NO binary
+  upload. Note: the Doxygen header edits moved the ABI hash (comments
+  are hashed too) — plugins built against the previous SDK rebuild.
+
+Commits: 4a67f05e (legacy NPC decode) + 2f6b8e4d (skin re-lookup) +
+b16ce27d (leveldb scaffolding) + e03bea79 (policy + docs/experimental)
++ 12b0263a (Doxygen + Doxyfile) + fffcb1f4 (version 1.0.4) + this
+entry, pushed on refactor-plugin-api.
