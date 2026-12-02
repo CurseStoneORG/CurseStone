@@ -26,3 +26,48 @@ CurseStone plugin API generación 2.0.0 (`CURSESTONE_API` pasa de 1.0.3 a
   entidad/items/bloques con fábricas de entidades, y el mirror de
   headers de clases reales `<cursestone/core/...>` para plugins
   externos.
+
+### Motor de entidades genérico (esta rama, cambio incompatible)
+- El sistema NPC especializado fue eliminado del core:
+  `entity::NpcHuman`, el selector `PlayerFace`/`EntityFace`
+  (`isPlayerFace` / `entityFaceType` / `PLAYER_FACE`),
+  `World::spawnHuman()`, `World::spawnHumanEntityFace()`, la estructura
+  de almacenamiento `NpcRow` y su ruta `encodeNpcRowBlob()` /
+  `decodeNpcRowBlob()`. No queda un reemplazo renombrado: las
+  responsabilidades se trasladaron a las capas genéricas.
+- Los plugins construyen sus propios NPCs: un cuerpo `entity::Human`
+  (simple o subclase) entregado a `World::spawnEntityObject(obj,
+  wireType, kind, x, y, z, yaw, pitch)` — la ÚNICA ruta de creación
+  genérica, con yaw/pitch iniciales (por defecto 0.0f, persistidos). El
+  `EntityWireKind` del registro elige la cara de red (`HumanNpc` = el
+  burst de player-list del protocolo 84, el único canal que muestra una
+  skin personalizada; `Mob` = un `AddEntityPacket` simple cuyo modelo es
+  `wireType`).
+- La persistencia es una fila genérica de entidad
+  (`MobChunkCodec::PersistedMob`); la ruta exclusiva de NPCs desapareció.
+  Las filas llevan los campos de objeto como tags opcionales, las filas
+  vanilla mantienen su salida byte a byte, y los mundos guardados por
+  builds pre-genéricos (las filas `id="npc"`) siguen restaurándose con
+  todo su estado.
+- CORREGIDO: las skins personalizadas que se convertían en
+  `Standard_Custom` tras recargar un chunk o reiniciar. Los datos de
+  skin son RGBA binarios con bytes 0x00, que el viejo viaje
+  `TAG_String` truncaba en el primer nulo; el codec ahora escribe
+  `SkinData` como `TAG_BYTE_ARRAY` (bytes exactos, tamaño exacto) y
+  lee el canal string legacy, dejando que la verificación de tamaño de
+  la restauración decida su destino.
+- NUEVO: `Player::getPlayerSkin()` — un `PlayerSkinView`
+  (`std::string_view` id + data sobre el almacenamiento del propio
+  player, sin copias, duración documentada). Los getters legacy
+  `skinId()` / `skinData()` se conservan.
+- Lua (BREAKING): se eliminaron los bindings
+  `world.spawnHuman` / `world.spawnHumanEntityFace`; Lua conserva la
+  superficie genérica de entidades (`spawnEntity`, `entityObject`,
+  `get/setEntitySkin`, `setEntityNameTag`, `setEntityNoAi`,
+  `moveEntity`, `removeEntity`). Las implementaciones de NPCs humanos
+  son una capacidad del SDK (C++).
+- El ejemplo del SDK portable `NpcEntityFace.cpp` fue reemplazado por
+  `PluginNpc.cpp` (ambas caras de red sobre las APIs genéricas + reuso
+  de skin).
+- E1010: el hash de ABI se movió (headers públicos cambiaron); los
+  plugins compilados con el SDK anterior se recompilan contra el nuevo.

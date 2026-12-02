@@ -234,16 +234,21 @@ typeinfo ship in the SDK):
 | `item::Item` | `<cursestone/core/item/Item.h>` | the item flyweight base (register through `registries::registerItem`) |
 
 Spawn your own subclass through the entity factory (see
-[registries.md](registries.md)) — the core owns the spawn, move, damage
-and despawn flow; the object carries your game logic. A core-provided
-NPC (named, skinned, NoAI Human) exists for both surfaces:
-`World::spawnHuman(x, y, z, name, skinId, skinData, noAi)`, and through
-the ENTITY wire face — one plain `AddEntityPacket`, never a
-`PlayerListPacket` entry, never an `AddPlayerPacket` — via
-`World::spawnHumanEntityFace(x, y, z, name, noAi, entityType)` (the
-mob's fixed texture; villager 15 resolves blanks; see
+[registries.md](registries.md)), or hand a plain body straight to the
+ONE generic creation path: `World::spawnEntityObject(obj, wireType,
+kind, x, y, z, yaw, pitch)` — the core owns the spawn, move, damage,
+despawn and persistence flow; the object carries your game logic. There
+is no core NPC class: a plugin NPC is an `entity::Human` body (plain or
+subclass) presented with the registry wire kind of your choice —
+`EntityWireKind::HumanNpc` for the skinned player-list face,
+`EntityWireKind::Mob` for one plain `AddEntityPacket` whose model is
+`wireType` (never a `PlayerListPacket` entry, never an
+`AddPlayerPacket`; the mob's fixed texture). See
 [npc-wire-modes.md](npc-wire-modes.md) for the protocol-84 analysis and
-the skin-channel trade).
+the skin-channel trade, and `sdk/examples/PluginNpc.cpp` for both
+shapes end to end. A player's own skin rides
+`Player::getPlayerSkin()` (a zero-copy `PlayerSkinView`; copy the
+strings before the player leaves).
 
 The HumanNpc wire face is crash-safe by contract (`entity::Human`): the
 add face carries the body's skin only when it has the exact size a
@@ -251,9 +256,10 @@ add face carries the body's skin only when it has the exact size a
 RGBA), the canonical default texture (`Human::defaultSkinData()`,
 exported) otherwise, and the player-list/AddPlayer name is the nametag
 minus control characters (`Human::wireName()`). An empty skinData in a
-player-list ADD entry kills the client — resolve it through these
-helpers, never by hand. `World::spawnHuman` applies the resolution at
-the source, so `getEntitySkin` reads the resolved pair back.
+player-list ADD entry kills the client — the spawn resolves blank or
+odd-sized pairs to the canonical default at the source, so
+`getEntitySkin` reads the resolved pair back; never ship an odd blob
+yourself.
 
 Floating text rides the same world handle: `World::spawnFloatingText(x,
 y, z, text, ttlTicks)` plants the Genisys tag pair — one invisible

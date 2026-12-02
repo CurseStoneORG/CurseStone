@@ -1657,3 +1657,67 @@ previous SDK keep loading.
 Commits: 72e1143 (bug 3) + 5072ced (bug 2) + cf5f2db (bug 1) +
 558f9d5 (CONTRIBUTING) + 794180d (build_local.sh) + 7dcfdeb (checks) +
 this entry, pushed on refactor-plugin-api.
+
+---
+
+## Generic entity engine — the specialized NPC system removed — DONE
+
+The core no longer ships an NPC. `entity::NpcHuman`, the
+PlayerFace/EntityFace selector (`isPlayerFace` / `entityFaceType` /
+`PLAYER_FACE`), `World::spawnHuman`, `World::spawnHumanEntityFace`,
+`NpcRow` and its `encodeNpcRowBlob` / `decodeNpcRowBlob` route are all
+GONE, and their responsibilities ride the generic layers:
+
+- **Creation** is `World::spawnEntityObject(obj, wireType, kind, x, y,
+  z, yaw, pitch)` — the ONE generic path. A plugin builds a plain
+  `entity::Human` body or its own Human subclass, configures it through
+  the public surface (`setNameTag`, `setSkin`, `setNoAi`, held item,
+  armor), and picks the registry wire kind: `HumanNpc` for the
+  player-list burst (the only protocol-84 channel that renders a custom
+  skin), `Mob` for one plain `AddEntityPacket` whose model is
+  `wireType`. yaw/pitch stamp the starting orientation (defaults 0.0f)
+  and persist with the row. Held item and armor follow a human body on
+  BOTH faces through one shared builder; HumanNpc-kind bodies resolve
+  blank/odd skin pairs to the canonical default at the spawn.
+- **Persistence** is ONE generic row (`MobChunkCodec::PersistedMob`):
+  vanilla records and plugin object bodies share struct, tags and codec
+  paths. Object rows ride optional tags (`Kind` = wire kind + 1,
+  `Nametag`, `SkinId`, `SkinData` as a TAG_BYTE_ARRAY — the binary-safe
+  channel — and `NoAI`), so every vanilla row keeps its exact
+  historical bytes. The legacy `id="npc"` rows decode onto the generic
+  shapes: player-face rows restore as human bodies, `FaceType` rows as
+  mob-face objects, both with full state. The restore is generic too: a
+  row whose type is a factory-bearing registry type rebuilds the
+  plugin's real subclass through its factory; every other object row
+  rebuilds a plain `entity::Human`.
+- **The skin crash fix, generic**: skin data is binary RGBA and carries
+  0x00 bytes, which the old `TAG_String` round trip (set via
+  `c_str()`, read back via C string) truncated at the first one — the
+  root cause of the "Standard_Custom after reload/restart" regression.
+  The codec now writes `SkinData` as a `TAG_BYTE_ARRAY` (exact bytes,
+  exact size) and reads both channels, letting the restore's
+  `isWireSafeSkinSize` check decide the fate of old string blobs.
+- **New API**: `Player::getPlayerSkin()` returns a `PlayerSkinView`
+  (two `std::string_view`s over the player's own storage, lifetime
+  documented) — one call, both skin strings, zero copies; the legacy
+  `skinId()` / `skinData()` getters stay. Plugins reuse a player's skin
+  for their own human entities from the same call.
+- **Lua (BREAKING)**: `world.spawnHuman` / `world.spawnHumanEntityFace`
+  bindings removed. Lua keeps the generic surface (`spawnEntity`,
+  `entityObject`, `get/setEntitySkin`, `setEntityNameTag`,
+  `setEntityNoAi`, `moveEntity`, `removeEntity`); human NPC
+  implementations are an SDK (C++) capability. The two tools that drove
+  the removed Lua bindings (`tools/npc_entity_face_check.py`,
+  `tools/npc_persistence_check.py`) are retired with them;
+  `tools/entity_persistence_check.cpp` (18 checks, no server boot) and
+  the EntityProbe stage cover the paths. The SDK example
+  `NpcEntityFace.cpp` became `PluginNpc.cpp` (factory Human subclass +
+  HumanNpc kind, plain Human + Mob kind, `getPlayerSkin()` reuse).
+- The FloatingTextParticle carrier is untouched.
+- E1010 note: the ABI hash moved (public headers changed — removals by
+  design); plugins built against the previous SDK rebuild against the
+  new one.
+
+Commits: adc17f8 (generic persistence) + 8003059 (getPlayerSkin) +
+ef9483e (NPC system removal) + 73058eb (EntityProbe generic path) +
+this entry, pushed on refactor-plugin-api.

@@ -1,35 +1,38 @@
 # NPC Wire Modes — protocol 84 analysis and the Genisys reference
 
-*How CurseStone renders human NPCs on Minecraft PE 0.15.10 (protocol 84),
-why the player face is the only channel that carries a custom skin, and
-the entity face that never touches `PlayerListPacket` or
-`AddPlayerPacket`.*
+*How plugins render human NPCs on Minecraft PE 0.15.10 (protocol 84) with
+the generic entity APIs, why the player face is the only channel that
+carries a custom skin, and the mob face that never touches
+`PlayerListPacket` or `AddPlayerPacket`. CurseStone ships no NPC class of
+its own: a plugin builds an `entity::Human` body (plain or subclassed)
+and picks the wire face through the registry's `EntityWireKind`.*
 
 ---
 
 ## 1. The two wire faces
 
-A CurseStone NPC (`entity::NpcHuman`, the body behind `World::spawnHuman`
-and `World::spawnHumanEntityFace`) is one server-side object with one
-selectable **wire face**:
+A plugin NPC is one server-side entity object with one selectable **wire
+face**, chosen at creation through `cs::registries::registerEntityType`
+(factory + kind) or `World::spawnEntityObject(kind, ...)`:
 
-| | **Player face** (default) | **Entity face** |
+| | **Player face** (`EntityWireKind::HumanNpc`) | **Mob face** (`EntityWireKind::Mob`) |
 |---|---|---|
-| Spawn burst | `PlayerListPacket` ADD → `AddPlayerPacket` → `SetEntityDataPacket` → armor → `PlayerListPacket` REMOVE | one `AddEntityPacket` (inline metadata) → held item (`MobEquipmentPacket`) → armor (`MobArmorEquipmentPacket`) |
-| Model | remote player body | the chosen mob's model (villager by default) |
+| Spawn burst | `PlayerListPacket` ADD → `AddPlayerPacket` → `SetEntityDataPacket` → held item + armor → `PlayerListPacket` REMOVE | one `AddEntityPacket` (inline metadata; model = the record's type id) → held item (`MobEquipmentPacket`) → armor (`MobArmorEquipmentPacket`) |
+| Model | remote player body | the chosen mob's model (e.g. villager 15, zombie 32) |
 | Custom skin | yes — the player-list ADD entry is the skin channel | no — the client renders its fixed mob texture |
 | Pause-menu list | never stays (the burst REMOVE retires the row) | untouched by construction |
 | Movement | `MovePlayerPacket` (the client's player mover) | `MoveEntityPacket` |
 | NoAI ground settle | skipped (a remote player copy is server-driven) | applied (mob physics state) |
 | Despawn | `RemoveEntityPacket` + a final list REMOVE | `RemoveEntityPacket` only |
 | Entity id | real eid from the server counter | real eid from the server counter |
-| Persistence | chunk roster row (`id="npc"`) | same row, plus a `FaceType` byte |
+| Persistence | chunk roster row (`Kind = 2`, human body) | same generic row (`Kind = 1`), the mob id rides `type` |
 
 Both faces share the same object semantics: nametag, NoAI flag, damage
 pipeline, `moveEntity`, `setEntityNameTag` / `setEntitySkin` /
 `setEntityNoAi`, per-viewer `spawnEntityTo` / `despawnEntityFrom`, chunk
 stream re-add with the `knowsMob` dedup, and the per-chunk roster
-restore.
+restore. A human body keeps its held item and armor on BOTH faces
+(one shared equipment builder).
 
 ## 2. What Genisys actually does (the era reference)
 
@@ -72,8 +75,8 @@ players). `Human::despawnFrom` sends just a `RemoveEntityPacket`.
      requirement, and on protocol 84 it costs you the custom skin (see
      §3).
    CurseStone's player face is the same shape, one burst per viewer:
-   ADD → AddPlayer → metadata → armor → REMOVE. That REMOVE is why an
-   NPC never appears in the pause-menu player list on this protocol.
+   ADD → AddPlayer → metadata → equipment → REMOVE. That REMOVE is why
+   an NPC never appears in the pause-menu player list on this protocol.
 
 2. **No human/player entity network id exists on protocol 84.** Every
    mob class in Genisys 0.15.10 declares a `NETWORK_ID`
@@ -148,136 +151,137 @@ identical in both commits.
 | Aspect | Genisys 0.15.10 | CurseStone | Why |
 |---|---|---|---|
 | Spawn metadata | inline in the `AddPlayerPacket` metadata blob (`$pk->metadata = $this->dataProperties`) | empty blob (`0x7f`) + a `SetEntityDataPacket` right after | the same wire channel the client applies deterministically; the empty blob keeps the writer exact about the era terminator rule |
-| NPC uuid | the entity's own `UUID::fromData` identity | deterministic 16 bytes stamped from the eid (`makeNpcUuid`, `CN` marker at bytes 8..11) | the ADD/REMOVE pair always re-matches across chunk reloads and restarts, and can never collide with a logged-in viewer |
-| Unsafe skin | guard at the `spawnTo` head: `logException` + entity `close()` | blank/odd-sized blobs resolve to the canonical default before the wire | a plugin asking for a broken skin still gets a visible body, no exception path |
+| Human-body uuid | the entity's own `UUID::fromData` identity | deterministic 16 bytes stamped from the eid (`makeHumanBodyUuid`, `CN` marker at bytes 8..11) | the ADD/REMOVE pair always re-matches across chunk reloads and restarts, and can never collide with a logged-in viewer |
+| Unsafe skin | guard at the `spawnTo` head: `logException` + entity `close()` | blank/odd-sized blobs resolve to the canonical default at the spawn (`spawnEntityObject`, HumanNpc-kind) | a plugin asking for a broken skin still gets a visible body, no exception path |
 | List entry name | `$this->getName()` verbatim | single-line sanitized `Human::wireName`; the full tag rides the nametag metadata | the era list row is a single line; a multi-line tag would break the row, not the nametag |
 
 Everything else in the burst — ADD first, `AddPlayerPacket` second,
-armor before the REMOVE, the REMOVE last, despawn via a bare
-`RemoveEntityPacket` — is the Genisys shape verbatim. The entity face
-(§3), the `FaceType` persistence byte and the `knowsMob` per-viewer
-dedup have no Genisys counterpart: CurseStone additions built on the
-same protocol facts.
+equipment before the REMOVE, the REMOVE last, despawn via a bare
+`RemoveEntityPacket` — is the Genisys shape verbatim. The mob face
+(§3), the generic persistence row and the `knowsMob` per-viewer dedup
+have no Genisys counterpart: CurseStone additions built on the same
+protocol facts.
 
-## 3. Why the entity face cannot carry a custom skin
+## 3. Why the mob face cannot carry a custom skin
 
-The entity face spawns the NPC through one plain `AddEntityPacket` —
-real eid, real type id, inline metadata (nametag, show-nametag, NoAI,
-invisible flag, leash pair), held item and armor riding the equipment
-packets. Everything a plugin needs from an NPC works. What does not
-work is the texture: protocol 84 delivers skins exclusively through the
-player-list ADD entry (§2.3), and the entity face never touches that
-packet by definition. The client therefore renders the mob model with
-its own fixed texture.
+The mob face spawns the body through one plain `AddEntityPacket` —
+real eid, the record's type id as the model, inline metadata (nametag,
+show-nametag, NoAI, invisible flag, leash pair), held item and armor
+riding the equipment packets. Everything a plugin needs from an NPC
+works. What does not work is the texture: protocol 84 delivers skins
+exclusively through the player-list ADD entry (§2.3), and the mob face
+never touches that packet by definition. The client therefore renders
+the mob model with its own fixed texture.
 
-That trade is the reason both faces exist and the entity face is
-**opt-in**:
+That trade is the reason both faces exist and the choice is the
+plugin's, per body:
 
-- Need a human body with a custom skin (a player look-alike)?
-  `spawnHuman` / the player face — the burst REMOVE keeps the pause
-  menu players-only, exactly like Genisys.
+- Need a human body with a custom skin (a player look-alike)? Register
+  or spawn with `EntityWireKind::HumanNpc` — the burst REMOVE keeps the
+  pause menu players-only, exactly like Genisys.
 - Need an NPC that provably never generates player-list traffic or
-  player spawn packets, and a mob body is acceptable? `spawnHumanEntityFace`
-  / the entity face.
-
-Blank or non-renderable `entityType` values resolve to the villager
-(15) — the era NPC body whose renderer every 0.15.10 client proves (it
-has its own spawn egg; ids outside the client table never reach the
-wire). A garbage argument can never produce an invisible body.
+  player spawn packets, and a mob body is acceptable? Spawn with
+  `EntityWireKind::Mob` and put the mob network id in `wireType`
+  (villager 15, zombie 32, ...).
 
 ## 4. API
 
-Native (C++, the portable SDK):
+Native (C++, the portable SDK) — the ONE generic creation path:
 
 ```cpp
-// Player face — the skinned human (signature unchanged):
-int64_t spawnHuman(double x, double y, double z, const std::string& name,
-                   const std::string& skinId = "", const std::string& skinData = "",
-                   bool noAi = true);
+#include "cursestone/core/entity/Human.h"
+#include "cursestone/core/world/World.h"
 
-// Entity face — never PlayerListPacket, never AddPlayerPacket:
-int64_t spawnHumanEntityFace(double x, double y, double z, const std::string& name,
-                             bool noAi = true, int32_t entityType = -1);
+// Player face - the skinned human body (a plugin-owned Human subclass
+// or a plain entity::Human):
+auto guard = std::make_shared<MyGuard>(0, world->shared_from_this());
+guard->setNameTag("Guard");
+guard->setSkin("Standard_Custom", ""); // "" = the canonical default blob.
+int64_t eid = world->spawnEntityObject(std::move(guard), myTypeId,
+                                       cursestone::registry::EntityWireKind::HumanNpc,
+                                       x, y, z, /*yaw=*/180.0f, /*pitch=*/0.0f);
+
+// Mob face - never PlayerListPacket, never AddPlayerPacket; the model
+// is wireType (32 = the zombie):
+auto sentinel = std::make_shared<cursestone::entity::Human>(0, world->shared_from_this());
+sentinel->setNameTag("The Sentinel");
+sentinel->setNoAi(true);
+int64_t eid2 = world->spawnEntityObject(std::move(sentinel), 32,
+                                        cursestone::registry::EntityWireKind::Mob,
+                                        x + 2.0, y, z);
 ```
 
-Lua (both Trusted):
+Lua: the specialized spawn bindings are gone (BREAKING). Lua keeps the
+generic surface — `spawnEntity` (mob records and registered factory
+types), `entityObject`, `get/setEntitySkin`, `setEntityNameTag`,
+`setEntityNoAi`, `moveEntity`, `removeEntity` — and human NPC
+implementations are an SDK (C++) capability.
 
-```lua
-local eid = w:spawnHumanEntityFace(x, y, z, "Guard", true)      -- villager body
-local eid = w:spawnHumanEntityFace(x, y, z, "Brute", true, 32)  -- zombie body
-```
-
-The face rides persistence: the chunk roster row carries a `FaceType`
-byte for entity faces (written only then, so every pre-entity-face row
-keeps its exact bytes), and a body restores through the same face it
-died with. Rows written before this feature restore as player faces.
-A `FaceType` this build cannot render falls back to the villager at
-load — a newer world's body stays visible instead of vanishing.
-
-`entity::NpcHuman` carries the selector
-(`entityFaceType()` / `setEntityFaceType()` / `isPlayerFace()`,
-`PLAYER_FACE = -1`).
+The face rides persistence: the generic chunk roster row carries the
+row kind (`Kind` byte, human body = 2, mob-face object = 1) plus
+nametag, skin pair (a `TAG_BYTE_ARRAY` — binary-safe), NoAI flag,
+position, rotation and health. Rows written by the pre-generic builds
+(the legacy `id="npc"` marker) decode onto the same generic shapes: a
+row without a `FaceType` byte restores as a player-face human body, a
+row with one restores as a mob-face object of that model id, both with
+their full state. A stored model id this build cannot render falls back
+to the player-list face at load — a newer world's body stays visible
+instead of vanishing.
 
 ## 5. Header change and ABI
 
-This feature changed public headers (`src/entity/NpcHuman.h`,
-`src/world/World.h`, `src/plugin/api/Descriptor.h`,
-`src/plugin/api/Bridges.h`) — justified per the API compatibility rules
-(section 4 of CONTRIBUTING.md): a new plugin API surface cannot be
-added from `.cpp` files alone, the old `spawnHuman` signature is
-preserved verbatim, and the new method is purely additive. The E1010
-ABI hash moved (the change touches `src/` headers); plugins built
-against the previous SDK refuse to load until rebuilt — that is the
-documented behavior of the hash gate, not a layout break.
+The generic-NPC refactor removed public headers (`src/entity/NpcHuman.h`
+is gone) and changed `src/world/World.h` (the `spawnHuman` /
+`spawnHumanEntityFace` declarations), `src/world/MobChunkCodec.h` (the
+generic row fields) and `src/plugin/api/Descriptor.h` (the Lua
+bindings) — justified per the API compatibility rules (section 4 of
+CONTRIBUTING.md): the specialized surface was removed by design, its
+responsibilities moved to the generic layers, and the break is
+documented here and in the changelog. The E1010 ABI hash moved (the
+change touches `src/` headers); plugins built against the previous SDK
+refuse to load until rebuilt — that is the documented behavior of the
+hash gate, not a layout break.
 
 ## 6. What is tested automatically
 
-`tools/npc_entity_face_check.py` (36 checks, two boots, a real
-protocol-84 RakNet client that records every game packet the server
-sends it):
+`tools/entity_persistence_check.cpp` (18 checks, no server boot) proves
+the persistence half: vanilla rows keep their exact historical bytes, a
+human-body row round-trips a custom skin whose bytes carry 0x00
+everywhere (size + every byte, through a `TAG_BYTE_ARRAY`), legacy
+`npc` rows decode onto the generic shapes (player-face rows and
+FaceType rows alike), corrupt rows drop (NaN, world bounds, zero
+health, truncated blobs), and the mixed vanilla + human-body roster
+write path is byte-stable.
 
-- the entity-face spawn burst is exactly one `AddEntityPacket` (eid +
-  type) with **no** `PlayerListPacket` and **no** `AddPlayerPacket` in
-  the window;
-- the player-face burst still rides ADD → AddPlayer → REMOVE, with the
-  REMOVE uuid matching the ADD (the list row retires);
-- `moveEntity` on an entity-face body rides `MoveEntityPacket`, and no
-  `MovePlayerPacket` ever names its eid;
-- removing an entity-face body sends `RemoveEntityPacket` with no list
-  traffic; removing the player-face body still retires its list row;
-- an explicit zombie face (32) reaches the wire as 32; type 9999
-  resolves to the villager (15);
-- region rows: entity faces carry `FaceType` 15/32, the player-face row
-  keeps the legacy shape;
-- after a restart the bodies restore through their own faces, each eid
-  exactly once (no duplicates), nametag and NoAI intact, and the only
-  list traffic is the viewer's own ADD plus the player-face body's
-  ADD→REMOVE pair.
-
-`tools/npc_persistence_check.py` (28 checks) keeps proving the player
-face's chunk-roster persistence unchanged.
+`test/plugin_api/external/EntityProbe` (built against the INSTALLED
+SDK, driven by the plugin_api suite) spawns a plain `entity::Human`
+with EMPTY skin fields through the generic creation path and pins the
+era-client crash shape resolution (`skinBytes=8192 ok=1`), the wire
+name sanitizer and the canonical default blob.
 
 `tools/portable_sdk_check.sh` assembles the portable SDK into a clean
-room and one-command builds **both** examples there — `Hello.cpp` and
-`NpcEntityFace.cpp` (the `spawnHuman` / `spawnHumanEntityFace` surface),
-with CS_PLUGIN entry symbols and ABI-hash parity verified after.
+room and one-command builds the examples there — `Hello.cpp` and
+`PluginNpc.cpp` (the generic creation surface: factory Human subclass
+with the HumanNpc kind, plain Human with the Mob kind,
+`Player::getPlayerSkin()` reuse), with CS_PLUGIN entry symbols and
+ABI-hash parity verified after.
 
 ## 7. What needs a real-client visual check
 
 An automated test proves the wire bytes, never the pixels. With a real
 Minecraft PE 0.15.10 client, verify:
 
-1. **Entity face, villager body**: the NPC is visible, humanoid, with
-   the nametag above its head; the pause menu shows no NPC row.
-2. **Entity face, zombie body** (`entityType = 32`): same, with the
-   zombie model; held item and armor render if set.
+1. **Mob face, villager body**: the NPC is visible, humanoid, with the
+   nametag above its head; the pause menu shows no NPC row.
+2. **Mob face, zombie body** (`wireType = 32`): same, with the zombie
+   model; held item and armor render if set.
 3. **Player face**: the NPC still renders the custom skin, and the
    pause-menu player list still shows only real players (the burst
    REMOVE behavior — unchanged, but it is the face the pause-menu
    requirement was validated against).
-4. **NoAI entity face**: no wing-flap / floating animation (the ground
-   settle now applies to the mob-form body — it was skipped only for
-   player-form ones).
+4. **NoAI mob face**: no wing-flap / floating animation (the ground
+   settle applies to every AddEntityPacket body — it is skipped only
+   for player-form ones).
 5. **Chunk reload**: walk away until the chunk evicts, come back — one
    body, no duplicates, no ghost pair.
 6. **Client skin-cache hygiene**: spawn and remove player-face NPCs

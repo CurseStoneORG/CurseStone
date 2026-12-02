@@ -99,53 +99,43 @@ Everything registered is consulted by the core: `world:spawnEntity
 disabled. Generators and recipes are native-only (a generator needs a
 C++ factory; recipes need C++ ItemStack construction).
 
-## Entities and NPCs (F10)
+## Entities (F10)
 
-Lua drives the same entity object layer the native SDK uses. The core
-NPC is `world.spawnHuman` — a named, skinned Human body with NoAI:
+Lua drives the same entity layer the native SDK uses. The specialized
+NPC spawns (`world.spawnHuman` / `world.spawnHumanEntityFace`) are GONE
+(BREAKING, see the changelog): the core ships no NPC class, and human
+NPC implementations are an SDK (C++) capability — a plugin builds an
+`entity::Human` body or subclass and presents it with the registry wire
+kind it wants ([npc-wire-modes.md](npc-wire-modes.md) carries the
+protocol analysis). Lua keeps the full generic surface:
 
 ```lua
 local w = server.defaultWorld()
-local eid = w:spawnHuman(8.5, 64.0, 8.5, "Guard", "Standard_Custom", "", true)
-w:setEntityNameTag(eid, "The Guard")
+-- Mob records and registered factory types (incl. native plugins'
+-- Human subclasses — the core constructs their C++ bodies):
+local eid = w:spawnEntity("sheep", 8.5, 64.0, 8.5)      -- or a type id
+w:setEntityNameTag(eid, "Dolly")                         -- live metadata resync
 w:lookAt(eid, 0.0, 64.0, 0.0)
-local skin = w:getEntitySkin(eid)   -- { id = ..., data = ... }
-w:setEntityNoAi(eid, false)         -- live metadata resync
+local skin = w:getEntitySkin(eid)   -- { id = ..., data = ... } (human bodies)
+w:setEntitySkin(eid, "Standard_Custom", "")              -- object pair
+w:setEntityNoAi(eid, false)                              -- live metadata resync
+w:moveEntity(eid, 9.5, 64.0, 9.5, 90.0, 0.0)
+w:removeEntity(eid)
 ```
 
-- The skin pair is RESOLVED at the spawn: an empty (or odd-sized)
-  `skinData` becomes the server's canonical default texture — an
-  8192-byte RGBA blob the 0.15.10 client actually parses. Never ship an
-  empty one yourself: the blob rides the player-list ADD entry as the
-  texture the client renders the body from, and an empty one crashes
-  the whole client the moment the NPC spawns. `getEntitySkin` reads the
-  resolved pair back.
-- The name the wire carries (player-list entry + AddPlayer username) is
-  the nametag with control characters stripped — `{n}`-style newlines
-  never ride it. The FULL tag (formatting codes and newlines included)
-  stays in the nametag metadata the client renders above the head, so
-  `&x` codes and `{n}` behave exactly as SetNpc-style plugins expect.
-
-The second wire face avoids both player packets entirely —
-`world.spawnHumanEntityFace(x, y, z, name [, noAi [, entityType]])`
-spawns the same NPC through one plain `AddEntityPacket` (a real entity
-id, nametag, NoAI, damage, chunk-roster persistence; never a
-player-list entry, never an AddPlayerPacket, so the pause menu is
-untouched by construction). The model is the `entityType` mob's fixed
-client texture (villager 15 by default, any id the 0.15.10 client
-renders — `32` for a zombie body); a custom skin has no wire channel on
-this face, because protocol 84 delivers skins only through the
-player-list ADD entry. The full protocol analysis and the trade-offs
-live in [npc-wire-modes.md](npc-wire-modes.md).
-
-```lua
-local eid = w:spawnHumanEntityFace(12.5, 64.0, 12.5, "Sentinel", true, 32)
-w:setEntityNameTag(eid, "The Sentinel")   -- live metadata resync
-```
-
-- `world.spawnEntity(typeOrName, x, y, z)` also spawns FACTORY types a
-  native plugin registered — the core constructs their C++ bodies and
-  hands them out through the same path.
+- `world.spawnEntity(typeOrName, x, y, z)` spawns vanilla types by name
+  or protocol-84 id, and FACTORY types a native plugin registered — the
+  core constructs their C++ bodies and hands them out through the same
+  path.
+- Human bodies on the player-list wire face resolve blank or odd-sized
+  skin pairs to the canonical default at the spawn: the blob rides the
+  player-list ADD entry as the texture the client renders the body
+  from, and an empty or odd-sized one crashes the whole client the
+  moment the body spawns. `getEntitySkin` reads the resolved pair back.
+- The name a player-list body carries on the wire is the nametag with
+  control characters stripped — `{n}`-style newlines never ride it. The
+  FULL tag (formatting codes and newlines included) stays in the
+  nametag metadata the client renders above the head.
 - Per-viewer control: `world.spawnEntityTo(eid, playerName)` /
   `world.despawnEntityFrom(eid, playerName)`.
 - Interaction: `events.on("PlayerInteractEntity", function(e) ... end)`
