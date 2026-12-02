@@ -149,6 +149,10 @@ jobs:
         # executable. Every test plugin and the external EntityProbe
         # (built against the installed INTERFACE SDK package) dlopen with
         # their CS_API references resolving against the exe.
+        # bash explicitly: this container job gets sh (dash) by default,
+        # which has no `set -o pipefail` — the step used to abort with
+        # exit 2 before ctest ran, leaving no log behind.
+        shell: bash
         run: |
           cmake --build build/linux-release --target plugin_api_suite --parallel
           set -o pipefail
