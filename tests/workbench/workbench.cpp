@@ -46,6 +46,7 @@
 #include "world/format/WorldProvider.h"
 #include "world/generator/vgen/VgenSource.h"
 #include "world/performance/GenerationProfiler.h"
+#include "world/performance/NoiseOptimizer.h"
 #include "scheduler/AsyncPool.h"
 
 #include <algorithm>
@@ -368,6 +369,7 @@ int main(int argc, char** argv) {
     const int side = (int)std::ceil(std::sqrt((double)chunks));
 
     performance::GenerationProfiler::drain(); // stages start from zero
+    std::printf("noise kernel: %s\n", performance::noise::initialize());
     const PassResult p1 = runPass(side, workers, seed, /*checks=*/true);
     const PassResult p2 = runPass(side, workers, seed, /*checks=*/true);
 
