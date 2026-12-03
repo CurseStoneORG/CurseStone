@@ -31,6 +31,7 @@
 //   [Int BE] z
 //   [rest]   namedtag      // little-endian NBT tree of the block entity
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -38,7 +39,7 @@
 
 namespace cursestone::network::protocol {
 
-class BlockEntityDataPacket : public DataPacket {
+class CS_API BlockEntityDataPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return BLOCK_ENTITY_DATA_PACKET;

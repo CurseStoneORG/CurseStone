@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Bat — protocol-84 mob id 19 ("bat"). Ambient mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the bat (protocol-84 id 19).
-struct Bat : MobType {
+struct CS_API Bat : MobType {
     static constexpr int32_t kId = 19;
     static constexpr const char* kName = "bat";
     static constexpr MobKind kKind = MobKind::Ambient;

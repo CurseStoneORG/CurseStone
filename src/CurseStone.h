@@ -24,6 +24,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 // Standard C++ headers.
 #include <cstddef>
@@ -46,7 +47,7 @@
 #include "math/AxisAlignedBB.h"
 
 // CurseStone version information.
-#define CURSESTONE_API "1.0.3"
+#define CURSESTONE_API "2.0.0"
 #define CURSESTONE_NAME "CurseStone"
 
 // Minecraft compatibility.
@@ -57,30 +58,25 @@
 #define CURSESTONE_TICK_RATE 20 // Ticks per second (server tick loop).
 #define CURSESTONE_TICK_MS 50   // Milliseconds per tick.
 
-// Build information.
-#ifndef CURSESTONE_LEVELDB
-#define CURSESTONE_LEVELDB 0
-#endif
-
 namespace cursestone {
 
 // Common forward declarations to break circular dependencies.
-class Server;
-class Player;
-class IPlayer;
-class Block;
-class Item;
-class Entity;
-class Network;
-class CommandMap;
-class ServerScheduler;
-class MainLogger;
+class CS_API Server;
+class CS_API Player;
+class CS_API IPlayer;
+class CS_API Block;
+class CS_API Item;
+class CS_API Entity;
+class CS_API Network;
+class CS_API CommandMap;
+class CS_API ServerScheduler;
+class CS_API MainLogger;
 
 // World namespace.
 namespace world {
-class World;
-class Position;
-class Location;
+class CS_API World;
+class CS_API Position;
+class CS_API Location;
 }
 
 // Alias for legacy code referencing cursestone::World without the
@@ -89,49 +85,49 @@ using World = world::World;
 
 // Block namespace.
 namespace block {
-class Block;
+class CS_API Block;
 }
 
 // Item namespace.
 namespace item {
-class Item;
+class CS_API Item;
 }
 
 // Entity namespace.
 namespace entity {
-class Entity;
+class CS_API Entity;
 }
 
 // Network namespace.
 namespace network {
-class Network;
-class RakLibInterface;
-class SourceInterface;
+class CS_API Network;
+class CS_API RakLibInterface;
+class CS_API SourceInterface;
 
 namespace protocol {
-class DataPacket;
-class BatchPacket;
+class CS_API DataPacket;
+class CS_API BatchPacket;
 }
 }
 
 // Inventory namespace.
 namespace inventory {
-class Inventory;
-class PlayerInventory;
+class CS_API Inventory;
+class CS_API PlayerInventory;
 }
 
 // Tile namespace.
 namespace tile {
-class Tile;
+class CS_API Tile;
 }
 
 // NBT namespace.
 namespace nbt {
-class NBT;
+class CS_API NBT;
 
 namespace tag {
-class Tag;
-class CompoundTag;
+class CS_API Tag;
+class CS_API CompoundTag;
 }
 }
 
@@ -146,36 +142,36 @@ using AxisAlignedBB = ::mcp_aabb_t;
 
 // Utilities namespace.
 namespace utils {
-class BinaryStream;
-class Config;
-class MainLogger;
-class UUID;
+class CS_API BinaryStream;
+class CS_API Config;
+class CS_API MainLogger;
+class CS_API UUID;
 }
 
 // Scheduler namespace.
 namespace scheduler {
-class ServerScheduler;
-class Task;
-class AsyncTask;
+class CS_API ServerScheduler;
+class CS_API Task;
+class CS_API AsyncTask;
 }
 
 // Permission namespace.
 namespace permission {
-class Permission;
-class Permissible;
+class CS_API Permission;
+class CS_API Permissible;
 }
 
 // Command namespace.
 namespace command {
-class Command;
-class CommandSender;
-class CommandMap;
+class CS_API Command;
+class CS_API CommandSender;
+class CS_API CommandMap;
 }
 
 // Event namespace.
 namespace event {
-class Event;
-class HandlerList;
+class CS_API Event;
+class CS_API HandlerList;
 }
 
 } // namespace cursestone

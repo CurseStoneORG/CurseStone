@@ -21,13 +21,14 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemConstants.h"
 #include "ItemFood.h"
 #include "ItemIds.h"
 #include <string>
 namespace cursestone::item {
 // Drinking milk clears every status effect and leaves an empty bucket.
-class ItemMilkBucket : public ItemFood {
+class CS_API ItemMilkBucket : public ItemFood {
   public:
     ItemMilkBucket()
         : ItemFood(ITEM_MILK_BUCKET, 0 /* no hunger */, 0.0f /* no saturation */,

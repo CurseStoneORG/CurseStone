@@ -30,14 +30,15 @@
 // PlayerQuitEvent: no hay forma de "des-morir" a alguien post-hoc,
 // solo de callar el aviso.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 #include "event/Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::player {
-class PlayerDeathEvent : public Event, public Cancellable {
+class CS_API PlayerDeathEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player;
     std::string message;

@@ -28,10 +28,11 @@
 // (SSMGAlt/PocketEdition): el `create()` que llena una rejilla evaluando
 // getValue() por celda.
 #pragma once
+#include "cursestone/CsExport.h"
 
 namespace cursestone::world::generator {
 
-class Synth {
+class CS_API Synth {
   public:
     virtual ~Synth();
 

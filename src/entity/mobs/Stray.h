@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Stray — protocol-84 mob id 46 ("stray"). Hostile undead mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the stray (protocol-84 id 46).
-struct Stray : MobType {
+struct CS_API Stray : MobType {
     static constexpr int32_t kId = 46;
     static constexpr const char* kName = "stray";
     static constexpr MobKind kKind = MobKind::Hostile;

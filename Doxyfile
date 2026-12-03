@@ -1,24 +1,24 @@
 # Doxyfile for CurseStone
 #
-# Verified against Doxygen 1.9.1 (the version installed in this workspace).
-# Options not listed here use Doxygen defaults. Output goes to build/docs/,
-# which is already covered by .gitignore (build/), so generated HTML never
-# lands in the source tree.
+# Verified against Doxygen 1.18.0 (official linux binary). Options not
+# listed here use Doxygen defaults. Output goes to build/docs/, which is
+# already covered by .gitignore (build/), so generated HTML never lands in
+# the source tree.
 #
 # Usage:
 #   mkdir -p build/docs
 #   doxygen Doxyfile
 #   open build/docs/html/index.html
 #
-# (mkdir is required: Doxygen 1.9.1 creates the output directory but not
-# missing parent directories.)
+# (mkdir is required: Doxygen creates the output directory but not missing
+# parent directories.)
 
 # ---------------------------------------------------------------------------
 # Project
 # ---------------------------------------------------------------------------
 PROJECT_NAME           = "CurseStone"
-PROJECT_NUMBER         =
-PROJECT_BRIEF          = "Open source Minecraft: Pocket Edition 0.15.x server (protocol 84)"
+PROJECT_NUMBER         = 1.0.4
+PROJECT_BRIEF          = "Open source Minecraft: Pocket Edition server software"
 OUTPUT_DIRECTORY       = build/docs
 CREATE_SUBDIRS         = NO
 ALLOW_UNICODE_NAMES    = YES
@@ -28,12 +28,13 @@ STRIP_FROM_PATH        = .
 # ---------------------------------------------------------------------------
 # Input
 # ---------------------------------------------------------------------------
-# Project-owned C/C++ sources plus the top-level Markdown documents.
-# third_party/ (bundled Lua 5.4) and generated/build directories are excluded.
+# Project-owned C/C++ sources plus the top-level Markdown documents. The
+# public plugin-SDK headers (include/cursestone/) are the plugin-facing API
+# and are always read. third_party/ (bundled Lua 5.4), generated/build
+# directories are excluded.
 INPUT                   = README.md \
                           CONTRIBUTING.md \
-                          docs/BUILDING.md \
-                          docs \
+                          include \
                           src
 FILE_PATTERNS           = *.c \
                           *.cc \
@@ -116,4 +117,3 @@ REPEAT_BRIEF            = YES
 ALWAYS_DETAILED_SEC     = NO
 INLINE_INHERITED_MEMB   = NO
 # Doxygen shorthand (@brief, @param, ...) and backslash forms are both accepted.
-# See docs/STYLE_COMMENTS.md for the project convention.

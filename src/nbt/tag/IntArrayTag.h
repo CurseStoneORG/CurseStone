@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // IntArrayTag — NBT TAG_Int_Array (uint32 count prefix + int32s).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +33,7 @@
 
 namespace cursestone::nbt {
 
-class IntArrayTag : public Tag {
+class CS_API IntArrayTag : public Tag {
   public:
     IntArrayTag() : Tag(TAG_INT_ARRAY) {}
     IntArrayTag(const int32_t* data, size_t count) : Tag(TAG_INT_ARRAY) {
@@ -52,6 +53,6 @@ class IntArrayTag : public Tag {
 // Payload ints of `tag`, storing their count in *out_count. Returns
 // nullptr when the tag is missing or not an int array. A valid empty
 // array yields a non-null pointer and *out_count == 0.
-const int32_t* int_array_data(const Tag* tag, size_t* out_count);
+CS_API const int32_t* int_array_data(const Tag* tag, size_t* out_count);
 
 } // namespace cursestone::nbt

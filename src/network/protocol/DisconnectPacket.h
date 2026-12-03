@@ -27,6 +27,7 @@
 //   [1 byte ID 0x05]
 //   [BE String] message   (the reference server putString = putShort BE length + bytes)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace cursestone::network::protocol {
 
-class DisconnectPacket : public DataPacket {
+class CS_API DisconnectPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return DISCONNECT_PACKET;

@@ -26,14 +26,15 @@
 // antes de que se difunda a los demas jugadores. Cancelar el evento
 // evita el broadcast por completo.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 #include "event/Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::player {
-class PlayerChatEvent : public Event, public Cancellable {
+class CS_API PlayerChatEvent : public Event, public Cancellable {
   public:
     cursestone::Player* player;
     std::string message;

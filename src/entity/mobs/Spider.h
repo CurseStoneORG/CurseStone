@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Spider — protocol-84 mob id 35 ("spider"). Hostile mob that turns neutral in daylight; hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the spider (protocol-84 id 35).
-struct Spider : MobType {
+struct CS_API Spider : MobType {
     static constexpr int32_t kId = 35;
     static constexpr const char* kName = "spider";
     static constexpr MobKind kKind = MobKind::Hostile;

@@ -24,17 +24,18 @@
 // Base class for inventory items. Subclasses are registered instances
 // retrieved through Item::get(id).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <string>
 #include <vector>
 #include <memory>
 
 namespace cursestone {
-class Player; // Provides the hunger and eating effect hooks.
+class CS_API Player; // Provides the hunger and eating effect hooks.
 }
 
 namespace cursestone::item {
-class Item {
+class CS_API Item {
   public:
     Item(uint16_t id, uint8_t meta = 0, int count = 1) : id_(id), meta_(meta), count_(count) {
     }
@@ -123,6 +124,8 @@ class Item {
     uint16_t id_;
     uint8_t meta_;
     int count_;
-    static std::vector<std::unique_ptr<Item>>& registry();
+    // Non-owning flyweight table (bodies deliberately outlive their
+    // unique_ptr and are never deleted — see Item.cpp registry()).
+    static std::vector<Item*>& registry();
 };
 } // namespace cursestone::item

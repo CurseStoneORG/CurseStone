@@ -32,13 +32,14 @@
 // salir de ese estado, asi que la unica forma de influir en el
 // resultado es cambiar DONDE reaparece, no si reaparece.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 namespace cursestone::event::player {
-class PlayerRespawnEvent : public Event {
+class CS_API PlayerRespawnEvent : public Event {
   public:
     cursestone::Player* player;
     double respawnX = 0.0, respawnY = 0.0, respawnZ = 0.0;

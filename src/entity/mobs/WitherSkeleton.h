@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // WitherSkeleton — protocol-84 mob id 48 ("wither_skeleton"). Hostile undead Nether mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the wither_skeleton (protocol-84 id 48).
-struct WitherSkeleton : MobType {
+struct CS_API WitherSkeleton : MobType {
     static constexpr int32_t kId = 48;
     static constexpr const char* kName = "wither_skeleton";
     static constexpr MobKind kKind = MobKind::Hostile;

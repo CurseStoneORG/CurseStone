@@ -45,6 +45,7 @@
 // lock is held (rare — a crash landing mid-record), they emit a marker
 // instead of deadlocking.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <atomic>
 #include <cstdint>
@@ -100,7 +101,7 @@ struct PlayerSnapshot {
 // Shared with CrashDump.cpp so both produce identical, valid JSON.
 std::string json_escape(const std::string& s);
 
-class Diagnostics {
+class CS_API Diagnostics {
   public:
     static Diagnostics& get();
 

@@ -88,6 +88,21 @@ struct OpenTable {
     db::TableReader reader;
 };
 
+// EXPERIMENTAL CODE: in full development
+// Part of the opt-in leveldb world backend (world.format: leveldb;
+// "anvil" is the default);
+
+/// @brief A self-contained, real-format LevelDB storage engine.
+///
+/// Creates and maintains the same file set the real MCPE client produces
+/// inside <world>/db (CURRENT, LOCK, MANIFEST-<n>, WAL, SSTables) with no
+/// external library involved. Durability: every accepted batch is in the
+/// WAL before put_batch() returns; flush() swaps the manifest atomically;
+/// compaction keeps the file set bounded. One internal mutex; the provider
+/// funnels writes through its background worker, reads may come from the
+/// main thread concurrently.
+///
+/// @note EXPERIMENTAL CODE: in full development — see the marker above.
 class DBEngine {
   public:
     DBEngine() = default;

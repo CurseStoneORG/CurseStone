@@ -27,13 +27,14 @@
 // registry, so a mob's own file is the single authority for its id,
 // name, aliases and kind.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobKind.h"
 #include <cstddef>
 #include <cstdint>
 namespace cursestone::entity::mobs {
 
 /// @brief Shared contract of the per-mob descriptor headers.
-struct MobType {
+struct CS_API MobType {
     static constexpr int32_t kId = 0;        ///< Protocol-84 network id.
     static constexpr const char* kName = ""; ///< Canonical lowercase name.
     static constexpr MobKind kKind = MobKind::Unknown; ///< Behavior family.

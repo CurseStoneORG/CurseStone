@@ -30,14 +30,15 @@
 // blocked by solid blocks, cached per tick per target (the era class
 // clears both caches at the top of every newServerAiStep).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <unordered_map>
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
-class Sensing {
+class CS_API Sensing {
   public:
     explicit Sensing(Mob* mob) : mob_(mob) {}
 

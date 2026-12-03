@@ -25,7 +25,8 @@
 // entity (EntityFallingSand). The actual physics step is performed
 // by World::tick.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockSolid.h"
 namespace cursestone::block {
-class BlockFallable : public BlockSolid {};
+class CS_API BlockFallable : public BlockSolid {};
 } // namespace

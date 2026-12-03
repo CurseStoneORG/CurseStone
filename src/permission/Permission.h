@@ -24,9 +24,10 @@
 // Permissions form a tree with wildcards ("cursestone.command.*").
 // Mirrors permission/Permission.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 namespace cursestone::permission {
-class Permission {
+class CS_API Permission {
   public:
     explicit Permission(std::string name, std::string description = "")
         : name_(std::move(name)), description_(std::move(description)) {

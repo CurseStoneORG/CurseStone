@@ -24,10 +24,11 @@
 // variant; the effect table mirrors the reference drinkable-potion set
 // (metas 0..35, normal/extended/II variants).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemFood.h"
 #include <string>
 namespace cursestone::item {
-class ItemPotion : public ItemFood {
+class CS_API ItemPotion : public ItemFood {
   public:
     ItemPotion()
         : ItemFood(373, 0 /* no hunger */, 0.0f /* no saturation */,

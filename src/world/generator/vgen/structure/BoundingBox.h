@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Direction.h"
 #include "vgen/Vanilla.h"
@@ -31,9 +32,9 @@
 
 namespace vgen {
 
-class IntArrayTag;
+class CS_API IntArrayTag;
 
-class BoundingBox {
+class CS_API BoundingBox {
 public:
 
 	int x0, y0, z0, x1, y1, z1;

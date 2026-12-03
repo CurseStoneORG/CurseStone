@@ -32,18 +32,19 @@
 // returns (128, floorLevel, 128), and Nether returns (128, 64, 128).
 // The World no longer hardcodes a spawn position — it asks the generator.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "world/format/Chunk.h"
 #include "math/Vector3.h"
 #include <stdint.h>
 
 namespace cursestone::world::generator {
 
-class TerrainNoise; // definido en TerrainShape.h
+class CS_API TerrainNoise; // definido en TerrainShape.h
 
 // NOTE: la generacion corre 1 chunk por tarea en el worker del AsyncPool,
 // asi que el ctx vive y muere en un solo hilo: un puntero plano sin
 // ownership es seguro.
-struct GenerationContext {
+struct CS_API GenerationContext {
     int64_t seed; // world seed
     int32_t chunk_x;
     int32_t chunk_z;
@@ -64,7 +65,7 @@ struct GenerationContext {
     void* noise_cache = nullptr; // TerrainNoise* opaco, evita depender del header
 };
 
-class Generator {
+class CS_API Generator {
   public:
     virtual ~Generator() = default;
     virtual const char* name() const = 0;

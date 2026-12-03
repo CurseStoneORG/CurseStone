@@ -35,6 +35,7 @@
 //   [Uint8]    mode       (0=normal, 1=reset, 2=rotation)
 //   [Uint8]    onGround   (0/1)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -42,7 +43,7 @@
 
 namespace cursestone::network::protocol {
 
-class MovePlayerPacket : public DataPacket {
+class CS_API MovePlayerPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return MOVE_PLAYER_PACKET;

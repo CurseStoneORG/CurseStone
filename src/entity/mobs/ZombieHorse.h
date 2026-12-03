@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ZombieHorse — protocol-84 mob id 27 ("zombie_horse"). Passive undead mount mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the zombie_horse (protocol-84 id 27).
-struct ZombieHorse : MobType {
+struct CS_API ZombieHorse : MobType {
     static constexpr int32_t kId = 27;
     static constexpr const char* kName = "zombie_horse";
     static constexpr MobKind kKind = MobKind::Passive;

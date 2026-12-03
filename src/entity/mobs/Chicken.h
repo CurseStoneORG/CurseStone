@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Chicken — protocol-84 mob id 10 ("chicken"). Passive land mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the chicken (protocol-84 id 10).
-struct Chicken : MobType {
+struct CS_API Chicken : MobType {
     static constexpr int32_t kId = 10;
     static constexpr const char* kName = "chicken";
     static constexpr MobKind kKind = MobKind::Passive;

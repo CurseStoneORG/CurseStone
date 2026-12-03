@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockTransparent.h"
 #include <string>
 #include "BlockIds.h"
 namespace cursestone::block {
-class BlockSign : public BlockTransparent {
+class CS_API BlockSign : public BlockTransparent {
   public:
     uint8_t id() const override {
         return SIGN_POST;

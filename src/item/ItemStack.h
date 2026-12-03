@@ -25,11 +25,12 @@
 // the raw NBT compound blob. Conversion to/from the polymorphic Item*
 // happens at the inventory boundary.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <string>
 #include "item/enchantment/EnchantmentList.h"
 namespace cursestone::item {
-struct ItemStack {
+struct CS_API ItemStack {
     uint16_t id = 0;
     uint8_t meta = 0;
     int count = 0;

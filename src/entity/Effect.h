@@ -23,6 +23,7 @@
 // Effect — potion effect instance (speed, slowness, jump boost, etc.)
 // plus the protocol-84 effect registry (display color, bad/instant flags).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <string>
 namespace cursestone::entity {
@@ -51,7 +52,7 @@ enum EffectId : uint8_t {
     EFF_ABSORPTION = 22,
     EFF_SATURATION = 23,
 };
-class Effect {
+class CS_API Effect {
   public:
     Effect(EffectId id, std::string name, int duration_ticks, int amplifier)
         : id_(id), name_(std::move(name)), duration_(duration_ticks), amplifier_(amplifier) {

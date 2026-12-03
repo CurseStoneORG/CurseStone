@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 #include "vgen/Random.h"
 
 namespace vgen {
 
-class Facing {
+class CS_API Facing {
 public:
 
 	enum Name : FacingID {

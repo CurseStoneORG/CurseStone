@@ -26,10 +26,13 @@
 //      script under src/ — loaded by the LuaPlugin backend.
 //   2. FILE plugins (native): a bare plugins/<Name>.so or .dll dropped
 //      directly into plugins/ — no folder, no plugin.yml; the vtable
-//      descriptor inside the library is the manifest (NativePlugin).
+//      descriptor inside the library is the manifest (SdkPlugin).
 //
-// Both kinds load, enable and disable in one alphabetical pass and are
-// disabled again on server shutdown.
+// Both kinds load, enable and disable in one pass ordered by the
+// dependency graph (plugin.yml depend/softdepend/loadBefore for Lua,
+// cs::PluginDescriptor fields for class-based natives: hard deps first,
+// missing deps or hard cycles refuse the plugin) and are disabled again
+// on server shutdown.
 //
 // duplicates: two folders declaring the same plugin name, two folders
 // with the same name, two native files with the same stem, or any
@@ -43,16 +46,26 @@
 // Singleton: server::start flame loadAll() and server::runTickLoop flame
 // disableAll() tras leaving of the tick loop.
 #pragma once
-#include "PluginBase.h"
+#include "cursestone/CsExport.h"
+#include "plugin/core/PluginBase.h"
 #include <memory>
 #include <vector>
 #include <string>
 
 namespace cursestone::plugin {
 
-class PluginManager {
+class CS_API PluginManager {
   public:
     static PluginManager& get();
+
+    // MSVC must be able to special-member-instantiate every dllexport
+    // class it compiles; the unique_ptr vector would make the implicit
+    // copy-assign ill-formed (C2280). The manager is a process singleton:
+    // copying was never meaningful — spell that out explicitly.
+    PluginManager(const PluginManager&) = delete;
+    PluginManager& operator=(const PluginManager&) = delete;
+    PluginManager(PluginManager&&) = delete;
+    PluginManager& operator=(PluginManager&&) = delete;
 
     /**
      * @brief Scans pluginsDir, then loads and enables every plugin.
@@ -73,6 +86,12 @@ class PluginManager {
 
     // disables all (is flame when shutting down the server).
     void disableAll();
+
+    /// @brief Removes plugin commands from the CommandMap and destroys the
+    ///        plugin objects (lua_States, cs::Plugin instances, dlcloses).
+    ///        Server::shutdown calls it so commands never outlive their
+    ///        plugin libraries; /plugins reload calls it internally.
+    void unloadAll();
 
     struct Info {
         std::string name;
@@ -95,10 +114,6 @@ class PluginManager {
     std::string pluginsDir_; // stored by loadAll() for reloadAll()
     std::string dataRoot_;   // data_pl root, remembered for reloadAll()
     std::vector<std::unique_ptr<PluginBase>> plugins_;
-
-    // without onDisable (already it hizo disableAll()): quita the commands of the
-    // plugins of the CommandMap and destroys the lua_States.
-    void unloadAll();
 };
 
 }

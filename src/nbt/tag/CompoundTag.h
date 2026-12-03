@@ -25,6 +25,7 @@
 // every chunk's "Level" root, every block entity, every player.dat file
 // is a CompoundTag.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <string>
 #include <vector>
@@ -33,13 +34,24 @@
 
 namespace cursestone::nbt {
 
-struct CompoundEntry {
+struct CS_API CompoundEntry {
     CompoundEntry(std::string n, Tag* t) : name(std::move(n)), tag(t) {}
     std::string name;
     Tag* tag; // owned
 };
 
-class CompoundTag : public Tag {
+// MSVC wants the export attribute on the FIRST declaration of a function: a
+// plain declaration followed by a CS_API one is C2375 "redefinition;
+// different linkage", and the friend declarations inside CompoundTag below
+// cannot portably carry it. So the four friends are declared (and exported)
+// here, before the class; the lines inside the class just name them, and the
+// documented declarations further down are plain redeclarations.
+CS_API bool set(Tag* c, const char* name, Tag* child);
+CS_API bool set_moved(Tag* c, std::string&& name, Tag* child);
+CS_API const Tag*get(const Tag* c, const char* name);
+CS_API bool remove(Tag* c, const char* name);
+
+class CS_API CompoundTag : public Tag {
   public:
     explicit CompoundTag(const char* name = nullptr) : Tag(TAG_COMPOUND) {
         if (name)
@@ -77,47 +89,47 @@ class CompoundTag : public Tag {
 
 // Insert or replace a child. The compound takes ownership of `child`
 // on success; on failure the caller keeps ownership.
-bool set(Tag* c, const char* name, Tag* child);
+CS_API bool set(Tag* c, const char* name, Tag* child);
 
 // Insert or replace a child, moving `name` into the entry instead of
 // copying it (parse fast path: the parser already holds the name in a
 // local string). Same ownership rules as set().
-bool set_moved(Tag* c, std::string&& name, Tag* child);
+CS_API bool set_moved(Tag* c, std::string&& name, Tag* child);
 
 // Convenience setters for primitives.
-bool set_byte(Tag* c, const char* name, int8_t v);
-bool set_short(Tag* c, const char* name, int16_t v);
-bool set_int(Tag* c, const char* name, int32_t v);
-bool set_long(Tag* c, const char* name, int64_t v);
-bool set_float(Tag* c, const char* name, float v);
-bool set_double(Tag* c, const char* name, double v);
-bool set_string(Tag* c, const char* name, const char* v);
+CS_API bool set_byte(Tag* c, const char* name, int8_t v);
+CS_API bool set_short(Tag* c, const char* name, int16_t v);
+CS_API bool set_int(Tag* c, const char* name, int32_t v);
+CS_API bool set_long(Tag* c, const char* name, int64_t v);
+CS_API bool set_float(Tag* c, const char* name, float v);
+CS_API bool set_double(Tag* c, const char* name, double v);
+CS_API bool set_string(Tag* c, const char* name, const char* v);
 
 // Lookup. Returns nullptr if missing.
-const Tag* get(const Tag* c, const char* name);
+CS_API const Tag*get(const Tag* c, const char* name);
 
 // Convenience getters (default if missing or wrong type).
-int8_t get_byte(const Tag* c, const char* name, int8_t def);
-int16_t get_short(const Tag* c, const char* name, int16_t def);
-int32_t get_int(const Tag* c, const char* name, int32_t def);
-int64_t get_long(const Tag* c, const char* name, int64_t def);
-float get_float(const Tag* c, const char* name, float def);
-double get_double(const Tag* c, const char* name, double def);
+CS_API int8_t get_byte(const Tag* c, const char* name, int8_t def);
+CS_API int16_t get_short(const Tag* c, const char* name, int16_t def);
+CS_API int32_t get_int(const Tag* c, const char* name, int32_t def);
+CS_API int64_t get_long(const Tag* c, const char* name, int64_t def);
+CS_API float get_float(const Tag* c, const char* name, float def);
+CS_API double get_double(const Tag* c, const char* name, double def);
 
 // Never returns nullptr: an empty stored value wins over the default,
 // and almost every caller feeds the result straight into a std::string
 // (std::string(nullptr) is undefined behaviour).
-const char* get_string(const Tag* c, const char* name, const char* def);
+CS_API const char*get_string(const Tag* c, const char* name, const char* def);
 
 // Returns the named child when it is itself a compound (nullptr otherwise).
-const Tag* get_compound(const Tag* c, const char* name);
+CS_API const Tag*get_compound(const Tag* c, const char* name);
 
-bool contains(const Tag* c, const char* name);
+CS_API bool contains(const Tag* c, const char* name);
 
 // Remove `name` and destroy its tag. Returns true when something was
 // actually removed (so a caller can use it as a conditional rewrite
 // without knowing whether the key was there). The order of the
 // remaining entries is preserved.
-bool remove(Tag* c, const char* name);
+CS_API bool remove(Tag* c, const char* name);
 
 } // namespace cursestone::nbt

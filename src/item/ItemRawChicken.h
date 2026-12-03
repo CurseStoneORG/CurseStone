@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ItemFood.h"
 #include <string>
 namespace cursestone::item {
-class ItemRawChicken : public ItemFood {
+class CS_API ItemRawChicken : public ItemFood {
   public:
     ItemRawChicken() : ItemFood(365, 2, 1.2f) {
     }

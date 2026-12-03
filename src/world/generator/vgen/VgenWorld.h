@@ -23,6 +23,7 @@
 // CurseStone | vgen — world-surface shim (LevelChunk / Level / Dimension /
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 #include "vgen/Blocks.h"
 #include "vgen/Random.h"
@@ -35,15 +36,15 @@
 
 namespace vgen {
 
-class LevelChunk;
-class Level;
-class Dimension;
-class BlockSource;
-class VgenSource;
-class Biome;
-class BlockEntity { public: virtual ~BlockEntity() = default; };
-class Entity;
-class Player;
+class CS_API LevelChunk;
+class CS_API Level;
+class CS_API Dimension;
+class CS_API BlockSource;
+class CS_API VgenSource;
+class CS_API Biome;
+class CS_API BlockEntity { public: virtual ~BlockEntity() = default; };
+class CS_API Entity;
+class CS_API Player;
 
 // opaque stubs — the generator never touches real entities.
 // Spell these as `class` (like every upstream forward declaration does):
@@ -51,16 +52,16 @@ class Player;
 // here splits the symbol set between translation units that saw the shim
 // first and ones that saw an upstream header first (LNK2019 on the feature
 // constructors).
-class Entity {
+class CS_API Entity {
 public:
         virtual ~Entity() = default;
 };
-class Player : public Entity {};
+class CS_API Player : public Entity {};
 
 // ---------------------------------------------------------------------------
 // Terrain feed — implemented by VgenSource.
 // ---------------------------------------------------------------------------
-class ITerrainFeed {
+class CS_API ITerrainFeed {
 public:
         virtual ~ITerrainFeed() = default;
         // Terrain-only chunk for (cx,cz); may come from the cache or be
@@ -101,7 +102,7 @@ public:
 // LevelChunk — virtual 16x128x16 chunk in BlockVolume layout
 // ([x][z][y]: index = y + (z + x*16) * 128).
 // ---------------------------------------------------------------------------
-class LevelChunk {
+class CS_API LevelChunk {
 public:
         LevelChunk(Level& level, Dimension& dimension, const ChunkPos& pos);
 
@@ -224,7 +225,7 @@ public:
 // ---------------------------------------------------------------------------
 // Level / Dimension
 // ---------------------------------------------------------------------------
-class Level {
+class CS_API Level {
 public:
         Level(RandomSeed seed) : mSeed(seed) {}
         RandomSeed getSeed() const { return mSeed; }
@@ -236,11 +237,11 @@ private:
         Dimension* mDimension = nullptr;
 };
 
-struct LightLayer {
+struct CS_API LightLayer {
         int get(int, int, int) const { return 15; }
 };
 
-class Dimension {
+class CS_API Dimension {
 public:
         Dimension(Level& level, BiomeSource* biomes)
             : mLevel(level), mBiomes(biomes) {}
@@ -261,7 +262,7 @@ private:
 // ---------------------------------------------------------------------------
 // BlockSource — 3x3 virtual neighborhood read/write surface.
 // ---------------------------------------------------------------------------
-class BlockSource {
+class CS_API BlockSource {
 public:
         BlockSource(ITerrainFeed& feed, LevelChunk& center);
         ~BlockSource();

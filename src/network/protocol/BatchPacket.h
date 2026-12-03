@@ -33,6 +33,7 @@
 //   [N bytes: sub-packet bytes]
 // Each sub-packet starts with its own 1-byte packet ID.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -40,7 +41,7 @@
 
 namespace cursestone::network::protocol {
 
-class BatchPacket : public DataPacket {
+class CS_API BatchPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return BATCH_PACKET;

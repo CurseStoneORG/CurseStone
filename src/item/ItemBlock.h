@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Item.h"
 namespace cursestone::item {
 // ItemBlock — an item that places a block when right-clicked.
-class ItemBlock : public Item {
+class CS_API ItemBlock : public Item {
   public:
     ItemBlock(uint16_t id) : Item(id) {
     }

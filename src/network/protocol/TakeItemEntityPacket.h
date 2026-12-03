@@ -30,6 +30,7 @@
 //   [Int64 BE] target     entity being picked up (the dropped item)
 //   [Int64 BE] entityId   entity picking up (the player)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -37,7 +38,7 @@
 
 namespace cursestone::network::protocol {
 
-class TakeItemEntityPacket : public DataPacket {
+class CS_API TakeItemEntityPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return TAKE_ITEM_ENTITY_PACKET;

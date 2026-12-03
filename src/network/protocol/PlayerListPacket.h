@@ -52,6 +52,7 @@
 // what happens the moment a second player joins: both clients crash
 // within ~2 seconds of the PlayerListPacket/AddPlayerPacket pair.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -61,7 +62,7 @@
 
 namespace cursestone::network::protocol {
 
-class PlayerListPacket : public DataPacket {
+class CS_API PlayerListPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return PLAYER_LIST_PACKET;

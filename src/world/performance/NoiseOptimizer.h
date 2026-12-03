@@ -42,12 +42,13 @@
 // one-time runtime guard compares vector vs scalar on fixed inputs and
 // permanently disables the vector path on any mismatch, per process.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 
 namespace cursestone::performance::noise {
 
-struct Params {
+struct CS_API Params {
     const int* map;        // ImprovedNoise's 512-entry permutation table
     const float* mapf;     // float copy of the table, for gathers
     float ox, oy, oz;      // noise origin

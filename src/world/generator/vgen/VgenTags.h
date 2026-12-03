@@ -23,6 +23,7 @@
 // CurseStone | vgen — minimal NBT value shim.
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <vector>
 #include <memory>
@@ -30,15 +31,15 @@
 
 namespace vgen {
 
-class CompoundTag;
-class ListTag;
+class CS_API CompoundTag;
+class CS_API ListTag;
 
-class Tag {
+class CS_API Tag {
 public:
 	virtual ~Tag() = default;
 };
 
-class IntArrayTag : public Tag {
+class CS_API IntArrayTag : public Tag {
 public:
 	std::vector<int> mValues;
 	std::vector<int>& data = mValues;
@@ -46,11 +47,18 @@ public:
 	IntArrayTag(std::vector<int> v) : mValues(std::move(v)) {}
 };
 
-class CompoundTag : public Tag {
+class CS_API CompoundTag : public Tag {
 public:
 	std::string mName;
 	CompoundTag() = default;
 	explicit CompoundTag(const std::string& name) : mName(name) {}
+	// The child maps hold unique_ptr, so a copy is never valid. MSVC
+	// generates the exported implicit copy assignment of a dllexport class
+	// and rejects the body it instantiates (C2280).
+	CompoundTag(const CompoundTag&) = delete;
+	CompoundTag& operator=(const CompoundTag&) = delete;
+	CompoundTag(CompoundTag&&) = default;
+	CompoundTag& operator=(CompoundTag&&) = default;
 	bool contains(const std::string& k) const {
 		return mInts.count(k) || mFloats.count(k) || mStrings.count(k) ||
 		       mArrays.count(k) || mChildren.count(k) || mLists.count(k) ||
@@ -111,8 +119,17 @@ private:
 	std::unordered_map<std::string, std::unique_ptr<Tag>> mOthers;
 };
 
-class ListTag : public Tag {
+class CS_API ListTag : public Tag {
 public:
+	// mTags holds unique_ptr, so a copy is never valid. MSVC generates the
+	// exported implicit copy assignment of a dllexport class and rejects the
+	// body it instantiates (C2280).
+	ListTag() = default;
+	ListTag(const ListTag&) = delete;
+	ListTag& operator=(const ListTag&) = delete;
+	ListTag(ListTag&&) = default;
+	ListTag& operator=(ListTag&&) = default;
+
 	std::vector<std::unique_ptr<Tag>> mTags;
 	void add(std::unique_ptr<CompoundTag> t) { mTags.push_back(std::move(t)); }
 	template <typename T>

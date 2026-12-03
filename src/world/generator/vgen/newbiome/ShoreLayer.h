@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class ShoreLayer : public Layer {
+class CS_API ShoreLayer : public Layer {
 public:
 
 	ShoreLayer(RandomSeed seedMixup, LayerPtr& parent);

@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Server singleton implementation.
 #include "Server.h"
+#include "plugin/core/PluginRegistries.h"
 #include "MemoryManager.h"
 #include "workbench/WorkbenchManager.h"
 #include "diagnostics/Diagnostics.h"
@@ -86,7 +87,7 @@
 #include "utils/BinaryStream.h"
 #include "permission/BanList.h"
 #include "plugin/PluginManager.h" // Lua + native plugin support
-#include "plugin/LuaPlugin.h"     // plugin::LuaPlugin::limits() in the startup log
+#include "plugin/backends/lua/LuaPlugin.h"     // plugin::LuaPlugin::limits() in the startup log
 #include "utils/Config.h"
 #include "utils/DefaultConfig.h"
 #include "utils/DebugFlag.h"
@@ -259,6 +260,9 @@ bool Server::loadConfig() {
     (void)readBool(adv, "settings.advanced-log", false);
     mcp_debug_mode_set(debug_mode_); // C-shared flag (utils/DebugFlag.h)
     keep_inventory_ = readBool(adv, "gameplay.keep-inventory", false);
+    // Optional packet hooks (F6): OFF by default; an operator must
+    // enable them explicitly before any plugin can sniff packets.
+    packet_hooks_enabled_ = readBool(adv, "settings.plugin-packet-hooks", false);
     bed_spawn_enabled_ = readBool(adv, "gameplay.bed-spawn", true);
 
     // The motd in cursestone.yml defines the server name when set;
@@ -697,6 +701,9 @@ bool Server::validWorldName(const std::string& name) {
 }
 
 bool Server::normalizeGenerator(std::string& generator) {
+    // Plugin-registered generators extend the fixed set (F5 consult).
+    if (registry::PluginRegistries::get().hasGenerator(generator))
+        return true;
     std::transform(generator.begin(), generator.end(), generator.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return generator == "normal" || generator == "flat" || generator == "nether" ||
@@ -1080,8 +1087,18 @@ void Server::runTickLoop() {
     }
     utils::MainLogger::get().info("Tick loop exited.");
     tick_loop_exited_.store(true, std::memory_order_relaxed);
-    // Disable plugins after the tick loop exits.
+    // Disable AND unload plugins after the tick loop exits: unloadAll
+    // removes the plugin commands from the CommandMap and closes the
+    // plugin libraries while the process can still call their code.
+    // Skipping it left adapter commands alive past dlclose and crashed
+    // the process during static destruction.
     plugin::PluginManager::get().disableAll();
+    // The plugin hooks cancelled their tasks on the way out; purge the
+    // marked bodies NOW, while their libraries are still mapped. The
+    // queued std::functions belong to those libraries and must never be
+    // destroyed after a dlclose — so this runs BEFORE unloadAll.
+    scheduler::ServerScheduler::get().purgeCancelled();
+    plugin::PluginManager::get().unloadAll();
 
     // Run cleanup on the main thread after the tick loop exits.
     if (network_)

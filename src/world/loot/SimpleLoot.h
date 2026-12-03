@@ -33,6 +33,7 @@
 // TODO: add more loot — richer per-table pools, enchanted gear, rare
 // drops and per-biome variants land on top of these tables.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 #include <string>
@@ -44,7 +45,7 @@ namespace cursestone::loot {
 
 // One weighted entry of a pool: item id, aux value and the count range a
 // roll may draw from the entry. `weight` is relative inside its pool.
-struct LootEntry {
+struct CS_API LootEntry {
     uint16_t id;
     uint8_t meta;
     uint8_t minCount;
@@ -53,7 +54,7 @@ struct LootEntry {
 };
 
 // A pool: how many entries one chest roll draws and what it draws from.
-struct LootTable {
+struct CS_API LootTable {
     uint8_t minRolls;
     uint8_t maxRolls;
     std::vector<LootEntry> entries;

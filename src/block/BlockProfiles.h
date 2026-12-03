@@ -41,11 +41,12 @@
 //   server behavior. Same answers the generic unknown fallback hands
 //   out; registering just gives the registry the exact id and name.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Block.h"
 #include <cstdint>
 #include <string>
 namespace cursestone::block {
-class BlockPlantLike final : public Block {
+class CS_API BlockPlantLike final : public Block {
   public:
     BlockPlantLike(uint8_t id, const char* name) : id_(id), name_(name) {}
     uint8_t id() const override {
@@ -72,7 +73,7 @@ class BlockPlantLike final : public Block {
     const char* name_;
 };
 
-class BlockThinDecor final : public Block {
+class CS_API BlockThinDecor final : public Block {
   public:
     BlockThinDecor(uint8_t id, const char* name) : id_(id), name_(name) {}
     uint8_t id() const override {
@@ -96,7 +97,7 @@ class BlockThinDecor final : public Block {
     const char* name_;
 };
 
-class BlockSolidLike final : public Block {
+class CS_API BlockSolidLike final : public Block {
   public:
     BlockSolidLike(uint8_t id, const char* name) : id_(id), name_(name) {}
     uint8_t id() const override {

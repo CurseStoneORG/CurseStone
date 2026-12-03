@@ -23,10 +23,11 @@
 // IPlayer — interface implemented by Player.
 // Mirrors IPlayer.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include "command/CommandSender.h"
 namespace cursestone {
-class IPlayer : public CommandSender {
+class CS_API IPlayer : public CommandSender {
   public:
     virtual bool isOnline() const = 0;
     virtual void setOp(bool v) = 0;

@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 namespace cursestone {
-class TeleportCommand : public Command {
+class CS_API TeleportCommand : public Command {
   public:
     TeleportCommand() : Command("teleport", "Teleport player", "", "cursestone.command.teleport") {
     }

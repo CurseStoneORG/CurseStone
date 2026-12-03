@@ -24,11 +24,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Scale. The client reads `data` as the scale/lifetime integer (0 = client default).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "GenericParticle.h"
 #include "ParticleFamily.h"
 namespace cursestone::world::particle {
 
-class WhiteSmokeParticle : public GenericParticle {
+class CS_API WhiteSmokeParticle : public GenericParticle {
   public:
     static constexpr ParticleId kId = PARTICLE_WHITE_SMOKE;
     static constexpr DataKind kDataKind = DataKind::Scale;

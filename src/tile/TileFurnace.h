@@ -37,6 +37,7 @@
 //   - Persistencia NBT legacy de the era reference: { BurnDuration, BurnTicks,
 //     CookTicks, Items: [{Slot,id,Damage,Count}] }.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Tile.h"
 #include "Container.h"
 #include "Nameable.h"
@@ -44,11 +45,11 @@
 #include "item/ItemStack.h" // required for std::vector<ItemStack> member below
 #include <vector>
 namespace cursestone::inventory {
-class FurnaceInventory;
-class CraftingManager;
+class CS_API FurnaceInventory;
+class CS_API CraftingManager;
 }
 namespace cursestone::tile {
-class TileFurnace : public Tile, public Container, public Nameable, public Spawnable {
+class CS_API TileFurnace : public Tile, public Container, public Nameable, public Spawnable {
   public:
     // `recipes` defaults to the server's CraftingManager; passing one
     // explicitly is only used by the verification harness, which has no

@@ -33,6 +33,7 @@
 // El meta de cada ingrediente es -1 cuando la receta acepta cualquier
 // meta ("any damage", the era reference item->hasAnyDamageValue()).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "item/ItemStack.h"
 #include <vector>
 #include <string>
@@ -40,7 +41,7 @@
 #include <cstdint>
 namespace cursestone::inventory {
 enum RecipeType { RECIPE_SHAPED = 0, RECIPE_SHAPELESS = 1, RECIPE_FURNACE = 2 };
-class Recipe {
+class CS_API Recipe {
   public:
     Recipe(RecipeType type, cursestone::item::ItemStack result) : type_(type), result_(result) {
     }

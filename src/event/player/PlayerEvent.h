@@ -26,14 +26,15 @@
 // Base class for all player-related events. Holds a reference to the
 // player that triggered the event.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "../Event.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerEvent : public Event {
+class CS_API PlayerEvent : public Event {
   public:
     cursestone::Player* player = nullptr;
     explicit PlayerEvent(cursestone::Player* p = nullptr) : player(p) {

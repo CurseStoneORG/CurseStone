@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CommandSender.h"
 #include <string>
 namespace cursestone {
-class ConsoleCommandSender : public CommandSender {
+class CS_API ConsoleCommandSender : public CommandSender {
   public:
     void sendMessage(const std::string& msg) override;
     std::string getName() const override {

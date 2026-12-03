@@ -156,14 +156,26 @@ void Player::onHealthChanged() {
     if (isDead())
         return;
 
-    if (!isCreative()) {
-        // Every spawned player in this world — the victim included,
-        // through the real entity id — resolves the red flash + hurt
-        // sound from one shared packet (Living::broadcastHurtFlash).
-        broadcastHurtFlash();
+    // Every spawned player in this world — the victim included, through
+    // the real entity id — resolves the red flash + hurt sound from one
+    // shared packet (Living::broadcastHurtFlash). The world override is
+    // mandatory here: Entity::world_ stays null for player bodies (they
+    // are constructed before login and keep their live world in the
+    // Player-scope member), so the base Entity::world_ lookup compared
+    // every viewer against nullptr, the audience pre-pass found nobody
+    // and the whole broadcast was skipped — no client ever received the
+    // hurt event for a player victim. The survival attacker's own flash
+    // comes from its client's attack prediction, which masked the gap; a
+    // CREATIVE attacker has no prediction and saw no flash at all.
+    // The VICTIM's gamemode must not decide what VIEWERS see either:
+    // creative bodies still take void and server-side custom damage.
+    broadcastHurtFlash(getWorld());
 
+    if (!isCreative()) {
         // Self hearts: vignette flash + health bar on the victim's own
-        // client.
+        // client. Creative clients render no hearts HUD and vanilla
+        // creative bodies take no attack damage, so the local vignette
+        // stays survival-only.
         auto sh = std::make_shared<network::protocol::SetHealthPacket>();
         sh->health = std::max(0, (int32_t)health());
         sendPacket(sh);
@@ -758,7 +770,7 @@ void Player::tickHungerAndDamage(uint64_t current_tick) {
         // Regenerate one health point every four seconds when food is at least 18.
         if (foodLevel() >= 18 && health() < maxHealth() && now_ms - last_regen_ms_ >= 4000) {
             last_regen_ms_ = now_ms;
-            heal(1.0f);
+            heal(1.0f, "regen");
             addExhaustion(3.0f, event::player::PlayerExhaustEvent::CAUSE_HEALTH_REGEN);
             sendAllAttributes();
             food_attrs_dirty_ = false;
@@ -943,8 +955,8 @@ void Player::setMovementSpeed(float speed) {
 }
 
 // Synchronize health after healing outside the hunger tick loop.
-void Player::heal(float amount) {
-    entity::Living::heal(amount);
+void Player::heal(float amount, const char* regainCause) {
+    entity::Living::heal(amount, regainCause);
     if (spawned_.load(std::memory_order_relaxed) && !isDead())
         sendHealthAttribute();
 }

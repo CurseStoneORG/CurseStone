@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
 namespace vgen {
 
-class ClayFeature : public Feature {
+class CS_API ClayFeature : public Feature {
 
 public:
 

@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Rabbit — protocol-84 mob id 18 ("rabbit"). Passive land mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the rabbit (protocol-84 id 18).
-struct Rabbit : MobType {
+struct CS_API Rabbit : MobType {
     static constexpr int32_t kId = 18;
     static constexpr const char* kName = "rabbit";
     static constexpr MobKind kKind = MobKind::Passive;

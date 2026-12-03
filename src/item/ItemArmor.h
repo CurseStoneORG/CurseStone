@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Item.h"
 #include <cstdint>
 namespace cursestone::item {
@@ -37,7 +38,7 @@ enum ArmorSlot : int {
     LEGGINGS = 2,
     BOOTS = 3,
 };
-class ItemArmor : public Item {
+class CS_API ItemArmor : public Item {
   public:
     ItemArmor(uint16_t id, ArmorMaterial m, ArmorSlot s, int defense)
         : Item(id), mat_(m), slot_(s), defense_(defense) {

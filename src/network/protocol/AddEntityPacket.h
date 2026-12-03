@@ -34,6 +34,7 @@
 //   [Metadata] Entity metadata
 //   [Short BE] Link count and links
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include "SetEntityDataPacket.h" // Entity metadata entries.
@@ -42,7 +43,7 @@
 
 namespace cursestone::network::protocol {
 
-class AddEntityPacket : public DataPacket {
+class CS_API AddEntityPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return ADD_ENTITY_PACKET;

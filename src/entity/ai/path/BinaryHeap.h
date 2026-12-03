@@ -28,12 +28,13 @@
 // the node's heap position tracked inside the node so changeCost can
 // repair in place (the era nodePositionInHeapMaybe).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/path/PathNode.h"
 #include <vector>
 
 namespace cursestone::entity::ai {
 
-class BinaryHeap {
+class CS_API BinaryHeap {
   public:
     BinaryHeap() {
         heap_.reserve(1024);

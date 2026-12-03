@@ -23,6 +23,7 @@
 // Enchantment — flyweight enchantment descriptor (protection,
 // sharpness, fortune, silk touch, etc.).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <string>
 namespace cursestone::item::enchantment {
@@ -52,7 +53,7 @@ enum EnchantmentId : uint16_t {
     ENCH_LUCK_OF_THE_SEA = 23,
     ENCH_LURE = 24,
 };
-class Enchantment {
+class CS_API Enchantment {
   public:
     Enchantment(EnchantmentId id, std::string name, int max_level)
         : id_(id), name_(std::move(name)), max_level_(max_level) {

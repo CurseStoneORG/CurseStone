@@ -25,10 +25,11 @@
 // time on (GenerationProfiler), and reports the SIMD dispatch decisions.
 // It owns no threads and never blocks the tick loop.
 #pragma once
+#include "cursestone/CsExport.h"
 
 namespace cursestone::performance {
 
-class PerformanceManager {
+class CS_API PerformanceManager {
   public:
     // Detect CPU features, pick the noise kernels (with the scalar
     // equivalence guard), and log one boot line. Idempotent.

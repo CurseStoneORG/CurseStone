@@ -34,11 +34,12 @@
 // owns is passed through the selector instead, so goal objects never
 // store a pointer that can outlive the bound record.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
 /// @brief Control-flag bits a goal claims while it runs (the era
 ///        setRequiredControlFlags values).
@@ -52,7 +53,7 @@ enum GoalControlFlags : int32_t {
     kControlJump = 4,
 };
 
-class Goal {
+class CS_API Goal {
   public:
     Goal() = default;
     virtual ~Goal() = default;

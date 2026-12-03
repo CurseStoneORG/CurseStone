@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
 namespace vgen {
 
-class SandFeature : public Feature {
+class CS_API SandFeature : public Feature {
 public:
 
 	SandFeature(BlockID block, int radius);

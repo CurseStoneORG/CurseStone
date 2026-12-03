@@ -34,12 +34,13 @@
 // own tile NBT, and breaking one half drops only that half's slots while
 // the other half keeps its items (no duplication, no re-indexing).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BaseInventory.h"
 #include "ChestInventory.h"
 #include <memory>
 namespace cursestone::inventory {
 
-class DoubleChestInventory : public BaseInventory {
+class CS_API DoubleChestInventory : public BaseInventory {
   public:
     DoubleChestInventory(std::shared_ptr<ChestInventory> left,
                          std::shared_ptr<ChestInventory> right);

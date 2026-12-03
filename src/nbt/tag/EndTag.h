@@ -23,12 +23,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // EndTag — NBT TAG_End. Marks the end of a compound's children.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "Tag.h"
 
 namespace cursestone::nbt {
 
-class EndTag : public Tag {
+class CS_API EndTag : public Tag {
   public:
     EndTag() : Tag(TAG_END) {}
 };

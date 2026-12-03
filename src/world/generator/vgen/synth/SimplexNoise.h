@@ -22,14 +22,15 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class Random;
-class Vec2;
+class CS_API Random;
+class CS_API Vec2;
 
-class SimplexNoise {
+class CS_API SimplexNoise {
 public:
 
 	SimplexNoise(Random& r);

@@ -23,11 +23,12 @@
 // CurseStone | vgen — foliage/grass color helpers.
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class FoliageColor {
+class CS_API FoliageColor {
 public:
 	static int getGrassColor(float temp, float rain);
 	static int getFoliageColor(float temp, float rain);

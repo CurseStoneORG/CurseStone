@@ -39,6 +39,7 @@
 // main thread (snapshot/enqueue/drain), the LevelDB worker (put/flush/
 // compact) and the GC eviction path — none of them ever block on these.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <atomic>
 #include <chrono>
@@ -65,7 +66,7 @@ enum class SaveStage : uint8_t {
     Count
 };
 
-class SaveProfiler {
+class CS_API SaveProfiler {
   public:
     struct Entry {
         uint64_t ns = 0;

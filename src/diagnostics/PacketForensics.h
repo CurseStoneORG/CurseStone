@@ -27,7 +27,7 @@
 // lately" — shared by every player, so a busy server overwrites one client's
 // tail within a tick. This recorder answers the question that actually
 // matters after a client crash: WHAT DID THIS ONE CLIENT RECEIVE LAST, byte
-// for byte. See docs/CRASH_DIAGNOSTICS.md.
+// for byte.
 //
 // Recording is allocation-free: two fixed rings, raw 16-byte payload
 // previews (hex formatting happens only when a dump is rendered), no

@@ -23,14 +23,15 @@
 // EnchantmentList — list of (enchantment id + level) pairs attached
 // to an item. Stored in NBT as "ench" tag list.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Enchantment.h"
 #include <vector>
 namespace cursestone::item::enchantment {
-struct EnchantmentEntry {
+struct CS_API EnchantmentEntry {
     EnchantmentId id;
     uint8_t level;
 };
-class EnchantmentList {
+class CS_API EnchantmentList {
   public:
     void add(EnchantmentId id, uint8_t level) {
         for (auto& e : entries_)

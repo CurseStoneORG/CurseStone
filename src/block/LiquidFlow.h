@@ -23,15 +23,16 @@
 // LiquidFlow — 1:1 port of the vanilla MCPE 1.0.0 liquid engine
 // (world/level/block/LiquidBlockDynamic + LiquidBlockStatic).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone {
 namespace world {
-class World;
+class CS_API World;
 }
 namespace block {
 
-class LiquidFlow {
+class CS_API LiquidFlow {
   public:
     // Vanilla BlockSource::_blockChanged(UPDATE_ALL): onPlace pass for freshly
     // placed dynamic liquid, then neighborChanged on the six neighbors.

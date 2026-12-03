@@ -24,6 +24,7 @@
 // Base class for living entities with health, armor, and effects.
 // Mobs, players, and humans derive from this class. AI is not included.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Entity.h"
 #include "Attribute.h"
 #include "Effect.h"
@@ -46,7 +47,7 @@ enum class DamageApply {
     KILLED = 2,
 };
 
-class Living : public Entity {
+class CS_API Living : public Entity {
   public:
     using Entity::Entity;
 
@@ -88,7 +89,7 @@ class Living : public Entity {
     virtual DamageApply damage(float amount, event::entity::DamageCause cause);
 
     // Restore health without exceeding maxHealth.
-    virtual void heal(float amount);
+    virtual void heal(float amount, const char* regainCause = "custom");
 
     // Returns whether the entity's health is zero or lower.
     bool isDead() const {
@@ -140,8 +141,8 @@ class Living : public Entity {
     // player in the entity's world: the flash is a viewer-side EntityEvent,
     // so a damage path that only updates health would otherwise leave the
     // body unmarked on every screen except the victim's own.
-    // Players override this to add the eid-0 self alias and the health
-    // attribute sync on top of the viewer broadcast.
+    // Players override this to add the self health sync (SetHealthPacket
+    // vignette + attribute) on top of the viewer broadcast.
     virtual void onHealthChanged();
 
     // Broadcast the red hurt flash (EntityEventPacket event 2) for this
@@ -149,7 +150,15 @@ class Living : public Entity {
     // All recipients share one packet object, and the allocation is skipped
     // entirely when no client can see the entity, so zero-viewer damage
     // (empty worlds, distant mobs) stays allocation-free.
-    void broadcastHurtFlash();
+    //
+    // `world_override` — the audience resolves against Entity::world_,
+    // which is only meaningful for bodies constructed with their world
+    // (mobs, plugin entities). Player bodies are constructed before login
+    // and keep their live world in a Player-scope member that shadows this
+    // one, so the player override passes the real world explicitly; a null
+    // override keeps the Entity::world_ lookup. Defaulted (not overloaded)
+    // on purpose: the mangled symbol stays stable for the plugin ABI.
+    void broadcastHurtFlash(World* world_override = nullptr);
 
     // Called when health first reaches zero or below.
     // Players override this to trigger PlayerDeathEvent.
@@ -186,7 +195,7 @@ class Living : public Entity {
     // Apply the gameplay behavior of an effect tick.
     void applyEffectBehavior(const Effect& e);
 
-    float health_ = 20.0f;
+        float health_ = 20.0f;
     float max_health_ = 20.0f;
     // Vanilla generic.absorption pool: golden apples and the Absorption
     // effect fill it, damage drains it before touching health.

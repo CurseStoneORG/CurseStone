@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Zombie — protocol-84 mob id 32 ("zombie"). Hostile undead mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the zombie (protocol-84 id 32).
-struct Zombie : MobType {
+struct CS_API Zombie : MobType {
     static constexpr int32_t kId = 32;
     static constexpr const char* kName = "zombie";
     static constexpr MobKind kKind = MobKind::Hostile;

@@ -37,7 +37,7 @@
 //
 //      |
 //    4 | api: 0.8.0
-//      |      ^^^^^ expected API version 1.0.3
+//      |      ^^^^^ expected API version 2.0.0
 //      |
 //
 //     help: This plugin requires an older API version.
@@ -50,7 +50,7 @@
 //   E3000  Network
 //   E4000  Blocks and Items
 //   E5000  Internal Server Errors
-// See docs/DIAGNOSTIC_ENGINE.md for the full table.
+// for the full table.
 //
 // Honesty rule: locations and snippets are rendered ONLY when the call site
 // provides a real file and line (helpers below scan the actual file text).

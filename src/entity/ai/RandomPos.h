@@ -31,11 +31,12 @@
 // that is walkable (solid floor, two free body cells) and far enough
 // from the mob to be worth a walk.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
 /// @brief The era generateRandomPos contract. @return true when @p outX/
 ///        @p outY / @p outZ received a usable ground position.

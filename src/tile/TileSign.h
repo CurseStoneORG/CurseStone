@@ -23,12 +23,13 @@
 // TileSign — sign block entity. Holds 4 lines of text. Each line
 // is sent to clients via BlockEntityDataPacket.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Tile.h"
 #include "Spawnable.h"
 #include <string>
 #include <array>
 namespace cursestone::tile {
-class TileSign : public Tile, public Spawnable {
+class CS_API TileSign : public Tile, public Spawnable {
   public:
     TileSign(cursestone::world::Position pos) : Tile("Sign", pos) {
     }

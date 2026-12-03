@@ -47,6 +47,7 @@
 //     and runs callbacks outside of it, so a handler can (un)register
 //     listeners without deadlocking against itself.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Event.h"
 #include "EventPriority.h"
 #include "RegisteredListener.h"
@@ -58,7 +59,7 @@
 
 namespace cursestone::event {
 
-class HandlerList {
+class CS_API HandlerList {
   public:
     // Registra `callback` en la prioridad dada. Devuelve un id de
     // registro utilizable con unregister(). Devuelve 0 si callback

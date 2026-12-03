@@ -23,12 +23,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // DoubleTag — NBT TAG_DOUBLE value.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "Tag.h"
 
 namespace cursestone::nbt {
 
-class DoubleTag : public Tag {
+class CS_API DoubleTag : public Tag {
   public:
     explicit DoubleTag(double v) : Tag(TAG_DOUBLE), value(v) {}
     DoubleTag(const char* name, double v) : Tag(TAG_DOUBLE), value(v) {

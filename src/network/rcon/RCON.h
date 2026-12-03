@@ -24,6 +24,7 @@
 // RCON — Source RCON server. Listens for password-authenticated
 // console commands. C++ facade over a per-connection instance.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "../SourceInterface.h"
 #include "../../CurseStone.h"
@@ -32,13 +33,13 @@
 #include <vector>
 
 namespace cursestone {
-class Server;
+class CS_API Server;
 
 namespace network {
 
-class RCONInstance;
+class CS_API RCONInstance;
 
-class RCON : public SourceInterface {
+class CS_API RCON : public SourceInterface {
   public:
     explicit RCON(Server* server);
     ~RCON() override;

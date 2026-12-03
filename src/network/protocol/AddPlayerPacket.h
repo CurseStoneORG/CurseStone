@@ -40,6 +40,7 @@
 // MCPE uses little-endian byte order for the UUID, so we store the
 // 16 bytes from the string-form UUID accordingly.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -49,7 +50,7 @@
 
 namespace cursestone::network::protocol {
 
-class AddPlayerPacket : public DataPacket {
+class CS_API AddPlayerPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return ADD_PLAYER_PACKET;

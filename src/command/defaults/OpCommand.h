@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 namespace cursestone {
-class OpCommand : public Command {
+class CS_API OpCommand : public Command {
   public:
     OpCommand() : Command("op", "Grant operator rights", "", "cursestone.command.op") {
     }

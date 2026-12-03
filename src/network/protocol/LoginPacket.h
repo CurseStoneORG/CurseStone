@@ -33,6 +33,7 @@
 //   [Uint32 LE] clientData JWT length
 //   [N bytes ] clientData JWT
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <string>
@@ -41,7 +42,7 @@
 
 namespace cursestone::network::protocol {
 
-class LoginPacket : public DataPacket {
+class CS_API LoginPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return LOGIN_PACKET;

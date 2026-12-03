@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Entity.h"
 namespace cursestone::entity {
-class Projectile : public Entity {
+class CS_API Projectile : public Entity {
   public:
     using Entity::Entity;
     void setDamage(float d) {
@@ -38,6 +39,10 @@ class Projectile : public Entity {
     int64_t shooter() const {
         return shooter_id_;
     }
+
+    // Extension point for plugin projectiles: the core calls this when
+    // the projectile lands on an entity. The base answer is a no-op.
+    virtual void onEntityHit(Entity& target);
 
   protected:
     float damage_ = 0.0f;

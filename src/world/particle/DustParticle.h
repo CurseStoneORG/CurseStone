@@ -24,11 +24,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Color. The client reads `data` as packed RGB (0xRRGGBB; the renderer ignores alpha).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "GenericParticle.h"
 #include "ParticleFamily.h"
 namespace cursestone::world::particle {
 
-class DustParticle : public GenericParticle {
+class CS_API DustParticle : public GenericParticle {
   public:
     static constexpr ParticleId kId = PARTICLE_DUST;
     static constexpr DataKind kDataKind = DataKind::Color;

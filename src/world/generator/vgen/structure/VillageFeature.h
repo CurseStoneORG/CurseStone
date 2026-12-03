@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/StructureFeature.h"
 #include "vgen/structure/StructureStart.h"
 
 namespace vgen {
 
-class VillageFeature : public StructureFeature {
+class CS_API VillageFeature : public StructureFeature {
 
 public:
 
@@ -50,7 +51,7 @@ public:
 
 };
 
-class VillageStart : public StructureStart {
+class CS_API VillageStart : public StructureStart {
 
 public:
 

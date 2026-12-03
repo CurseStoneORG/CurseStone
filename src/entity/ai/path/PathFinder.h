@@ -39,6 +39,7 @@
 // unique_ptr entries cleared per search, and keys the cache with the
 // full 64-bit cell (the era 32-bit hash collided outside a +-127 range).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/path/BinaryHeap.h"
 #include "entity/ai/path/Path.h"
 #include "entity/ai/path/PathNode.h"
@@ -48,16 +49,16 @@
 
 namespace cursestone {
 namespace world {
-class World;
+class CS_API World;
 }
 namespace entity {
 namespace ai {
 
-class Mob;
+class CS_API Mob;
 
 /// @brief The world query surface the search needs. The server binds
 ///        WorldPathSource; the pure-logic harness binds a tile grid.
-class IPathSource {
+class CS_API IPathSource {
   public:
     virtual ~IPathSource() = default;
     virtual uint8_t tileAt(int32_t x, int32_t y, int32_t z) const = 0;
@@ -71,7 +72,7 @@ class IPathSource {
 };
 
 /// @brief The server-side source: World tiles plus the collision table.
-class WorldPathSource final : public IPathSource {
+class CS_API WorldPathSource final : public IPathSource {
   public:
     explicit WorldPathSource(world::World* world) : world_(world) {}
     /// @brief Re-points the source (the navigation binds per tick).
@@ -89,11 +90,11 @@ class WorldPathSource final : public IPathSource {
 };
 
 /// @brief The era body-box in cells (isFree scans this volume).
-struct PathBox {
+struct CS_API PathBox {
     int32_t x = 1, y = 2, z = 1;
 };
 
-class PathFinder {
+class CS_API PathFinder {
   public:
     /// @brief Era ctor flags (PathFinder(LevelSource*, canPassDoors,
     ///        canOpenDoors, avoidWater, canFloat)).
@@ -102,6 +103,15 @@ class PathFinder {
         : source_(source), can_pass_doors_(canPassDoors),
           can_open_doors_(canOpenDoors), avoid_water_(avoidWater),
           can_float_(canFloat) {}
+
+    // The open/closed node maps are unique_ptr containers: a copy is never
+    // valid. MSVC generates the exported implicit copy assignment of a
+    // dllexport class and rejects the body it instantiates (C2280), so the
+    // copy operations are closed here and moving stays available.
+    PathFinder(const PathFinder&) = delete;
+    PathFinder& operator=(const PathFinder&) = delete;
+    PathFinder(PathFinder&&) = default;
+    PathFinder& operator=(PathFinder&&) = default;
 
     // The navigation toggles the flags at runtime (RestrictSunGoal /
     // FloatGoal), the era setters did the same on PathNavigation and the

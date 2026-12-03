@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Block.h"
 #include <string>
 #include "BlockIds.h"
 namespace cursestone::block {
-class BlockAir : public Block {
+class CS_API BlockAir : public Block {
   public:
     uint8_t id() const override {
         return AIR;

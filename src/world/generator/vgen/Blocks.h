@@ -23,16 +23,17 @@
 // CurseStone | vgen — block table shim.
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 #include "vgen/Random.h"
 #include "vgen/material/MaterialType.h"
 
 namespace vgen {
 
-class BlockSource;
-class Material;
-class Block;
-class Entity;
+class CS_API BlockSource;
+class CS_API Material;
+class CS_API Block;
+class CS_API Entity;
 
 // BlockState shim — 1.0 wrote `block->getBlockState(BlockState::X).set(data, v)`.
 // On 0.15 every state is plain metadata, so the shim folds the value into
@@ -44,7 +45,7 @@ enum class BlockState : int {
 	AttachedBit,  // tripwire attached (<<2)
 };
 
-class BlockStateRef {
+class CS_API BlockStateRef {
 public:
 	BlockStateRef(uint8_t shift, uint8_t mask) : mShift(shift), mMask(mask) {}
 	void set(DataID& data, int value) const {
@@ -55,7 +56,7 @@ private:
 	uint8_t mShift, mMask;
 };
 
-class Block {
+class CS_API Block {
 public:
 	// block update flags (Block.h verbatim)
 	static const int UPDATE_NEIGHBORS = (1 << 0);
@@ -234,7 +235,7 @@ public:
 
 // Subclass constant shims — the generator references these exactly as
 // the 1.0 block subclasses exposed them.
-class RotatedPillarBlock {
+class CS_API RotatedPillarBlock {
 public:
 	static const int FACING_Y = 0;
 	static const int FACING_X = 1;
@@ -242,7 +243,7 @@ public:
 };
 using LogBlock = RotatedPillarBlock;
 
-class VineBlock {
+class CS_API VineBlock {
 public:
 	// 1 << Direction::FACING_DIRECTION[face]: S=1, W=2, N=4, E=8
 	static const int VINE_SOUTH = 1;
@@ -252,7 +253,7 @@ public:
 	static const int VINE_ALL = 15;
 };
 
-class TorchBlock {
+class CS_API TorchBlock {
 public:
 	static const int TORCH_UNKNOWN = 0;
 	static const int TORCH_WEST = 1;
@@ -262,7 +263,7 @@ public:
 	static const int TORCH_TOP = 5;
 };
 
-class FlowerBlock {
+class CS_API FlowerBlock {
 public:
 	enum class ROSES : unsigned char {
 		POPPY = 0,
@@ -278,7 +279,7 @@ public:
 	};
 };
 
-class OldLogBlock {
+class CS_API OldLogBlock {
 public:
 	enum class LogType : DataID {
 		Oak = 0,
@@ -288,7 +289,7 @@ public:
 	};
 };
 
-class OldLeafBlock {
+class CS_API OldLeafBlock {
 public:
 	enum class LeafType : DataID {
 		Oak = 0,
@@ -298,7 +299,7 @@ public:
 	};
 };
 
-class TallGrassTypeShim {
+class CS_API TallGrassTypeShim {
 public:
 	enum class TallGrassType : DataID {
 		Tall = 1,
@@ -308,7 +309,7 @@ public:
 };
 using TallGrassType = TallGrassTypeShim::TallGrassType;
 
-class StoneBlock {
+class CS_API StoneBlock {
 public:
 	enum class StoneType : DataID {
 		Stone = 0,
@@ -321,25 +322,25 @@ public:
 	};
 };
 
-class NewLogBlock {
+class CS_API NewLogBlock {
 public:
 	static const int ACACIA_TRUNK = 0;
 	static const int BIG_OAK_TRUNK = 1;
 };
 
-class LeafBlock {
+class CS_API LeafBlock {
 public:
 	static const int NORMAL_LEAF = 0;
 };
 
-class NewLeafBlock {
+class CS_API NewLeafBlock {
 public:
 	static const int ACACIA_LEAF = 0;
 	static const int BIG_OAK_LEAF = 1;
 	static const int NUM_TYPES = 2;
 };
 
-class DirtBlock {
+class CS_API DirtBlock {
 public:
 	enum DirtType : unsigned char {
 		TYPE_NORMAL = 0,
@@ -347,7 +348,7 @@ public:
 	};
 };
 
-class WoodBlockTypeShim {
+class CS_API WoodBlockTypeShim {
 public:
 	enum class WoodBlockType : DataID {
 		Oak = 0,
@@ -360,12 +361,12 @@ public:
 };
 using WoodBlockType = WoodBlockTypeShim::WoodBlockType;
 
-class BushBlock : public Block {
+class CS_API BushBlock : public Block {
 public:
 	BushBlock() : Block(0) {}
 };
 
-class StoneSlabBlock {
+class CS_API StoneSlabBlock {
 public:
 	enum class StoneSlabType {
 		Stone = 0,
@@ -380,7 +381,7 @@ public:
 	};
 };
 
-class SandStoneBlock {
+class CS_API SandStoneBlock {
 public:
 	enum class SandstoneType {
 		Default = 0,
@@ -389,7 +390,7 @@ public:
 	};
 };
 
-class DoublePlantBlock : public Block {
+class CS_API DoublePlantBlock : public Block {
 public:
 	DoublePlantBlock() : Block(175) {}
 	enum class DoublePlantType : DataID {
@@ -407,7 +408,7 @@ public:
 };
 using DoublePlantType = DoublePlantBlock::DoublePlantType;
 
-class SandBlock {
+class CS_API SandBlock {
 public:
 	enum class SandType : DataID {
 		Normal = 0,
@@ -415,13 +416,13 @@ public:
 	};
 };
 
-class CauldronBlock {
+class CS_API CauldronBlock {
 public:
 	static const int MIN_FILL_LEVEL = 0;
 	static const int MAX_FILL_LEVEL = 6;
 };
 
-class BaseRailBlock {
+class CS_API BaseRailBlock {
 public:
 	static const DataID DIR_FLAT_Z = 0;
 	static const DataID DIR_FLAT_X = 1;

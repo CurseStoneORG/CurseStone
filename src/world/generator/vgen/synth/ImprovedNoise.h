@@ -22,14 +22,15 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include "vgen/Vanilla.h"
 #include "world/performance/NoiseOptimizer.h"
 
 namespace vgen {
 
-class Random;
+class CS_API Random;
 
-class ImprovedNoise {
+class CS_API ImprovedNoise {
 public:
 
         ImprovedNoise();

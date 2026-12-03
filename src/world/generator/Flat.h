@@ -25,15 +25,16 @@
 // bedrock / 2x dirt / grass (y=4 = grass), matching the reference server's
 // default flat preset.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Generator.h"
 #include <vector>
 #include <cstdint>
 namespace cursestone::world::generator {
-struct FlatLayer {
+struct CS_API FlatLayer {
     uint8_t block_id;
     uint8_t count;
 };
-class Flat : public Generator {
+class CS_API Flat : public Generator {
   public:
     explicit Flat(std::vector<FlatLayer> layers) : layers_(std::move(layers)) {
     }

@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class RemoveTooMuchOceanLayer : public Layer {
+class CS_API RemoveTooMuchOceanLayer : public Layer {
 public:
 
 	RemoveTooMuchOceanLayer(RandomSeed seedMixup, LayerPtr& parent);

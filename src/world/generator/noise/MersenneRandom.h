@@ -35,13 +35,14 @@
 // argumentos ya no usa el reloj de la plataforma: el ruido siempre se
 // construye con una semilla explicita.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cmath>
 #include <cstdint>
 
 namespace cursestone::world::generator {
 
-class MersenneRandom {
+class CS_API MersenneRandom {
   public:
     explicit MersenneRandom(long seed) {
         setSeed(seed);

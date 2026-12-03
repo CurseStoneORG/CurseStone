@@ -32,13 +32,14 @@
 //   - moving: the body yaw chases the movement yaw at 10 deg/tick and
 //     the head is pulled back inside the +/-75 cone.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
-class BodyControl {
+class CS_API BodyControl {
   public:
     /// @brief Era BodyControl::maxClampAngle (rodata 75.0): the head
     ///        yaw may never lead or trail the body by more than this.

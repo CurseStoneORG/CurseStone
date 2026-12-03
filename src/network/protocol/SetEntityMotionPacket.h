@@ -39,6 +39,7 @@
 // it a hit only ever moved the victim's own client and everyone else
 // watched them stand still.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -46,7 +47,7 @@
 
 namespace cursestone::network::protocol {
 
-class SetEntityMotionPacket : public DataPacket {
+class CS_API SetEntityMotionPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return SET_ENTITY_MOTION_PACKET;

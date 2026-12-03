@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Projectile.h"
 #include <string>
 namespace cursestone::entity {
-class EntityFallingSand : public Projectile {
+class CS_API EntityFallingSand : public Projectile {
   public:
     using Projectile::Projectile;
     // Protocol 84 FallingSand network type (the reference server FallingSand

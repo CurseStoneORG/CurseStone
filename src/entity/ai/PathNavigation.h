@@ -40,6 +40,7 @@
 //     stays: a straight-line walkable segment lets the path index jump
 //     ahead.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Mob.h"
 #include "entity/ai/path/PathFinder.h"
 #include <cstdint>
@@ -47,9 +48,9 @@
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
-class PathNavigation {
+class CS_API PathNavigation {
   public:
     /// @brief Maximum ticks between two A* re-runs while the same goal
     ///        keeps being requested (the re-path rate limit).

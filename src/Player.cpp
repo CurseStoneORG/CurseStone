@@ -21,6 +21,7 @@
  *
  */
 #include "Player.h"
+#include "plugin/api/BindRuntime.h"
 #include "player/PlayerInternal.h"
 #include "utils/TextColor.h"
 #include "workbench/WorkbenchManager.h"
@@ -80,6 +81,8 @@ Player::Player(Server* srv, PlayerConfig cfg)
     }
 }
 Player::~Player() {
+    // F11: every Lua handle to this player expires with it.
+    plugin::invalidateHandles<Player>(this);
     // Never call close() here: shared_from_this() may throw during destruction.
     // close() normally saves data before the object is destroyed.
     // Perform a minimal save if shutdown bypassed close().
@@ -383,7 +386,7 @@ std::string clientLostStamp(uint64_t wall_ms) {
 // shows its own generic crash screen. This is the server's answer: classify
 // the loss, print ONE self-sufficient console line, and drop a self-contained
 // report under crashdumps/ carrying this client's exact wire tail (with hex
-// previews) plus the global server context. See docs/CRASH_DIAGNOSTICS.md.
+// previews) plus the global server context.
 // ---------------------------------------------------------------------------
 void Player::handleClientLost(const std::string& reason) {
     diagnostics::Diagnostics& diags = diagnostics::Diagnostics::get();

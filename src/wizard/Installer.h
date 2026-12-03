@@ -29,9 +29,10 @@
 // any startup path. Mirrors wizard/Installer minus the
 // interactive flow.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 namespace cursestone::wizard {
-class Installer {
+class CS_API Installer {
   public:
     explicit Installer(std::string data_path) : data_path_(std::move(data_path)) {
     }

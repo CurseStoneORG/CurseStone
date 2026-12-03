@@ -22,17 +22,18 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/StructurePiece.h"
 
 namespace vgen {
 
-class BiomeSource;
+class CS_API BiomeSource;
 
-class StartPiece;
-class VillagePiece;
+class CS_API StartPiece;
+class CS_API VillagePiece;
 
-class MossyStoneSelector : public BlockSelector {
+class CS_API MossyStoneSelector : public BlockSelector {
 
 public:
 
@@ -40,7 +41,7 @@ public:
 
 };
 
-class VillagePiece : public StructurePiece {
+class CS_API VillagePiece : public StructurePiece {
 
 protected:
 
@@ -101,7 +102,7 @@ protected:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class Well : public VillagePiece {
+class CS_API Well : public VillagePiece {
 
 public:
 
@@ -125,7 +126,7 @@ public:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class StartPiece : public Well {
+class CS_API StartPiece : public Well {
 
 public:
 	StartPiece()
@@ -161,7 +162,7 @@ protected:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class SimpleHouse : public VillagePiece {
+class CS_API SimpleHouse : public VillagePiece {
 
 public:
 
@@ -193,7 +194,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class SmallTemple : public VillagePiece {
+class CS_API SmallTemple : public VillagePiece {
 
 public:
 
@@ -223,7 +224,7 @@ public:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class BookHouse : public VillagePiece {
+class CS_API BookHouse : public VillagePiece {
 
 public:
 
@@ -253,7 +254,7 @@ public:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class SmallHut : public VillagePiece {
+class CS_API SmallHut : public VillagePiece {
 
 public:
 
@@ -286,7 +287,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class PigHouse : public VillagePiece {
+class CS_API PigHouse : public VillagePiece {
 
 public:
 
@@ -316,7 +317,7 @@ public:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class DoubleFarmland : public VillagePiece {
+class CS_API DoubleFarmland : public VillagePiece {
 
 public:
 
@@ -347,7 +348,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class Farmland : public VillagePiece {
+class CS_API Farmland : public VillagePiece {
 
 public:
 
@@ -380,7 +381,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class Smithy : public VillagePiece {
+class CS_API Smithy : public VillagePiece {
 
 public:
 
@@ -414,7 +415,7 @@ private:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class TwoRoomHouse : public VillagePiece {
+class CS_API TwoRoomHouse : public VillagePiece {
 
 public:
 
@@ -444,7 +445,7 @@ public:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class LightPost : public VillagePiece {
+class CS_API LightPost : public VillagePiece {
 
 public:
 
@@ -468,7 +469,7 @@ public:
 // |||-------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- --------|||
 // ----------- ----------- ----------- ----------- ----------- ----------- ----------- ----------- -----------
 
-class StraightRoad : public VillagePiece {
+class CS_API StraightRoad : public VillagePiece {
 
 public:
 

@@ -29,11 +29,12 @@
 // slots (0=INPUT, 1=FUEL, 2=RESULT) para que inventario, NBT y UI no
 // puedan divergir.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BaseInventory.h"
 #include "InventoryType.h"
 namespace cursestone::inventory {
 
-class FurnaceInventory : public BaseInventory {
+class CS_API FurnaceInventory : public BaseInventory {
   public:
     FurnaceInventory() : BaseInventory(nullptr, InventoryType::get(InventoryType::FURNACE)) {
     }

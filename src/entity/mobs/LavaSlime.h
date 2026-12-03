@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // LavaSlime — protocol-84 mob id 41 ("lava_slime"). Hostile Nether mob; id 41 is the legacy "Lava Slime" id kept for its dedicated creative egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the lava_slime (protocol-84 id 41).
-struct LavaSlime : MobType {
+struct CS_API LavaSlime : MobType {
     static constexpr int32_t kId = 41;
     static constexpr const char* kName = "lava_slime";
     static constexpr MobKind kKind = MobKind::Hostile;

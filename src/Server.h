@@ -36,6 +36,7 @@
 // Commands are dispatched from the console or player chat.
 #pragma once
 #include "CurseStone.h"
+#include "cursestone/CsExport.h"
 #include "nbt/tag/Tag.h" // cursestone::nbt::Tag
 #include <string>
 #include <vector>
@@ -49,34 +50,34 @@
 #include <csignal>
 
 namespace cursestone {
-class Player;
-class CommandMap;
-class CommandReader;
+class CS_API Player;
+class CS_API CommandMap;
+class CS_API CommandReader;
 namespace world {
-class World;
+class CS_API World;
 } // World alias is defined in CurseStone.h.
 namespace network {
-class Network;
+class CS_API Network;
 }
 namespace inventory {
-class CraftingManager;
+class CS_API CraftingManager;
 }
 namespace scheduler {
-class AsyncPool;
+class CS_API AsyncPool;
 }
 namespace permission {
-class BanList;
+class CS_API BanList;
 }
 namespace nbt {
 namespace tag {
-class CompoundTag;
+class CS_API CompoundTag;
 }
 } // NBT class declaration.
 namespace block {
 void register_all_blocks();
 }
 namespace item {
-class Item;
+class CS_API Item;
 }
 
 // Shared owner for an NBT root tag; releases it when the reference count reaches zero.
@@ -93,7 +94,7 @@ inline NbtPtr adoptNbt(cursestone::nbt::Tag* t) {
 /**
  * @brief Server singleton for startup, ticking, and shutdown.
  */
-class Server {
+class CS_API Server {
   public:
     static Server& getInstance() {
         static Server instance;
@@ -321,6 +322,14 @@ class Server {
     bool keepInventory() const {
         return keep_inventory_;
     }
+    // Master switch for the OPTIONAL PacketReceive/PacketSend hooks
+    // (cursestone.yml settings.plugin-packet-hooks). Plugins must ALSO
+    // opt in through cs::registries::enablePacketHooks(); both gates are
+    // required, which keeps the fire points at one relaxed atomic load
+    // for every server that never turned this on.
+    bool packetHooksEnabled() const {
+        return packet_hooks_enabled_;
+    }
     bool bedSpawnEnabled() const {
         return bed_spawn_enabled_;
     }
@@ -523,6 +532,7 @@ class Server {
 
     // Gameplay rules.
     bool keep_inventory_ = false;
+    bool packet_hooks_enabled_ = false;
     bool bed_spawn_enabled_ = true;
     TrafficLimits traffic_;
     int async_workers_ = 8;

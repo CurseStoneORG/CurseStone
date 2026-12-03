@@ -39,6 +39,7 @@
 // which is exactly why the previous decoder failed with
 // "decode() fallo para ID 0x1b".
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <string>
@@ -47,7 +48,7 @@
 
 namespace cursestone::network::protocol {
 
-class MobEquipmentPacket : public DataPacket {
+class CS_API MobEquipmentPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return MOB_EQUIPMENT_PACKET;

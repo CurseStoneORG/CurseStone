@@ -22,19 +22,20 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Random.h"
 
 namespace vgen {
 
-class Random;
-class Level;
-class ChunkSource;
-class BiomeSource;
-class LevelChunk;
-class Dimension;
+class CS_API Random;
+class CS_API Level;
+class CS_API ChunkSource;
+class CS_API BiomeSource;
+class CS_API LevelChunk;
+class CS_API Dimension;
 
-class LargeFeature {
+class CS_API LargeFeature {
 public:
 
 	LargeFeature();

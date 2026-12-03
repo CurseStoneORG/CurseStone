@@ -26,6 +26,7 @@
  * @brief Maps the few POSIX file-system calls the C++ sources use onto their Windows equivalents.
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #ifdef _WIN32
 
@@ -59,12 +60,12 @@
 #define fileno _fileno
 
 /** @brief One directory entry returned by readdir(); only d_name is provided. */
-struct dirent {
+struct CS_API dirent {
     char d_name[MAX_PATH];
 };
 
 /** @brief Directory stream state for the opendir()/readdir()/closedir() shim. */
-struct DIR {
+struct CS_API DIR {
     HANDLE handle;
     WIN32_FIND_DATAA data;
     bool first; ///< true until the entry found by opendir() has been returned.

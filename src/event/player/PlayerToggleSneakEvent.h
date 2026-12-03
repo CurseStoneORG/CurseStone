@@ -32,15 +32,16 @@
 // Sneak and sprint are independent mechanics: this event never overlaps
 // PlayerToggleSprintEvent.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerToggleSneakEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerToggleSneakEvent : public PlayerEvent, public Cancellable {
   public:
     PlayerToggleSneakEvent(cursestone::Player* p, bool sneaking)
         : PlayerEvent(p), sneaking_(sneaking) {

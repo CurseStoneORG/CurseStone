@@ -24,3 +24,8 @@ crashdumps/
 data_pl/
 plugins/*.so
 plugins/*.dll
+
+# SDK build tree and its logs (refactor-plugin-api)
+build-api/
+build-api.log
+build-mono/

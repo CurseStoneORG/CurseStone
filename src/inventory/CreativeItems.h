@@ -26,7 +26,7 @@
 // El catalogo vive ENTERO en codigo, como tabla estatica: no hay ningun
 // archivo que cargar. Sigue el enfoque de la referencia de la era, que hardcodea la
 // lista en compile-time. Para agregar o quitar un item se edita la
-// tabla de abajo (los invariantes los comprueba tools/creative_check).
+// tabla de abajo (los invariantes se verifican en compile-time donde es posible).
 //
 // Total items: 566
 //
@@ -39,13 +39,14 @@
 // Ojo con `damage`: no siempre es un color de 4 bits. En los spawn eggs
 // (id 383) es la variante de entidad y llega hasta 48.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "item/ItemStack.h"
 #include <vector>
 #include <cstdint>
 
 namespace cursestone::inventory {
 
-struct CreativeItemDef {
+struct CS_API CreativeItemDef {
     uint16_t id;
     uint8_t damage;
 };

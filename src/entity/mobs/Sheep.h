@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Sheep — protocol-84 mob id 13 ("sheep"). Passive land mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the sheep (protocol-84 id 13).
-struct Sheep : MobType {
+struct CS_API Sheep : MobType {
     static constexpr int32_t kId = 13;
     static constexpr const char* kName = "sheep";
     static constexpr MobKind kKind = MobKind::Passive;

@@ -27,15 +27,16 @@
 // decompile). The era Path deep-copied the A* result nodes; the port
 // stores them by value (same cells, no per-node allocation).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/path/PathNode.h"
 #include <cstdint>
 #include <vector>
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
-class Path {
+class CS_API Path {
   public:
     /// @brief Builds from the A* reconstruct result (start -> goal).
     explicit Path(std::vector<PathNode> cells) : cells_(std::move(cells)) {}

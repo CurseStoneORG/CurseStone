@@ -22,17 +22,18 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class BlockPos;
-class BlockSource;
-class Random;
-class Entity;
+class CS_API BlockPos;
+class CS_API BlockSource;
+class CS_API Random;
+class CS_API Entity;
 
-class Feature {
+class CS_API Feature {
 public:
 
 	Feature(Entity* placer = nullptr);

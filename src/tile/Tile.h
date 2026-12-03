@@ -35,13 +35,14 @@
 // writeNBT/readNBT be called with the tags the codec hands them without
 // any cast on the caller side.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <memory>
 #include <string> // required for std::string id_ and Tile(std::string, ...)
 #include "world/Position.h"
 #include "nbt/tag/Tag.h" // cursestone::nbt::Tag
 namespace cursestone::tile {
-class Tile {
+class CS_API Tile {
   public:
     Tile(std::string id, cursestone::world::Position pos) : id_(std::move(id)), pos_(pos) {
     }

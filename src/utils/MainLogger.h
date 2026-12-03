@@ -31,6 +31,7 @@
 #pragma once
 
 #include "Logger.h"
+#include "cursestone/CsExport.h"
 #include <stdbool.h>
 #include <stdio.h>
 
@@ -44,7 +45,9 @@ typedef struct mcp_main_logger {
 } mcp_main_logger_t;
 
 // Singleton accessors (mirror the reference server's MainLogger::getInstance()).
-mcp_main_logger_t* mcp_main_logger_get_instance(void);
+// Exported (CS_API): inline MainLogger members in consumer TUs call it
+// across the SDK boundary.
+CS_API mcp_main_logger_t* mcp_main_logger_get_instance(void);
 
 // Initialize the singleton. Call once at startup. `log_path` may be NULL
 // to skip file logging.

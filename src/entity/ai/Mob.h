@@ -34,33 +34,34 @@
 // renders (0 = +Z, 90 = -X/west; direction = (-sin, cos)). See AiMath.h
 // for the binary verification note.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "utils/Random.h"
 #include <cstdint>
 #include <memory>
 
 namespace cursestone {
 namespace world {
-struct MobEntity;
-class World;
+struct CS_API MobEntity;
+class CS_API World;
 }
 namespace entity {
 namespace ai {
 
-class LookControl;
-class MoveControl;
-class BodyControl;
-class JumpControl;
-class Sensing;
-class PathNavigation;
-class GoalSelector;
-class MobDamagerProxy;
+class CS_API LookControl;
+class CS_API MoveControl;
+class CS_API BodyControl;
+class CS_API JumpControl;
+class CS_API Sensing;
+class CS_API PathNavigation;
+class CS_API GoalSelector;
+class CS_API MobDamagerProxy;
 
 /// @brief A resolved snapshot of a player or mob a goal tracks. The era
 ///        code held TempEPtr smart references across ticks; CurseStone
 ///        identifies targets by eid and refreshes the snapshot through
 ///        Mob::resolve() at every use, so a removed victim degrades to
 ///        an empty reference instead of a dangling pointer.
-struct TargetRef {
+struct CS_API TargetRef {
     int64_t eid = 0; ///< Runtime id, 0 = no target.
     bool player = false;
     double x = 0.0, y = 0.0, z = 0.0; ///< Feet position.
@@ -104,7 +105,7 @@ struct TargetRef {
 };
 
 /// @brief The era Mob surface the goals and controls call.
-class Mob {
+class CS_API Mob {
   public:
     Mob() = default;
     /// @brief Releases the lazily-built attacker proxy.

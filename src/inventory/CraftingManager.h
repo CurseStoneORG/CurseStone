@@ -24,6 +24,7 @@
 // produce esta grilla 3x3?" a partir de CraftingEventPacket.
 // Espeja inventory/CraftingManager.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Recipe.h"
 #include <vector>
 #include <memory>
@@ -35,9 +36,18 @@
 
 namespace cursestone::inventory {
 
-class CraftingManager {
+class CS_API CraftingManager {
   public:
     CraftingManager();
+
+    // dllexport classes must special-member-instantiate cleanly on MSVC;
+    // the unique_ptr recipe vector would make the implicit copy-assign
+    // ill-formed (C2280). The manager is owned by Server as a shared_ptr:
+    // copying was never meaningful — spell that out explicitly.
+    CraftingManager(const CraftingManager&) = delete;
+    CraftingManager& operator=(const CraftingManager&) = delete;
+    CraftingManager(CraftingManager&&) = delete;
+    CraftingManager& operator=(CraftingManager&&) = delete;
 
     // Registra TODAS las recetas de MCPE 0.15.10 (protocolo 84)
     // llamando shaped()/shapeless()/furnace() desde
@@ -53,6 +63,14 @@ class CraftingManager {
     // Para agregar o cambiar una receta se edita registerBuiltinRecipes()
     // en el .cpp; no hay ninguna ruta de carga externa.
     int registerBuiltinRecipes();
+
+    // Appends a plugin-registered recipe (registry/API surface). The
+    // match functions scan recipes_ in order, so plugin recipes are
+    // consulted together with the built-ins from the moment they land.
+    // The manager keeps ownership; the recipe lives as long as the
+    // server does (recipes are tiny, unloading is not worth the risk of
+    // dangling pointers inside in-flight crafting windows).
+    void registerPluginRecipe(std::unique_ptr<Recipe> recipe);
 
     // Finds the matching shaped recipe for a 3x3 grid (item ids only).
     // grid() de la receta tambien esta zero-padded, asi que la

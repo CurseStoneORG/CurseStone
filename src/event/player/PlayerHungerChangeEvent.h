@@ -41,11 +41,12 @@
 // silently instead of dispatching a nested event, so event storms and
 // infinite loops are impossible.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 #include <cstdint>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
@@ -65,7 +66,7 @@ enum class HungerChangeReason : uint8_t {
     HUNGER_EFFECT = 8,      // Hunger potion effect drain.
 };
 
-class PlayerHungerChangeEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerHungerChangeEvent : public PlayerEvent, public Cancellable {
   public:
     using Reason = HungerChangeReason;
 

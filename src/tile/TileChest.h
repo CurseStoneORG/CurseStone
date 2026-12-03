@@ -32,6 +32,7 @@
 // of having two parallel places (a raw vector here + an Inventory
 // elsewhere) that could drift out of sync.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Tile.h"
 #include "Container.h"
 #include "Nameable.h"
@@ -41,13 +42,13 @@
 #include <cstdint>
 #include <memory>
 namespace cursestone::world {
-class World;
+class CS_API World;
 }
 namespace cursestone::inventory {
-class DoubleChestInventory;
+class CS_API DoubleChestInventory;
 }
 namespace cursestone::tile {
-class TileChest : public Tile, public Container, public Nameable, public Spawnable {
+class CS_API TileChest : public Tile, public Container, public Nameable, public Spawnable {
   public:
     TileChest(cursestone::world::Position pos)
         : Tile("Chest", pos),

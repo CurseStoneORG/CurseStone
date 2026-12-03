@@ -24,11 +24,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "GenericParticle.h"
 #include "ParticleFamily.h"
 namespace cursestone::world::particle {
 
-class TownAuraParticle : public GenericParticle {
+class CS_API TownAuraParticle : public GenericParticle {
   public:
     static constexpr ParticleId kId = PARTICLE_TOWN_AURA;
     static constexpr DataKind kDataKind = DataKind::None;

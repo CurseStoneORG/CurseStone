@@ -37,13 +37,14 @@
 // niveles de una) desplaza el resto y el mundo deja de coincidir con el
 // vanilla. Esta es la parte que no se puede improvisar.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "world/generator/noise/MersenneRandom.h"
 #include "world/generator/noise/PerlinNoise.h"
 
 namespace cursestone::world::generator {
 
-class VanillaNoise {
+class CS_API VanillaNoise {
   public:
     explicit VanillaNoise(int64_t seed)
         : random((long)seed), lperlinNoise1(&random, 16), lperlinNoise2(&random, 16),

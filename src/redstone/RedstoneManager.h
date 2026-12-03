@@ -33,14 +33,15 @@
 // break/place, so propagation is visible live instead of only after
 // reconnecting.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 
 namespace cursestone::world {
-class World;
+class CS_API World;
 }
 namespace cursestone {
-class Server;
-class Player;
+class CS_API Server;
+class CS_API Player;
 }
 
 namespace cursestone::redstone {

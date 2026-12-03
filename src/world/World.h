@@ -23,6 +23,7 @@
 
 // Represents a world and manages its settings, provider, chunks, and persistence.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <memory>
 #include <vector>
@@ -43,26 +44,34 @@
 #include "entity/Living.h"
 
 namespace cursestone {
-class Player;
-class Entity;
+class CS_API Player;
+class CS_API Entity;
 namespace entity::ai {
-class MobAIManager;
+class CS_API MobAIManager;
+}
+namespace registry {
+// Opaque: the plugin-entity wire kind used by the F10 object layer
+// (full definition lives in registry/PluginRegistries.h).
+enum class EntityWireKind : uint8_t;
 }
 namespace block {
-class LiquidFlow;
+class CS_API LiquidFlow;
 }
 namespace tile {
-class Tile;
+class CS_API Tile;
 }
 namespace world::generator {
-class Generator;
+class CS_API Generator;
 }
 }
 
 namespace cursestone::world {
 namespace particle {
-class FloatingTextParticle;
-class Particle;
+class CS_API FloatingTextParticle;
+class CS_API Particle;
+}
+namespace sound {
+class CS_API Sound;
 }
 
 // Distance beyond a player's grown hitbox where an arrow's client-known
@@ -78,7 +87,7 @@ class Particle;
 constexpr double kArrowClientFreezeDist = 5.0;
 
 // Represents a flying or stuck arrow and tracks its server-side physics.
-struct ArrowEntity {
+struct CS_API ArrowEntity {
     int64_t eid = 0;
     int64_t shooter_eid = -1; // Shooter runtime ID; -1 means none.
     double x = 0.0, y = 0.0, z = 0.0;
@@ -107,7 +116,7 @@ struct ArrowEntity {
 // Server-side record of a thrown splash potion (entity type 86).
 // Physics mirror the vanilla 0.15.10 ThrownPotion binary: gravity 0.05,
 // drag 0.99 (0.8 in water), throw power 0.5, up-angle offset -20.
-struct SplashPotionEntity {
+struct CS_API SplashPotionEntity {
     int64_t eid = 0;
     int64_t shooter_eid = -1; // Thrower runtime ID; -1 means none.
     double x = 0.0, y = 0.0, z = 0.0;
@@ -120,7 +129,7 @@ struct SplashPotionEntity {
 // Server-side record of a thrown experience bottle (entity type 68).
 // Same Throwable physics as the splash potion (gravity 0.05, drag 0.99);
 // the break spawns 3..10 XP split into canonical orbs.
-struct ExperienceBottleEntity {
+struct CS_API ExperienceBottleEntity {
     int64_t eid = 0;
     int64_t shooter_eid = -1;
     double x = 0.0, y = 0.0, z = 0.0;
@@ -133,7 +142,7 @@ struct ExperienceBottleEntity {
 // behaviour mirror the vanilla ExperienceOrb binary: gravity -0.04, water
 // buoyancy +0.2, horizontal drag 0.98 x block friction (0.588 default),
 // lifetime 6000 ticks, value carried in metadata index 11 (TYPE_INT).
-struct ExperienceOrbEntity {
+struct CS_API ExperienceOrbEntity {
     int64_t eid = 0;
     double x = 0.0, y = 0.0, z = 0.0;
     double vx = 0.0, vy = 0.0, vz = 0.0;
@@ -147,7 +156,7 @@ struct ExperienceOrbEntity {
 };
 
 // Tracks a dropped item, its position, motion, and pickup state.
-struct DroppedItem {
+struct CS_API DroppedItem {
     int64_t eid = 0; // Runtime entity ID.
     uint16_t itemId = 0;
     uint8_t count = 1;
@@ -171,7 +180,7 @@ struct DroppedItem {
     double lmx = 0.0, lmy = 0.0, lmz = 0.0;
 };
 
-struct FallingBlockEntity {
+struct CS_API FallingBlockEntity {
     int64_t eid = 0;
     uint8_t blockId = 0;              // Block ID restored on landing.
     uint8_t blockData = 0;            // Block metadata preserved during the fall.
@@ -200,7 +209,7 @@ constexpr float kHeadYawFollowBody = -1000.0f;
 
 // Combat state lives here (not in the brain): damage can arrive from any
 // thread through the plugin APIs, while brains are main-thread-only.
-struct MobEntity {
+struct CS_API MobEntity {
     int64_t eid = 0;
     int32_t type = 0;  // Protocol-84 network id (entity::EntityTypes).
     double x = 0.0, y = 0.0, z = 0.0; // Feet position.
@@ -243,6 +252,14 @@ struct MobEntity {
     // server tick the record must be removed at (death animation plays
     // for ~one second first). Zero means alive.
     uint64_t death_tick = 0;
+    // F10: plugin-owned object body (a registry factory built this
+    // record). Transient records are never persisted and never
+    // resurrected from disk — the object layer below owns their life,
+    // and the plugin disable/reload path despawns them.
+    bool transient = false;
+    // F10: how the wire presents this body (a registry::EntityWireKind
+    // value; 0 = vanilla mob shape). Only meaningful while transient.
+    uint8_t wire_kind = 0;
 };
 
 // Defines the vanilla dropped-item pickup volume for MCPE 0.15.10.
@@ -282,7 +299,7 @@ inline bool itemWithinPickupVolume(const DroppedItem& di, double px, double py, 
     return itemWithinPickupVolume(di.x, di.y, di.z, px, py, pz);
 }
 
-struct WorldConfig {
+struct CS_API WorldConfig {
     std::string name;
     std::string format = "anvil";     ///< Supported formats: anvil and leveldb.
     std::string generator = "normal"; ///< Supported generators: normal, flat, Nether, void.
@@ -302,7 +319,7 @@ struct WorldConfig {
     std::string dataPath; // Absolute server data directory.
 };
 
-class World {
+class CS_API World : public std::enable_shared_from_this<World> {
   public:
     explicit World(WorldConfig cfg);
     ~World();
@@ -370,7 +387,7 @@ class World {
     void onChunkAdded(int32_t cx, int32_t cz, bool full = true);
 
     // Thin main-thread accessors over the light queue, used by the
-    // /status diagnostics and the perf tools (tools/light_bench.cpp):
+    // /status diagnostics and the perf tools:
     // same contract as LightEngine::processPending / hasPending.
     size_t drainLightPending(int32_t budget, int32_t max_ms = 0) {
         return light_.processPending(budget, max_ms);
@@ -388,7 +405,7 @@ class World {
         return light_.flushPending(cx, cz);
     }
 
-    // Direct engine access for the tools: tools/light_oracle.cpp drives
+    // Direct engine access for diagnostics and external checks that drive
     // the ground-truth relightBoxExact through it. Not for gameplay code
     // — use the queue accessors above.
     LightEngine& light() {
@@ -692,6 +709,27 @@ class World {
     void broadcastBlockParticles(int32_t bx, int32_t by, int32_t bz,
                                  uint8_t blockId, uint8_t blockData);
 
+    // ----- Sound (the reference level/sound hierarchy) -----
+    // addSound broadcasts one sound (a LevelEventPacket on the wire) to
+    // every player that sees the sound position, exactly like the
+    // reference Level::addSound. One packet is built per sound and the
+    // viewer filter is the shared particle/event funnel.
+    void addSound(const sound::Sound& sound);
+
+    // playSound is the catalog convenience: resolve a sound by its
+    // reference-server name ("random.click", "random.explode", ...) or
+    // decimal event id ("1051"), then broadcast it at the position.
+    // @p pitch is the reference GenericSound pitch — wire data =
+    // (int)(pitch*1000), 0 = the client default. Returns false for an
+    // unknown name (nothing is sent).
+    bool playSound(const std::string& sound, float x, float y, float z,
+                   float pitch = 0.0f);
+
+    // Raw LevelEvent broadcast for events outside the sound catalog
+    // (custom particles go through spawnParticle; this is the
+    // power-user escape hatch that mirrors Level::broadcastLevelEvent).
+    bool levelEvent(int16_t evid, float x, float y, float z, int32_t data);
+
     // ----- Floating text (particle/FloatingTextParticle) -----
     // Protocol 84 has no text-rendering particle and its client draws
     // nametags only on player entities, so floating text is the
@@ -783,7 +821,7 @@ class World {
     // APIs. The record stays a lightweight value: the AI layer in
     // entity/ai/ owns the per-mob behavior state and drives records
     // through moveMob on the main thread (budgeted pass per tick, gated
-    // on player presence — docs/MOB_AI.md). Clients get one
+    // on player presence). Clients get one
     // AddEntityPacket on spawn, MoveEntityPacket per applied move, one
     // RemoveEntityPacket on removal. Server records are lightweight, so
     // mobs survive chunk unload; a viewer that streams their chunk later
@@ -806,7 +844,91 @@ class World {
     bool moveMob(int64_t id, double x, double y, double z, float yaw = 0.0f,
                  float pitch = 0.0f, float head_yaw = kHeadYawFollowBody);
     // Despawns a mob and forgets it. Unknown ids fail.
-    bool removeMob(int64_t id);
+    bool removeMob(int64_t id, const char* despawnCause = "removed");
+
+    // ----- Plugin entity objects (F10) -----
+    /**
+     * @brief The live plugin entity object behind a record id.
+     *
+     * @return The live object for @p eid, or null when the id is a vanilla
+     *         mob record (or unknown). The shared_ptr keeps the body alive
+     *         across the plugin's own tick callbacks.
+     */
+    std::shared_ptr<entity::Entity> entityObject(int64_t eid);
+    /**
+     * @brief Snapshot of every live plugin entity object in this world.
+     */
+    std::vector<std::shared_ptr<entity::Entity>> entityObjects();
+    /**
+     * @brief Spawns an already-built plugin entity object — the ONE
+     *        generic creation path.
+     *
+     * @details Registry factories hand the world REAL entity::Entity
+     * subclasses (plugin-built, via the cs::registries::registerEntityType
+     * overload); the record carries identity + wire index and the object
+     * carries the plugin's game logic, addressed by the same eid. A plugin
+     * builds its entity (a plain entity::Human body, its own Human
+     * subclass, an item drop — anything), configures it through the public
+     * Entity/Human surface (setNameTag, setSkin, setNoAi, setHeldItem,
+     * setArmorAt, ...), and hands it here with the registry wire kind that
+     * should present it. HumanNpc-kind bodies ride the player-list face
+     * (the only protocol-84 channel that renders a remote human with a
+     * custom skin); Mob-kind bodies ride one AddEntityPacket whose model is
+     * @p wireType (e.g. the villager id for the era NPC silhouette);
+     * Item-kind bodies ride the item-entity packet. A human body with
+     * blank or odd-sized skin fields resolves them to the canonical
+     * default at the spawn — an empty blob in the player-list ADD entry
+     * crashes the 0.15.10 client.
+     *
+     * @param obj       The built entity object; the world takes ownership
+     *                  of the slot (the plugin keeps its shared_ptr for
+     *                  game-logic access).
+     * @param wireType  The protocol-84 network id the Mob-kind face draws
+     *                  with; ignored by the other faces.
+     * @param kind      The registry wire kind presenting the body.
+     * @param x,y,z     Feet position of the spawn.
+     * @param yaw       Starting head/body yaw; stamps both the record and
+     *                  the object and persists with the row.
+     * @param pitch     Starting pitch; same persistence as @p yaw.
+     *
+     * @return The entity id, or -1 when EntitySpawnEvent was cancelled or
+     *         the entity cap is hit.
+     *
+     * @note Fires EntitySpawnEvent before the body is shown; a cancelled
+     *       event leaves no record and no object slot.
+     */
+    int64_t spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wireType,
+                              registry::EntityWireKind kind, double x, double y, double z,
+                              float yaw = 0.0f, float pitch = 0.0f);
+    // Per-viewer spawn/despawn (PMMP spawnTo/despawnFrom): (re-)sends
+    // the entity's add face to exactly one viewer (with the knowsMob
+    // dedup), or removes the client copy for one viewer.
+    bool spawnEntityTo(int64_t eid, Player* viewer);
+    bool despawnEntityFrom(int64_t eid, Player* viewer);
+    // Updates the wire nametag of a plugin entity (object field + one
+    // SetEntityDataPacket to the current viewers).
+    bool setEntityNameTag(int64_t eid, const std::string& tag);
+    // F10: flips the NoAI metadata of a plugin entity live (object field
+    // + one SetEntityDataPacket to the current viewers).
+    bool setEntityNoAi(int64_t eid, bool noAi);
+    /**
+     * @brief Re-sends the held item + armor of a plugin human body to its
+     *        current viewers (MobEquipmentPacket / MobArmorEquipmentPacket).
+     *
+     * @details The hot half of the equipment API: Human::setHeldItem and
+     *          Human::setArmorAt call it on every change so a spawned NPC
+     *          picks up the new stack without a respawn; plugins that
+     *          mutate stacks through their own path can call it directly.
+     *          A persisted HumanNpc row is marked dirty, so the change
+     *          also reaches the disk roster at the next save sweep.
+     *
+     * @return false when the eid is not a live plugin entity carrying an
+     *         entity::Human body (vanilla records, players, unknown ids).
+     */
+    bool refreshEntityEquipment(int64_t eid);
+    // Registry teardown: despawns every entity whose record type is in
+    // @p types (the plugin disable/reload path).
+    void despawnEntitiesOfTypes(const std::vector<int32_t>& types);
 
     // ----- Mob combat -----
     // The vanilla-shaped damage pipeline for world mobs (records, not
@@ -837,6 +959,9 @@ class World {
     // Removes mobs whose death-animation window elapsed. Driven from
     // tick(); an empty death window costs one counter read.
     void tickMobDeaths(uint64_t current_tick);
+    // F10: one plugin-entity object tick pass (snapshot, tick outside
+    // the object lock). Runs after effects, before the mob AI pass.
+    void tickPluginEntities(uint64_t current_tick);
 
     // INTERNAL (entity/ai actuation only): the mutex guarding the mob
     // records. The AI consumes the cross-thread knockback fields under
@@ -867,7 +992,7 @@ class World {
     // Sends one or more BYTE entity-data entries for one mob to its chunk
     // viewers in a single SetEntityDataPacket — the channel the 0.15.10
     // client reads mob poses from (the skeleton bow-draw charging flag is
-    // key 5, the creeper swell keys are 16/17/18; see docs/MOB_AI.md for
+    // key 5, the creeper swell keys are 16/17/18; for
     // the binary mapping). No-op for unknown mobs.
     bool setMobDataBytes(int64_t id, int32_t cx, int32_t cz,
                          std::initializer_list<std::pair<uint8_t, int8_t>>
@@ -1155,6 +1280,14 @@ class World {
     // the max-mobs property), not a compile-time constant.
     std::unordered_map<int64_t, std::unique_ptr<MobEntity>> mobs_;
     mutable std::mutex mobs_mtx_;
+
+    // F10 plugin entity objects: the registry factories' live bodies,
+    // keyed by the same runtime eid the record uses. Snapshot-ticked;
+    // the map mutex never overlaps mobs_mtx_ in a nested hold (spawn
+    // and remove fill/drain both sides under mobs_mtx_ first, then
+    // mirror into this one — lock order mobs_mtx_ > objs).
+    std::unordered_map<int64_t, std::shared_ptr<entity::Entity>> plugin_objects_;
+    mutable std::mutex plugin_objs_mtx_;
 
     // Mobs inside the death-animation window (death_tick != 0). Kept
     // under mobs_mtx_ so tickMobDeaths early-outs on the common empty

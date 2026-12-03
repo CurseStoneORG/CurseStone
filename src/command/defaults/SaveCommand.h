@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 namespace cursestone {
-class SaveCommand : public Command {
+class CS_API SaveCommand : public Command {
   public:
     SaveCommand() : Command("save", "Save worlds", "", "cursestone.command.save") {
     }

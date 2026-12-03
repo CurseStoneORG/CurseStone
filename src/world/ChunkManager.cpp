@@ -30,6 +30,8 @@
 // replaces the old hardcoded generateFlatChunk() that always
 // produced flat terrain regardless of the configured generator.
 #include "world/format/WorldProvider.h"
+#include "event/EventManager.h"
+#include "event/world/ChunkPopulateEvent.h"
 #include "world/format/FullChunk.h"
 #include "world/format/Chunk.h"
 #include "world/format/ChunkAdapter.h"
@@ -146,6 +148,12 @@ mcp_chunk_t* ChunkManager::getChunk(int32_t x, int32_t z) {
                     std::this_thread::sleep_for(std::chrono::microseconds(200));
                 }
                 generator_->populate(ctx);
+                // Populate-complete notice (F4): features are placed, the
+                // chunk is content-final. Fires on the generation worker.
+                if (world_) {
+                    event::world::ChunkPopulateEvent pev(world_, x, z);
+                    event::EventManager::get().call(pev);
+                }
             } catch (...) {
                 generator_->populateMarkDone(x, z);
                 mcp_chunk_destroy(c);

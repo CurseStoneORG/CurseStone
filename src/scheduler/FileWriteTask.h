@@ -23,12 +23,13 @@
 // FileWriteTask — AsyncTask that writes a buffer to disk. Used by
 // ChunkManager to flush chunks to anvil region files.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Task.h"
 #include <string>
 #include <vector>
 #include <cstdint>
 namespace cursestone::scheduler {
-class FileWriteTask : public AsyncTask {
+class CS_API FileWriteTask : public AsyncTask {
   public:
     FileWriteTask(std::string path, std::vector<uint8_t> bytes)
         : path_(std::move(path)), bytes_(std::move(bytes)) {

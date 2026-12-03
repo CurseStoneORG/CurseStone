@@ -29,11 +29,12 @@
 // packing — crashes the 0.15.10 renderer, so validData() rejects those
 // payloads before they reach the wire.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "GenericParticle.h"
 #include "ParticleFamily.h"
 namespace cursestone::world::particle {
 
-class ItemBreakParticle : public GenericParticle {
+class CS_API ItemBreakParticle : public GenericParticle {
   public:
     static constexpr ParticleId kId = PARTICLE_ITEM_BREAK;
     static constexpr DataKind kDataKind = DataKind::Item;

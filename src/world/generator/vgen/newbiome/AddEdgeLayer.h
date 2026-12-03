@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class AddEdgeLayer : public Layer {
+class CS_API AddEdgeLayer : public Layer {
 public:
 
 	static const int OFFSET = 1;

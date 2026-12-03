@@ -28,13 +28,14 @@
 // clears it. The actuation step consumes the mob's jumping flag (ground
 // hop, water paddle).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Mob.h"
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
-class JumpControl {
+class CS_API JumpControl {
   public:
     explicit JumpControl(Mob* mob) : mob_(mob) {}
 

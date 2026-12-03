@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/MegaTreeFeature.h"
 
@@ -30,7 +31,7 @@ namespace vgen {
 /**
  * Same as tree feature, but slightly taller and white in color.
  */
-class MegaPineTreeFeature : public MegaTreeFeature {
+class CS_API MegaPineTreeFeature : public MegaTreeFeature {
 public:
 
 	MegaPineTreeFeature(Entity* placer, bool isSpruce);

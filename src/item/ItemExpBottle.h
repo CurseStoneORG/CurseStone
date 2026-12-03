@@ -26,10 +26,11 @@
 // into canonical orbs. Vanilla stack size: the binary registers it through
 // the plain Item base (no maxStackSize override) — 64, matching Genisys.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Item.h"
 #include <string>
 namespace cursestone::item {
-class ItemExpBottle : public Item {
+class CS_API ItemExpBottle : public Item {
   public:
     ItemExpBottle() : Item(384) {
     }

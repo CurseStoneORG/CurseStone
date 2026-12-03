@@ -23,11 +23,12 @@
 // CommandSender — anything that can issue commands (console,
 // players, RCON clients). Mirrors command/CommandSender.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 #include <vector>
 #include <memory>
 namespace cursestone {
-class CommandSender {
+class CS_API CommandSender {
   public:
     virtual ~CommandSender() = default;
     // Where to send messages back to.

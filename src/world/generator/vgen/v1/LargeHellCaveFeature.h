@@ -21,19 +21,20 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class LevelChunk;
-class Random;
-class Vec3;
-struct BlockID;
-class BlockVolume;
-class Dimension;
+class CS_API LevelChunk;
+class CS_API Random;
+class CS_API Vec3;
+struct CS_API BlockID;
+class CS_API BlockVolume;
+class CS_API Dimension;
 
-class LargeHellCaveFeature {
+class CS_API LargeHellCaveFeature {
 public:
 	void apply(BlockVolume& blocks, LevelChunk& lc, Dimension& biomeSource, Random& random);
 

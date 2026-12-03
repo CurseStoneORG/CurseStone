@@ -23,9 +23,10 @@
 // Attribute — server-side attribute like max_health, movement_speed,
 // attack_damage, knockback_resistance. Sent in UpdateAttributesPacket.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 namespace cursestone::entity {
-class Attribute {
+class CS_API Attribute {
   public:
     Attribute() = default;
     Attribute(std::string name, float min, float max, float value)

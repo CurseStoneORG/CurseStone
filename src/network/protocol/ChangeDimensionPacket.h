@@ -22,6 +22,7 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -41,7 +42,7 @@ namespace cursestone::network::protocol {
 ///   [Float BE] y
 ///   [Float BE] z
 ///   [Uint8   ] unknown (0)
-class ChangeDimensionPacket : public DataPacket {
+class CS_API ChangeDimensionPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CHANGE_DIMENSION_PACKET;

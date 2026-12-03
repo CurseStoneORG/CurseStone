@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 namespace cursestone {
-class HelpCommand : public Command {
+class CS_API HelpCommand : public Command {
   public:
     HelpCommand() : Command("help", "Show available commands") {
     }

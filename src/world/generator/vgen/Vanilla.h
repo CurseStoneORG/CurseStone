@@ -23,6 +23,7 @@
 // CurseStone | vgen — vanilla 1.0.0 overworld generator support layer.
 
 #pragma once
+#include "cursestone/CsExport.h"
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
@@ -55,7 +56,7 @@ using LockGuard = std::lock_guard<std::mutex>;
 #define LOGI(...) ((void)0)
 #define LOGE(...) ((void)0)
 #define LOGD(...) ((void)0)
-struct ScopedProfile {
+struct CS_API ScopedProfile {
         explicit ScopedProfile(const char*) {}
 };
 
@@ -81,7 +82,7 @@ enum class BlockProperty : uint32_t {
         Door = (1 << 10)
 };
 
-struct BlockID {
+struct CS_API BlockID {
         uint8_t value = 0;
         BlockID() = default;
         BlockID(uint8_t v) : value(v) {}
@@ -112,8 +113,8 @@ enum class GeneratorType : int {
         Undefined
 };
 
-class Block;
-struct FullBlock {
+class CS_API Block;
+struct CS_API FullBlock {
         static const FullBlock AIR;
         const Block& getBlock() const;
 
@@ -137,7 +138,7 @@ struct FullBlock {
         bool isAir() const { return id.value == 0; }
 };
 
-class Feature;
+class CS_API Feature;
 typedef std::unique_ptr<Feature> FeaturePtr;
 
 template <class T>
@@ -153,7 +154,7 @@ inline typename std::underlying_type<E>::type enum_cast(E v) {
 // ---------------------------------------------------------------------------
 // Small math helper (Math.h subset used by the generator)
 // ---------------------------------------------------------------------------
-struct Math {
+struct CS_API Math {
         static const float PI;
         static float sqrt(float x) { return ::sqrtf(x); }
         static float sin(float v) { return ::sinf(v); }
@@ -291,13 +292,13 @@ public:
         buffer_span_mut<T> tail(size_t idx) const { return buffer_span_mut<T>(mBegin + idx, mEnd); }
 };
 
-struct NibblePair {
+struct CS_API NibblePair {
         uint8_t first : 4;
         uint8_t second : 4;
 };
 
 // Brightness (CommonTypes.h subset) — light levels are 0..15 nibbles.
-struct Brightness {
+struct CS_API Brightness {
         uint8_t value = 0;
         Brightness() = default;
         Brightness(uint8_t v) : value(v) {}
@@ -320,6 +321,9 @@ struct Brightness {
 // ---------------------------------------------------------------------------
 // Colors (Core/Math/Color.h subset — generator only compares/int formats)
 // ---------------------------------------------------------------------------
+// Not CS_API: Color is a generator-internal value type, and MSVC refuses a
+// static data member of an exported class whose type is itself dll-interface
+// (C2487 — Biome::DEFAULT_WATER_COLOR). Every member here is inline.
 struct Color {
         uint8_t r = 0, g = 0, b = 0, a = 255;
         Color() = default;
@@ -355,7 +359,7 @@ struct Color {
 // ---------------------------------------------------------------------------
 // Vectors / positions
 // ---------------------------------------------------------------------------
-struct Vec2 {
+struct CS_API Vec2 {
         float x = 0, y = 0;
         Vec2() = default;
         Vec2(float xx, float yy) : x(xx), y(yy) {}
@@ -365,8 +369,8 @@ struct Vec2 {
         Vec2 operator-(const Vec2& o) const { return Vec2(x - o.x, y - o.y); }
 };
 
-struct BlockPos;
-struct Vec3 {
+struct CS_API BlockPos;
+struct CS_API Vec3 {
         float x = 0, y = 0, z = 0;
         Vec3() = default;
         Vec3(float xx, float yy, float zz) : x(xx), y(yy), z(zz) {}
@@ -386,7 +390,7 @@ struct Vec3 {
         Vec3 operator/(float s) const { return Vec3(x / s, y / s, z / s); }
 };
 
-struct Pos {
+struct CS_API Pos {
         int x = 0, y = 0, z = 0;
 
         Pos() = default;
@@ -405,8 +409,8 @@ struct Pos {
         int hashCode() const { return x + (z << 8) + (y << 16); }
 };
 
-class ChunkPos;
-struct BlockPos : public Pos {
+class CS_API ChunkPos;
+struct CS_API BlockPos : public Pos {
         BlockPos(const ChunkPos& cp, int y = 0);
         static const BlockPos ZERO;
         static const BlockPos ONE;
@@ -454,7 +458,7 @@ struct BlockPos : public Pos {
         }
 };
 
-struct ChunkPos {
+struct CS_API ChunkPos {
         int x = 0, z = 0;
 
         ChunkPos() = default;
@@ -477,7 +481,7 @@ struct ChunkPos {
         }
 };
 
-struct ChunkBlockPos {
+struct CS_API ChunkBlockPos {
         uint8_t x = 0, z = 0;
         Height y = 0;
 
@@ -518,7 +522,7 @@ const Height LEVEL_GEN_HEIGHT = 128;
 // BlockVolume — faithful port of world/level/block/BlockVolume.h.
 // Layout is [x][z][y]: index = y + (z + x * width) * height.
 // ---------------------------------------------------------------------------
-class BlockVolume {
+class CS_API BlockVolume {
 public:
         BlockVolume(buffer_span_mut<uint8_t> buffer, int width, int height, int depth)
             : mWidth(width), mHeight(height), mDepth(depth) {

@@ -2,17 +2,18 @@
 # Local build without CMake (the sandbox does not ship it). Same sources and
 # flags as CMakeLists.txt: C23 for .c, C++20 for .cpp, -Isrc,
 # -Isrc/world/generator (vgen headers include "vgen/..." relative to it),
-# -Ithird_party/lua (bundled Lua 5.4 headers), -g debug symbols in every
-# build type (crash backtraces symbolize to source lines), and link with
-# -lpthread -lz -ldl -rdynamic.
+# -Iinclude (the <cursestone/...> facade headers CMake already adds via
+# target_include_directories), -Ithird_party/lua (bundled Lua 5.4 headers),
+# -g debug symbols in every build type (crash backtraces symbolize to source
+# lines), and link with -lpthread -lz -ldl -rdynamic.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 OUT="${OUT:-/tmp/cs_build}"
 mkdir -p "$OUT/obj"
 
-CFLAGS="-std=c2x -O2 -g -w -Isrc -Isrc/world/generator -Ithird_party/lua"
-CXXFLAGS="-std=c++20 -O2 -g -w -Isrc -Isrc/world/generator -Ithird_party/lua -pthread"
+CFLAGS="-std=c2x -O2 -g -w -Isrc -Iinclude -Isrc/world/generator -Ithird_party/lua"
+CXXFLAGS="-std=c++20 -O2 -g -w -Isrc -Iinclude -Isrc/world/generator -Ithird_party/lua -pthread"
 
 rm -f "$OUT/.fail"
 pids=()
@@ -26,8 +27,29 @@ n=0
 # line and sort can be SIGPIPE'd mid-write under load, which with pipefail
 # aborts the whole build with exit 141 and no diagnostics. awk below reads
 # the full stream, so no producer can die of SIGPIPE.
-NEWEST_HDR=$(find src -name '*.h' -printf '%T@ %p\n' \
+NEWEST_HDR=$(find src include -name '*.h' -printf '%T@ %p\n' \
   | awk 'BEGIN{m=-1} {if ($1+0 > m) {m=$1+0; p=$0}} END{if (p!="") {sub(/^[^ ]* /,"",p); print p}}')
+
+# F11: the Lua trampolines generate from the descriptor X-macros into the
+# build directory (never committed) — the same step CMakeLists.txt runs as
+# a custom command. The generated TU joins the compile set below.
+CS_GEN_DIR="$OUT/generated"
+mkdir -p "$CS_GEN_DIR"
+python3 cmake/gen_lua_bindings.py src/plugin/api/Descriptor.h "$CS_GEN_DIR"
+GEN_SRC="$CS_GEN_DIR/CsGeneratedBindings.cpp"
+
+generated_obj() {
+  # The generated TU rebuilds when the descriptor or the generator is newer
+  # than its object (the same freshness rule the source loop applies).
+  local o="$OUT/obj/CsGeneratedBindings.cpp.o"
+  [ "$o" -nt "$GEN_SRC" ] && [ "$o" -nt src/plugin/api/Descriptor.h ] \
+    && [ "$o" -nt cmake/gen_lua_bindings.py ]
+}
+if ! generated_obj; then
+  rm -f "$OUT/obj/CsGeneratedBindings.cpp.o"
+  g++ $CXXFLAGS -c "$GEN_SRC" -o "$OUT/obj/CsGeneratedBindings.cpp.o"
+fi
+
 while IFS= read -r f; do
   o="$OUT/obj/${f//\//_}.o"
   if [ -f "$o" ] && [ "$o" -nt "$f" ] && [ "$o" -nt "$NEWEST_HDR" ]; then continue; fi

@@ -23,10 +23,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ChestInventory — 27-slot container inventory (mirrors the era reference ChestInventory).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BaseInventory.h"
 #include "InventoryType.h"
 namespace cursestone::inventory {
-class ChestInventory : public BaseInventory {
+class CS_API ChestInventory : public BaseInventory {
   public:
     ChestInventory() : BaseInventory(nullptr, InventoryType::get(InventoryType::CHEST)) {
     }

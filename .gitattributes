@@ -1,0 +1,5 @@
+# F14 — repo hygiene: keep generated-looking assets out of GitHub's
+# language statistics. The vendored paths are support tooling and test
+# harnesses, not the project's own source; counting them as C++/Python/
+# Lua distorts the repo language bar. No build effect.
+third_party/** linguist-vendored

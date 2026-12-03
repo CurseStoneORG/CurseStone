@@ -37,16 +37,17 @@
 // the handshake returns immediately on a repeat login packet, so no
 // duplicate can reach listeners.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 #include <string>
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerPreLoginEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerPreLoginEvent : public PlayerEvent, public Cancellable {
   public:
     PlayerPreLoginEvent(cursestone::Player* p, const std::string& ip, uint16_t port,
                         const std::string& clientId)

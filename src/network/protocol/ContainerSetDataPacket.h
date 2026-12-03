@@ -35,6 +35,7 @@
 // abierto. Sin este packet el cliente NO muestra el progreso de
 // smelting even while the furnace is working.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -42,7 +43,7 @@
 
 namespace cursestone::network::protocol {
 
-class ContainerSetDataPacket : public DataPacket {
+class CS_API ContainerSetDataPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CONTAINER_SET_DATA_PACKET;

@@ -36,14 +36,15 @@
 // reaches fill listeners (plus any listener registered on the base
 // through an explicit subclass hook).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerBucketEvent.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
 
-class PlayerBucketFillEvent : public PlayerBucketEvent {
+class CS_API PlayerBucketFillEvent : public PlayerBucketEvent {
   public:
     PlayerBucketFillEvent(cursestone::Player* p, const cursestone::item::ItemStack& bucket,
                           int32_t liquidId, int32_t x, int32_t y, int32_t z)

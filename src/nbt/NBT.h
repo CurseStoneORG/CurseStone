@@ -28,6 +28,7 @@
 // the same code read both Java-format chunks (big-endian) and
 // MCPE-format chunks (little-endian).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -40,10 +41,10 @@ namespace cursestone::nbt {
 // Parse a full named root tag. Returns nullptr on EOF or parse error.
 // Caller owns the result and releases it with delete (a TagGuard keeps
 // that exception-safe).
-Tag* read(const uint8_t* data, size_t len, bool little_endian);
+CS_API Tag* read(const uint8_t* data, size_t len, bool little_endian);
 
 // Serialize a root tag (type byte, name and payload) into `out`,
 // replacing whatever the vector held.
-void write(const Tag* root, bool little_endian, std::vector<uint8_t>& out);
+CS_API void write(const Tag* root, bool little_endian, std::vector<uint8_t>& out);
 
 } // namespace cursestone::nbt

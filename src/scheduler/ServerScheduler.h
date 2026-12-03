@@ -47,6 +47,7 @@
 //     warning instead of growing the queue (and memory) without
 //     bound.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "TaskHandler.h"
 #include <vector>
 #include <memory>
@@ -56,8 +57,8 @@
 #include <utility>
 #include <cstdint>
 namespace cursestone::scheduler {
-class AsyncTask;
-class ServerScheduler {
+class CS_API AsyncTask;
+class CS_API ServerScheduler {
   public:
     static ServerScheduler& get();
     uint64_t scheduleSync(std::shared_ptr<Task> task, int delay_ticks = 0, int period_ticks = 0);
@@ -77,6 +78,14 @@ class ServerScheduler {
     // should keep checking isCancelled() themselves if they can bail
     // out early.
     bool cancel(uint64_t task_id);
+
+    // Drops every sync handler whose task is cancelled or finished, plus
+    // the cancelled async bodies still parked in the completion path.
+    // cancel() only MARKS (the handler erases on the next tick); shutdown
+    // has no next tick, so Server::shutdown calls this right after the
+    // plugins unload — otherwise a plugin's std::function callbacks would
+    // be destroyed AFTER its library was dlclose()d.
+    size_t purgeCancelled();
 
     // Number of async completions dropped so far because the
     // completion queue was full. Diagnostic only.

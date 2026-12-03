@@ -36,6 +36,8 @@
 #include "network/protocol/SetEntityDataPacket.h"
 #include "network/protocol/SetEntityMotionPacket.h"
 #include "network/protocol/TakeItemEntityPacket.h"
+#include "event/EventManager.h"
+#include "event/inventory/InventoryPickupItemEvent.h"
 #include "network/protocol/RemoveEntityPacket.h"
 #include "command/CommandMap.h"
 #include "block/BlockIds.h"
@@ -44,6 +46,7 @@
 #include "event/player/PlayerMoveEvent.h"
 #include "event/player/PlayerChatEvent.h"
 #include "event/player/PlayerInteractEvent.h"
+#include "event/player/PlayerInteractEntityEvent.h"
 #include "event/player/PlayerToggleSneakEvent.h"
 #include "event/player/PlayerToggleSprintEvent.h"
 #include "network/protocol/UpdateBlockPacket.h"
@@ -508,12 +511,91 @@ void Player::handlePlayerAction(int action, int x, int y, int z, int face) {
 void Player::handleInteract(int action, int64_t targetEid) {
     if (!spawned_.load(std::memory_order_relaxed))
         return;
-    if (action != network::protocol::InteractPacket::ACTION_LEFT_CLICK)
-        return;
     if (!srv_)
         return;
     if (isDead())
         return; // Dead players cannot attack.
+
+    // F10: the right-click (use) interaction fires the cancellable
+    // PlayerInteractEntityEvent before anything else — listeners can
+    // refuse it entirely. The left-click (attack) route keeps its own
+    // path: the melee hit lands in EntityDamageByEntityEvent, and a
+    // left click (a phone tap on touch clients) on a plugin entity body
+    // — which has no damage pipeline of its own — fires the same event
+    // with the attack action so plugins see every tap.
+    if (action == network::protocol::InteractPacket::ACTION_RIGHT_CLICK) {
+        // Resolve the clicked body: connected players first, then the
+        // world's records, then the world's plugin entity objects.
+        std::shared_ptr<Player> target;
+        for (auto& other : srv_->playersSnapshotRef()) {
+            if (!other || other.get() == this)
+                continue;
+            if (other->runtimeId() == targetEid) {
+                target = other;
+                break;
+            }
+        }
+        if (target && (!target->spawned() || target->isDead()))
+            return;
+        world::World* lvl = getWorld();
+        int32_t recType = 0;
+        if (!target && lvl) {
+            world::MobEntity* rec = lvl->mob(targetEid);
+            if (rec)
+                recType = rec->type;
+        }
+        std::shared_ptr<entity::Entity> body;
+        if (lvl) {
+            if (auto obj = lvl->entityObject(targetEid))
+                body = std::move(obj);
+        }
+        if (!target && recType == 0 && !body)
+            return; // nothing clicked
+        auto ev = event::EventManager::get().fire<event::player::PlayerInteractEntityEvent>(
+            this, body.get(), targetEid, recType,
+            network::protocol::InteractPacket::ACTION_RIGHT_CLICK);
+        if (ev.isCancelled())
+            return;
+        return; // the era has no further vanilla use-on-entity action
+    }
+    if (action != network::protocol::InteractPacket::ACTION_LEFT_CLICK)
+        return;
+
+    // F10 (touch compatibility): on a touch client a plain TAP on an
+    // entity IS the left-click (attack) action — the right-click action
+    // only arrives on a held press. So the tap has to reach the same
+    // cancellable PlayerInteractEntityEvent the right-click route fires,
+    // for EVERY body the world carries for this id: a plugin subject
+    // created through spawnEntityObject is registered both as a body
+    // (entityObject) and as a transient record (mob), and gating on "no
+    // record" used to send those taps down the melee pipeline instead,
+    // where the plugin could only see them as damage to cancel.
+    //   - body present  -> fire the event with the attack action. A
+    //     cancellation swallows the whole click: no damage, no knockback,
+    //     no hurt animation.
+    //   - body + record -> the click may still continue into the vanilla
+    //     melee pipeline below when no listener took it (a plugin mob that
+    //     wants to be hittable keeps vanilla damage).
+    //   - body only     -> nothing else can react: the event was the
+    //     interaction, so the click ends here.
+    // No attack cooldown is charged for the event itself — the cooldown
+    // below only throttles the melee pipeline, and a plugin interaction
+    // must not be rate-limited by a damage window it never used.
+    {
+        world::World* lvl = getWorld();
+        std::shared_ptr<entity::Entity> body = lvl ? lvl->entityObject(targetEid) : nullptr;
+        if (body) {
+            world::MobEntity* rec = lvl->mob(targetEid);
+            auto ev = event::EventManager::get()
+                          .fire<event::player::PlayerInteractEntityEvent>(
+                              this, body.get(), targetEid, rec ? rec->type : 0,
+                              network::protocol::InteractPacket::ACTION_LEFT_CLICK);
+            if (ev.isCancelled())
+                return;
+            if (!rec)
+                return; // plugin body with no damage pipeline: it owns the reaction
+        }
+    }
 
     // Apply a server-side attack spam cooldown.
     uint64_t now_ms = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -927,6 +1009,17 @@ void Player::onUpdate(uint64_t current_tick) {
                 pickup.count = di->count;
                 pickup.meta = (uint8_t)(di->damage & 0xFF);
                 pickup.nbt = di->nbt; // Preserve custom item names.
+
+                // Cancellable pickup (F4): cancelling leaves the drop on
+                // the ground; the next pass re-checks the same volume.
+                {
+                    event::inventory::InventoryPickupItemEvent ev(
+                        this, inv_, di->eid, (int32_t)di->itemId,
+                        (int32_t)(di->damage & 0xFF), (int32_t)di->count);
+                    event::EventManager::get().call(ev);
+                    if (ev.isCancelled())
+                        continue;
+                }
 
                 bool can_pickup;
                 if ((cfg_.gamemode & 1) != 0) {

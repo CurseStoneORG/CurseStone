@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CurseStone.h" // Defines math::Vector3.
 #include "IPlayer.h"
 #include "entity/Human.h"
@@ -34,6 +35,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include "utils/MainLogger.hpp"
 #include <atomic>
 #include <deque>
@@ -45,42 +47,69 @@
 // world/format/Chunk.h owns this C struct; Player only ever passes
 // pointers to it (the async chunk encode pipeline snapshots and hands
 // them to workers).
-struct mcp_chunk;
+struct CS_API mcp_chunk;
 typedef struct mcp_chunk mcp_chunk_t;
 
 namespace cursestone {
-class Server;
-class Network;
-class SourceInterface;
+class CS_API Server;
+class CS_API Network;
+class CS_API SourceInterface;
 namespace world {
-class World;
+class CS_API World;
 }
 namespace network::protocol {
-class DataPacket;
-class LoginPacket;
-class DropItemPacket;
-class BlockEntityDataPacket;
+class CS_API DataPacket;
+class CS_API LoginPacket;
+class CS_API DropItemPacket;
+class CS_API BlockEntityDataPacket;
 // Forward-declared: the violation record only appears by reference in the
 // Player interface (PlayerNetwork.cpp includes the full header).
-struct SanitizeViolation;
+struct CS_API SanitizeViolation;
 }
 namespace inventory {
-class PlayerInventory;
-class DoubleChestInventory;
+class CS_API PlayerInventory;
+class CS_API DoubleChestInventory;
 }
 namespace tile {
-class Tile;
-class TileChest;
-class TileFurnace;
+class CS_API Tile;
+class CS_API TileChest;
+class CS_API TileFurnace;
 }
 
 // Portal anchor and axis resolved during cross-dimension travel.
-struct PortalArrival {
+struct CS_API PortalArrival {
     int32_t x = -1, y = 0, z = 0; // -1 means no portal.
     uint8_t axis = 0;
 };
 
-struct PlayerConfig {
+/**
+ * @brief A non-owning view of one player's skin pair (the id string plus
+ *        the raw RGBA blob the login packet decoded).
+ *
+ * @details The views point INTO the Player's own storage: they stay valid
+ * while that Player object is alive and its skin fields are untouched —
+ * the login is the only write today, so for a live session the views are
+ * stable. Do not use them after the Player is destroyed or after a future
+ * skin mutation on it, and never hand the views to another thread without
+ * keeping the Player alive yourself. Copy the strings when the data must
+ * outlive the call:
+ *
+ * @code
+ *   const auto skin = player->getPlayerSkin();
+ *   std::string skinId(skin.id);
+ *   std::string skinData(skin.data);
+ * @endcode
+ *
+ * The binary blob is preserved byte-exactly — std::string_view carries
+ * embedded 0x00 bytes fine, which is exactly why this getter exists
+ * alongside the const std::string& references skinId()/skinData() return.
+ */
+struct CS_API PlayerSkinView {
+    std::string_view id;   ///< The skin's identifier (e.g. "Standard_Custom").
+    std::string_view data; ///< The raw RGBA skin bytes (64x32x4 or 64x64x4).
+};
+
+struct CS_API PlayerConfig {
     std::string username;
     std::string uuid;
     std::string xuid;      // Xbox Live ID.
@@ -95,7 +124,7 @@ struct PlayerConfig {
     int64_t runtime_eid = 1; // Server-allocated entity ID.
 };
 
-class Player : public IPlayer,
+class CS_API Player : public IPlayer,
                public entity::Human,
                public permission::PermissibleBase,
                public std::enable_shared_from_this<Player> {
@@ -123,6 +152,21 @@ class Player : public IPlayer,
     }
     const std::string& skinData() const {
         return cfg_.skin_data;
+    }
+    /**
+     * @brief The player's skin pair in one call, without copying either
+     *        string.
+     *
+     * @return A PlayerSkinView referencing cfg_'s own storage (see
+     *         PlayerSkinView for the exact lifetime contract). Plugins
+     *         reusing a player's skin for their own human entities copy
+     *         the fields out of the view.
+     *
+     * @note The views are valid while this Player is alive and its skin
+     *       fields stay untouched; copy the strings to retain the data.
+     */
+    PlayerSkinView getPlayerSkin() const {
+        return PlayerSkinView{cfg_.skin_id, cfg_.skin_data};
     }
     bool isOnline() const override {
         return connected_.load(std::memory_order_relaxed);
@@ -415,6 +459,16 @@ class Player : public IPlayer,
     void kick(const std::string& reason, const std::string& detail);
     void teleport(double x, double y, double z);
 
+    // playSound — plays one sound for THIS player only: a targeted
+    // LevelEventPacket, the reference Level::addSound with an explicit
+    // one-player list. The sound resolves from the reference catalog by
+    // name ("random.click", "random.explode", ...) or decimal event id
+    // ("1051"); @p pitch packs on the wire as (int)(pitch*1000), 0 =
+    // the client default. Returns false for an unknown name (nothing is
+    // sent).
+    bool playSound(const std::string& sound, double x, double y, double z,
+                   float pitch = 0.0f);
+
     // --- Spawning ---
     void doFirstSpawn();
     void sendChunksAroundSpawn();
@@ -607,14 +661,13 @@ class Player : public IPlayer,
         return vel_est_z_;
     }
     // --- Experience ---
-    // Vanilla MCPE 0.15.10 model (Throwable/ExperienceOrb binary, see
-    // docs/THROWABLE_POTIONS_XP_VANILLA.md): the player carries a level, a
+    // Vanilla MCPE 0.15.10 model (Throwable/ExperienceOrb binary): the player carries a level, a
     // 0..1 progress within that level and a total-points counter. Orb
     // pickups route through addExperience, which applies the era level
     // cost curve and rolls level-ups in a loop, then pushes both HUD
     // attributes (player.experience, player.level).
     // exp: 0..100 progress percent within the level (attribute carries 0..1).
-    // Kept for the plugin ABI (CsPluginApi::setExperience documents percent).
+    // Kept for the plugin ABI (the SDK setExperience documents percent).
     void setExperience(int exp, int level);
     void sendExperience(int exp);
     void sendExperienceLevel(int level);
@@ -645,7 +698,7 @@ class Player : public IPlayer,
     void setHealth(int h);
     // Heals and syncs the hearts attribute right away (potion effects
     // heal outside the hunger tick loop, which otherwise never pushes).
-    void heal(float amount) override;
+    void heal(float amount, const char* regainCause = "custom") override;
     // Synchronizes hunger, saturation, and exhaustion attributes.
     void sendFoodLevel();
     // Adds exhaustion; hunger drains after the exhaustion threshold.

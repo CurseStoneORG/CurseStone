@@ -68,6 +68,21 @@ class Tag;
 
 namespace cursestone::world::format::leveldb {
 
+// EXPERIMENTAL CODE: in full development
+// The whole format/leveldb backend (provider, DBEngine, chunk codec)
+// shares this status: it is opt-in (world.format: leveldb; "anvil" is
+// the default) and its round trip against real device worlds is still
+// being verified.
+
+/// @brief The LevelDB WorldProvider — MCPE's native on-disk world format
+///        on CurseStone's own engine.
+///
+/// Opens and maintains the real device's file set (db/CURRENT, LOCK,
+/// MANIFEST, WAL, SSTables) through DBEngine, decodes the legacy record
+/// family through LevelDBChunkCodec, and mirrors the Anvil threading
+/// model (main-thread snapshot + one background worker).
+///
+/// @note EXPERIMENTAL CODE: in full development — see the marker above.
 class LevelDB : public WorldProvider {
   public:
     LevelDB();

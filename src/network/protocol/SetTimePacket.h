@@ -28,6 +28,7 @@
 //   [Int32 BE] time
 //   [Uint8]    started (1 = time advancing, 0 = frozen)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace cursestone::network::protocol {
 
-class SetTimePacket : public DataPacket {
+class CS_API SetTimePacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return SET_TIME_PACKET;

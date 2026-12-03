@@ -25,6 +25,7 @@
 // ChunkManager role. The World owns one of these. Generators run
 // on the AsyncPool and post completed chunks back via setChunk().
 #pragma once
+#include "cursestone/CsExport.h"
 #include "world/format/Chunk.h"
 #include "world/format/WorldProvider.h"
 #include "world/generator/NeighborChunkIO.h"
@@ -37,15 +38,26 @@
 #include <vector>
 #include <utility>
 namespace cursestone::world::generator {
-class Generator;
+class CS_API Generator;
 }
 namespace cursestone::scheduler {
-class AsyncPool;
+class CS_API AsyncPool;
 }
 
 namespace cursestone::world {
 
-class ChunkManager : public generator::INeighborBlockSink {
+class CS_API ChunkManager : public generator::INeighborBlockSink {
+  public:
+    // World back-reference for the ChunkPopulateEvent (F4). Set once by
+    // the owning World; populate events fire from worker threads and the
+    // event bus is thread-safe by contract.
+    void setOwningWorld(cursestone::world::World* w) {
+        world_ = w;
+    }
+
+  private:
+    cursestone::world::World* world_ = nullptr;
+
   public:
     // Lock contention counters (relaxed atomics, pure observers): wait-to-
     // acquire time and acquisition counts for the two chunk-store mutexes.

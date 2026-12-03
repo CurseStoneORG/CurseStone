@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <mutex>
 #include <unordered_map>
@@ -37,12 +38,12 @@
 
 namespace vgen {
 
-class Player;
-class BlockSource;
-class LevelChunk;
-class Dimension;
+class CS_API Player;
+class CS_API BlockSource;
+class CS_API LevelChunk;
+class CS_API Dimension;
 
-class StructureFeature : public LargeFeature {
+class CS_API StructureFeature : public LargeFeature {
 
         typedef std::unordered_map<ChunkPos, Unique<StructureStart> > StructureMap;
 

@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ByteArrayTag — NBT TAG_Byte_Array (uint32 length prefix + bytes).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +33,7 @@
 
 namespace cursestone::nbt {
 
-class ByteArrayTag : public Tag {
+class CS_API ByteArrayTag : public Tag {
   public:
     ByteArrayTag() : Tag(TAG_BYTE_ARRAY) {}
     ByteArrayTag(const uint8_t* data, size_t len) : Tag(TAG_BYTE_ARRAY) {
@@ -52,6 +53,6 @@ class ByteArrayTag : public Tag {
 // Payload bytes of `tag`, storing their count in *out_len. Returns
 // nullptr when the tag is missing or not a byte array. A valid empty
 // array yields a non-null pointer and *out_len == 0.
-const uint8_t* byte_array_data(const Tag* tag, size_t* out_len);
+CS_API const uint8_t* byte_array_data(const Tag* tag, size_t* out_len);
 
 } // namespace cursestone::nbt

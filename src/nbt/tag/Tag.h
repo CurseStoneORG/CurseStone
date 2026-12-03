@@ -36,6 +36,7 @@
 // `new` is owned by the caller (or by the compound/list that stored it)
 // and is released with `delete`, which recursively destroys children.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -62,7 +63,7 @@ enum TagType {
     TAG_INT_ARRAY = 11,
 };
 
-class Tag {
+class CS_API Tag {
   public:
     explicit Tag(TagType t) : type(t) {}
     virtual ~Tag() = default;

@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class Biome;
-class BiomeInitLayer : public Layer {
+class CS_API Biome;
+class CS_API BiomeInitLayer : public Layer {
 public:
 
 	static const int NUM_WARM_BIOMES = 6;

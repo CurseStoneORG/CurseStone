@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 #include "vgen/Blocks.h"
@@ -30,7 +31,7 @@
 
 namespace vgen {
 
-class OakFeature : public TreeFeature {
+class CS_API OakFeature : public TreeFeature {
 public:
 
 	OakFeature(Entity* placer = nullptr)

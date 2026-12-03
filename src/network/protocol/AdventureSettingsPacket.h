@@ -33,6 +33,7 @@
 //   [Int32 BE] userPermission   (PERMISSION_NORMAL=0, OPERATOR=1, HOST=2)
 //   [Int32 BE] globalPermission (same constants)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -40,7 +41,7 @@
 
 namespace cursestone::network::protocol {
 
-class AdventureSettingsPacket : public DataPacket {
+class CS_API AdventureSettingsPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return ADVENTURE_SETTINGS_PACKET;

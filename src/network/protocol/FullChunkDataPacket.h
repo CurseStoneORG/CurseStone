@@ -31,6 +31,7 @@
 //   [Int32 BE] data length
 //   [N bytes ] data   (chunk payload serialized by mcp_chunk_network_serialize)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -38,7 +39,7 @@
 
 namespace cursestone::network::protocol {
 
-class FullChunkDataPacket : public DataPacket {
+class CS_API FullChunkDataPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return FULL_CHUNK_DATA_PACKET;

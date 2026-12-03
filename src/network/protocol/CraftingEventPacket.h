@@ -36,6 +36,7 @@
 // The server NEVER encodes this packet (the era reference encode() is empty) —
 // el flujo se cierra con ContainerSetContentPacket windowid=0.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include "item/ItemStack.h"
@@ -45,7 +46,7 @@
 
 namespace cursestone::network::protocol {
 
-class CraftingEventPacket : public DataPacket {
+class CS_API CraftingEventPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CRAFTING_EVENT_PACKET;

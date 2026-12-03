@@ -41,6 +41,11 @@
 #include "network/protocol/MobEquipmentPacket.h"
 #include "network/protocol/AnimatePacket.h"
 #include "network/protocol/ContainerSetSlotPacket.h"
+#include "event/EventManager.h"
+#include "event/inventory/InventoryTransactionEvent.h"
+#include "event/network/PacketReceiveEvent.h"
+#include "event/network/PacketSendEvent.h"
+#include "plugin/core/PluginRegistries.h"
 #include "network/protocol/ContainerClosePacket.h"
 #include "network/protocol/CraftingEventPacket.h"
 #include "network/protocol/InteractPacket.h"
@@ -100,6 +105,15 @@ void Player::sendPacket(const std::shared_ptr<network::protocol::DataPacket>& p,
         return;
     if (!connected_.load(std::memory_order_relaxed))
         return;
+    // OPTIONAL packet hook (F6): one relaxed atomic load when nobody is
+    // armed; cancellable, and a cancelled send is dropped for this
+    // player only.
+    if (registry::PluginRegistries::get().packetHooksArmed()) {
+        event::network::PacketSendEvent sev(this, p.get());
+        event::EventManager::get().call(sev);
+        if (sev.isCancelled())
+            return;
+    }
     if (!adv_iface_) {
         utils::MainLogger::get().warn("sendPacket: no interface for " + cfg_.username);
         return;
@@ -335,6 +349,14 @@ static void giveCreativeItem(cursestone::Player* player,
 void Player::handleDataPacket(network::protocol::DataPacket& p) {
     if (!connected_.load(std::memory_order_relaxed))
         return;
+    // OPTIONAL packet hook (F6): fires BEFORE the server applies the
+    // packet; cancelling drops it silently.
+    if (registry::PluginRegistries::get().packetHooksArmed()) {
+        event::network::PacketReceiveEvent rev(this, &p);
+        event::EventManager::get().call(rev);
+        if (rev.isCancelled())
+            return;
+    }
     uint8_t pid = p.pid();
 
     // Update activity time (the connection-alive clock the timeout sweep
@@ -453,7 +475,7 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
                         int mapping =
                             (int)me->hotbarSlot - inventory::PLAYER_INV_HOTBAR_SIZE;
                         if (mapping < 0 || mapping >= inventory::PlayerInventory::SIZE)
-                            mapping = -1; // blank/invalid: unlink the position
+                            mapping = -1; // blank/invalid: link the position's own slot
                         // A creative take re-sends MobEquipment with the SAME
                         // position only to push the new link, so the remap
                         // must also fire when the link alone changed.
@@ -534,6 +556,19 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
             // Handle player inventory, armor, hotbar, creative, chest, and furnace slot updates.
             if (auto* cs = dynamic_cast<network::protocol::ContainerSetSlotPacket*>(&p)) {
                 if (inv_) {
+                    // Cancellable transaction (F4): the client's slot write
+                    // is rejected wholesale and the sender's inventory is
+                    // resynced, so a refused transaction leaves no trace.
+                    {
+                        event::inventory::InventoryTransactionEvent ev(
+                            this, inv_, "player", (int32_t)cs->slot,
+                            (int32_t)cs->hotbarSlot);
+                        event::EventManager::get().call(ev);
+                        if (ev.isCancelled()) {
+                            inv_->sendContents(this);
+                            break;
+                        }
+                    }
                     cursestone::item::ItemStack it;
                     it.id = static_cast<uint16_t>(cs->itemId);
                     it.count = cs->itemCount;
@@ -680,16 +715,22 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
                             if ((cfg_.gamemode & 1) != 0) {
                                 // Creative mode applies the item directly.
                                 inv_->setItem(cs->slot, it);
-                                // A creative write into a hotbar position
-                                // selects that position so the item appears
-                                // in hand. setHeldSlot() would instead re-map
-                                // the CURRENT held position's link to the
-                                // written slot, silently swapping whatever
-                                // the player was holding (bow releases then
-                                // saw the arrow stack as the held item).
-                                if (it.id != 0 && cs->slot >= 0 && cs->slot < 9) {
-                                    inv_->setHeldItemIndex(cs->slot);
-                                }
+                                // A content write must never move the held
+                                // position: the 0.15.10 client reports its
+                                // selection ONLY through MobEquipmentPacket
+                                // (the era rule that also owns the link
+                                // remap), and the same packet carries the
+                                // ground-pickup prediction — the pickup
+                                // write landed in the first free slot, and
+                                // selecting that position here made
+                                // releaseBow() read the picked stack as the
+                                // held item (the bow stopped firing until
+                                // the holder re-selected a slot). The old
+                                // setHeldSlot() form had the same symptom
+                                // through the link instead of the index.
+                                // For a creative-take the write already
+                                // lands in the SELECTED position, so the
+                                // item appears in hand without this.
                                 // A clamped write (legacy oversized stack)
                                 // keeps its overflow instead of deleting it.
                                 if (raw_count > it.count && it.id != 0) {

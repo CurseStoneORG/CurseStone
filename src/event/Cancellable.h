@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Event.h"
 namespace cursestone::event {
-class Cancellable {
+class CS_API Cancellable {
   public:
     virtual ~Cancellable() = default;
     bool isCancelled() const {

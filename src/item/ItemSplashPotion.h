@@ -23,10 +23,11 @@
 // ItemSplashPotion — throwable splash potion (id 438). The data value
 // matches the drinkable potion table; throwing spawns entity type 86.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Item.h"
 #include <string>
 namespace cursestone::item {
-class ItemSplashPotion : public Item {
+class CS_API ItemSplashPotion : public Item {
   public:
     ItemSplashPotion() : Item(438) {
     }

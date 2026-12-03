@@ -34,7 +34,7 @@
 #include "utils/TextColor.h"
 #include "PluginsCommand.h"
 #include "plugin/PluginManager.h"
-#include "plugin/LuaBindings.h" // CURSESTONE_API
+#include "plugin/backends/lua/LuaBindings.h" // CURSESTONE_API
 #include "Server.h"
 #include "Player.h"
 #include "scheduler/ServerScheduler.h"

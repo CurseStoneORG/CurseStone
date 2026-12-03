@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Block.h"
 #include <string>
 #include "BlockIds.h"
@@ -32,7 +33,7 @@ namespace cursestone::block {
 /// fills the interior of a frame of obsidian. not is solid (the
 /// player it passes through when entering) and in the meta saves the axis of the
 /// portal: 0 to it along of X, 1 to it along of Z.
-class BlockPortal : public Block {
+class CS_API BlockPortal : public Block {
   public:
     uint8_t id() const override {
         return NETHER_PORTAL;

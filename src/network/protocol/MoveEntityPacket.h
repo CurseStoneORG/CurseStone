@@ -33,6 +33,7 @@
 //   [Uint8]   yaw
 //   [Uint8]   headYaw
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -40,7 +41,7 @@
 
 namespace cursestone::network::protocol {
 
-class MoveEntityPacket : public DataPacket {
+class CS_API MoveEntityPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return MOVE_ENTITY_PACKET;

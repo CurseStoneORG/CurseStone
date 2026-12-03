@@ -41,6 +41,7 @@
 //   [Uint8] 0     (unknown, always 0)
 //   [BE String] unknown (level name? usually empty)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -49,7 +50,7 @@
 
 namespace cursestone::network::protocol {
 
-class StartGamePacket : public DataPacket {
+class CS_API StartGamePacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return START_GAME_PACKET;

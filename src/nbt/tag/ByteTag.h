@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ByteTag — NBT TAG_BYTE value.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstdint>
 
@@ -30,7 +31,7 @@
 
 namespace cursestone::nbt {
 
-class ByteTag : public Tag {
+class CS_API ByteTag : public Tag {
   public:
     explicit ByteTag(int8_t v) : Tag(TAG_BYTE), value(v) {}
     ByteTag(const char* name, int8_t v) : Tag(TAG_BYTE), value(v) {

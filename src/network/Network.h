@@ -25,6 +25,7 @@
 // Owns the RakLibInterface (UDP), QueryHandler (GS4), RCON listener.
 // Routes incoming packets to the right Player.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "SourceInterface.h"
 #include "AdvancedSourceInterface.h"
@@ -37,20 +38,30 @@
 
 namespace cursestone {
 
-class Player;
-class Server;
-struct PlayerConfig;
+class CS_API Player;
+class CS_API Server;
+struct CS_API PlayerConfig;
 
 namespace network::protocol {
-class DataPacket;
+class CS_API DataPacket;
 }
 
 namespace network {
 
-class Network {
+class CS_API Network {
   public:
     explicit Network(Server* server) : server_(server) {
     }
+
+    // A Network owns its interfaces and sessions (unique_ptr containers), so
+    // copying one is never valid. MSVC still generates the exported implicit
+    // copy assignment of a dllexport class and rejects the body it instantiates
+    // (C2280); closing the copy operations keeps that out of the build and
+    // moving available.
+    Network(const Network&) = delete;
+    Network& operator=(const Network&) = delete;
+    Network(Network&&) = default;
+    Network& operator=(Network&&) = default;
 
     // Register / lookup interfaces by string name ("raklib", "query", "rcon").
     void registerInterface(std::unique_ptr<SourceInterface> iface);

@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Blaze — protocol-84 mob id 43 ("blaze"). Hostile Nether mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the blaze (protocol-84 id 43).
-struct Blaze : MobType {
+struct CS_API Blaze : MobType {
     static constexpr int32_t kId = 43;
     static constexpr const char* kName = "blaze";
     static constexpr MobKind kKind = MobKind::Hostile;

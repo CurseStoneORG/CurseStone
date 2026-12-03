@@ -23,6 +23,8 @@
 #include "Explosion.h"
 #include "world/format/Chunk.h"
 #include "world/World.h"
+#include "event/EventManager.h"
+#include "event/entity/EntityExplosionEvent.h"
 #include <cmath>
 namespace cursestone::world {
 
@@ -46,6 +48,18 @@ namespace cursestone::world {
 // (player/PlayerBlocks.cpp). The TNT detonation (block/BlockTNT.cpp TODO)
 // will call this too once the ignite chain exists.
 int Explosion::explode() {
+    // Cancellable blast (F4): cancelling returns before any block or
+    // packet work — a protected region simply does not explode.
+    {
+        auto world = pos_.world();
+        if (world) {
+            event::entity::EntityExplosionEvent ev(world.get(), pos_.x, pos_.y, pos_.z,
+                                                   power_, true);
+            event::EventManager::get().call(ev);
+            if (ev.isCancelled())
+                return 0;
+        }
+    }
     int destroyed = 0;
     int r = (int)(power_ + 0.5f);
     for (int dy = -r; dy <= r; ++dy)

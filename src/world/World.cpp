@@ -34,6 +34,8 @@
 #include "world/generator/Flat.h"
 #include "world/generator/Nether.h"
 #include "world/generator/EmptyGenerator.h"
+#include "plugin/core/PluginRegistries.h"
+#include "plugin/api/BindRuntime.h"
 #include "world/generator/vgen/VgenSource.h"
 #include "world/MobChunkCodec.h"
 #include "utils/CRaii.h"
@@ -45,6 +47,11 @@
 #include "tile/TileFactory.h"
 #include "nbt/NBT.h"
 #include "nbt/tag/CompoundTag.h"
+#include "nbt/tag/ByteTag.h"
+#include "nbt/tag/FloatTag.h"
+#include "nbt/tag/ListTag.h"
+#include "nbt/tag/StringTag.h"
+#include "player/PlayerInternal.h" // kEyeHeight — the player-body wire Y convention
 #include "Player.h"
 #include "Server.h"
 #include "block/BlockIds.h"
@@ -53,6 +60,8 @@
 #include "block/LiquidFlow.h"
 #include "item/ItemConstants.h"
 #include "network/protocol/LevelEventPacket.h"
+#include "world/sound/Sound.h"
+#include "world/sound/SoundCatalog.h"
 #include "network/protocol/UpdateBlockPacket.h"
 #include "network/protocol/AddEntityPacket.h"
 #include "item/ItemPotion.h"
@@ -64,6 +73,12 @@
 #include "network/protocol/SetEntityDataPacket.h"
 #include "network/protocol/MobEffectPacket.h"
 #include "network/protocol/AddItemEntityPacket.h"
+#include "network/protocol/AddPlayerPacket.h"
+#include "network/protocol/PlayerListPacket.h"
+#include "network/protocol/MovePlayerPacket.h"
+#include "network/protocol/MobArmorEquipmentPacket.h"
+#include "network/protocol/MobEquipmentPacket.h"
+#include "item/ItemStack.h"
 #include <array>
 #include "world/particle/Particle.h"
 #include "world/particle/FloatingTextParticle.h"
@@ -71,10 +86,20 @@
 #include "world/particle/ParticleFamily.h"
 #include "world/particle/GenericParticle.h"
 #include "entity/EntityTypes.h"
+#include "entity/Human.h"
+#include "entity/EntityItemDrop.h"
+#include "plugin/core/PluginRegistries.h"
 #include "event/EventManager.h"
 #include "event/entity/EntityDamageEvent.h"
 #include "event/entity/EntityDamageByEntityEvent.h"
 #include "event/entity/EntityDeathEvent.h"
+#include "event/entity/ProjectileHitEvent.h"
+#include "event/world/WeatherChangeEvent.h"
+#include "event/entity/EntitySpawnEvent.h"
+#include "event/entity/EntityDespawnEvent.h"
+#include "event/entity/EntityTeleportEvent.h"
+#include "event/world/ChunkLoadEvent.h"
+#include "event/world/ChunkUnloadEvent.h"
 #include "network/protocol/EntityEventPacket.h"
 #include "item/ItemIds.h"
 #include "network/protocol/SetTimePacket.h"
@@ -128,6 +153,7 @@ static void ensureDir(const std::string& path) {
 }
 
 World::World(WorldConfig cfg) : cfg_(std::move(cfg)), light_(*this) {
+    chunks_.setOwningWorld(this);
     if (cfg_.dimension == 0 && cfg_.generator == "nether") {
         cfg_.dimension = 1;
     }
@@ -177,7 +203,12 @@ World::World(WorldConfig cfg) : cfg_(std::move(cfg)), light_(*this) {
         }
     }
 
-    if (cfg_.generator == "flat") {
+    // Plugin-registered generators go first (F5 consult): a name the
+    // registry knows builds through its factory, everything else falls
+    // through to the built-in switch below.
+    if (auto pluginGen = registry::PluginRegistries::get().createGenerator(cfg_.generator))
+        generator_ = std::move(pluginGen);
+    else if (cfg_.generator == "flat") {
         // Default flat preset: bedrock / 2x dirt / grass.
         std::vector<generator::FlatLayer> layers = {
             {7, 1}, // Bedrock.
@@ -303,6 +334,8 @@ World::World(WorldConfig cfg) : cfg_(std::move(cfg)), light_(*this) {
 }
 
 World::~World() {
+    // F11: every Lua handle to this world expires with it.
+    plugin::invalidateHandles<world::World>(this);
     if (provider_)
         provider_->shutdown();
 }
@@ -410,6 +443,10 @@ void World::setBlock(int32_t x, int32_t y, int32_t z, uint8_t id, uint8_t data,
 
 void World::onChunkAdded(int32_t cx, int32_t cz, bool full) {
     light_.onChunkAdded(cx, cz, full);
+    // Residency notice (F4): every install — disk load or generation —
+    // reports itself once the chunk is live in this world.
+    event::world::ChunkLoadEvent ev(this, cx, cz, full);
+    event::EventManager::get().call(ev);
 }
 
 // How many freshly installed chunks get their dynamic-liquid scan per
@@ -598,6 +635,11 @@ void World::tick(uint64_t current_tick) {
     // mobs are skipped there); an empty window costs one counter read.
     tickMobDeaths(current_tick);
     tickMobEffects(current_tick);
+    // F10 plugin entities: the registry factories' live bodies tick
+    // right after the death windows close and before the AI pass reads
+    // the records (an object tick that walks its body through moveMob
+    // must see a stable record set).
+    tickPluginEntities(current_tick);
     // Mob AI last: goals and actuation read the blocks the passes above
     // may have just changed (liquid, falling blocks) and budget what is
     // left of the tick, not more.
@@ -1501,6 +1543,28 @@ void World::broadcastBlockParticles(int32_t bx, int32_t by, int32_t bz,
                         ((int32_t)blockId & 0xFF) | ((int32_t)blockData << 12), bx >> 4, bz >> 4);
 }
 
+void World::addSound(const sound::Sound& s) {
+    const auto& pos = s.position();
+    broadcastLevelEvent((int16_t)s.id(), (float)pos.x, (float)pos.y, (float)pos.z,
+                        s.wireData(), (int32_t)std::floor(pos.x) >> 4,
+                        (int32_t)std::floor(pos.z) >> 4);
+}
+
+bool World::playSound(const std::string& sound, float x, float y, float z, float pitch) {
+    const sound::SoundEntry* entry = sound::SoundCatalog::find(sound);
+    if (!entry)
+        return false;
+    broadcastLevelEvent((int16_t)entry->id, x, y, z, (int32_t)(pitch * 1000.0f),
+                        (int32_t)std::floor(x) >> 4, (int32_t)std::floor(z) >> 4);
+    return true;
+}
+
+bool World::levelEvent(int16_t evid, float x, float y, float z, int32_t data) {
+    broadcastLevelEvent(evid, x, y, z, data, (int32_t)std::floor(x) >> 4,
+                        (int32_t)std::floor(z) >> 4);
+    return true;
+}
+
 namespace {
 
 // Despawns one floating text after its ttl. The world is matched by name —
@@ -1841,9 +1905,19 @@ std::shared_ptr<network::protocol::AddEntityPacket> buildMobAddPacket(
 // Both ride the mob motion/move packets the wire already uses for
 // knockback — no new traffic class, and the packets carry the position
 // the server already holds, so the sequence is always consistent.
+//
+// Player-form bodies (HumanNpc) must NOT receive this settle: a remote
+// player copy on the 0.15.10 client is server-driven and the -0.078/tick
+// landing motion drags it under the ground instead of settling it (real
+// players never receive a settle either — their spawn face is exactly the
+// player-list ADD + AddPlayerPacket this settle would corrupt). The
+// NoAI metadata flag already freezes the client copy, so there is no
+// grounded state left to resolve.
 void sendMobGroundSettle(World* w, int64_t eid, int32_t cx, int32_t cz,
                          double x, double y, double z, float yaw, float head_yaw,
-                         float pitch) {
+                         float pitch, bool player_form = false) {
+    if (player_form)
+        return;
     auto settle = std::make_shared<network::protocol::SetEntityMotionPacket>();
     settle->entities.push_back({eid, 0.0f, -0.078f, 0.0f});
     sendToChunkViewers(w, cx, cz, settle);
@@ -1859,17 +1933,352 @@ void sendMobGroundSettle(World* w, int64_t eid, int32_t cx, int32_t cz,
     sendToChunkViewers(w, cx, cz, echo);
 }
 
+// ---- F10 plugin entity wire helpers -------------------------------------
+
+// Deterministic 16-byte uuid for a human body's player-list identity
+// (the FloatingTextParticle carrier recipe with a different marker so a
+// spawned human body and a floating-text carrier can never share a
+// client skin-cache key).
+void makeHumanBodyUuid(int64_t eid, std::array<uint8_t, 16>& out) {
+    const uint64_t u = (uint64_t)eid;
+    for (int i = 0; i < 8; ++i)
+        out[(size_t)i] = (uint8_t)(u >> (56 - 8 * i));
+    out[8] = 0xC5;
+    out[9] = 0x4E; // "CN" marker (Curse NPC), floating text uses 0x53
+    out[10] = 0x40; // version nibble 4
+    out[11] = 0x80; // variant nibble 2
+    const uint64_t tail = u * 0x9E3779B97F4A7C15ULL;
+    for (int i = 0; i < 4; ++i)
+        out[12 + (size_t)i] = (uint8_t)(tail >> (24 - 8 * i));
+}
+
+// The F10 metadata face every plugin entity spawns with: nametag (when the
+// object carries one), show-nametag, NoAI, invisible and the leash pair
+// that pins the client copy's state.
+std::vector<network::protocol::SetEntityDataPacket::Entry>
+buildPluginEntityMetadata(const entity::Entity& obj) {
+    using Meta = network::protocol::SetEntityDataPacket;
+    std::vector<Meta::Entry> meta;
+    meta.push_back(Meta::Entry{Meta::PROP_FLAGS, Meta::TYPE_BYTE,
+                               obj.invisible() ? (int64_t)(1 << Meta::FLAG_BIT_INVISIBLE) : 0,
+                               0.0f, std::string()});
+    if (!obj.getNameTag().empty()) {
+        meta.push_back(
+            Meta::Entry{Meta::PROP_NAMETAG, Meta::TYPE_STRING, 0, 0.0f, obj.getNameTag()});
+        meta.push_back(Meta::Entry{Meta::PROP_SHOW_NAMETAG, Meta::TYPE_BYTE, 1, 0.0f,
+                                   std::string()});
+    }
+    meta.push_back(Meta::Entry{Meta::PROP_NO_AI, Meta::TYPE_BYTE, obj.noAi() ? 1 : 0, 0.0f,
+                               std::string()});
+    meta.push_back(Meta::Entry{Meta::PROP_LEAD_HOLDER, Meta::TYPE_LONG, -1, 0.0f,
+                               std::string()});
+    meta.push_back(
+        Meta::Entry{Meta::PROP_LEAD, Meta::TYPE_BYTE, 0, 0.0f, std::string()});
+    return meta;
+}
+
+// The skin blob a human body's player-list face may carry: the body's
+// own when it has the exact size a 0.15.10 client parses (the
+// login-decoded texture of a real player), the canonical default
+// otherwise. An empty or odd-sized blob in the player-list ADD entry is
+// exactly what kills the client - the era reference's own Human::spawnTo
+// refused any skin under 64*32*4 bytes for that reason.
+const std::string& humanWireSkin(const entity::Human* h) {
+    if (h) {
+        const std::string& sd = h->skinData();
+        if (entity::Human::isWireSafeSkinSize(sd.size()))
+            return sd;
+    }
+    return entity::Human::defaultSkinData();
+}
+
+// ---- Generic entity-object persistence ------------------------------------
+//
+// Human-body plugin entities (the registry's HumanNpc wire kind) are chunk
+// state, exactly like vanilla mobs: their row rides the same per-chunk
+// entity blob list the MobChunkCodec round-trips through the region files,
+// so a chunk that leaves memory hands its bodies to the disk roster and a
+// chunk that (re)enters brings them back - across zero-player stretches,
+// world unload/reload and full server restarts. The row shape is the
+// codec's own PersistedMob: ONE generic row serves vanilla records and
+// object bodies, with the object fields riding optional tags (see the
+// layout comment in MobChunkCodec.h). Other plugin-object kinds (Mob,
+// Item) stay object-layer-owned - the plugin registered a factory and
+// owns their whole lifecycle - so they never sit on disk and a restart
+// can never duplicate a body the plugin re-spawns.
+//
+// The restore is generic too: a row whose type is a factory-bearing
+// registry type rebuilds through that factory (the plugin's real subclass
+// comes back), and every other human-body row rebuilds a plain
+// entity::Human with the persisted nametag, skin pair, NoAI flag,
+// position and rotation. Rows no registry answers (a plugin type whose
+// plugin is not loaded, or the retired experimental "npc" marker) drop
+// inside the codec — the retired specialized NPC storage was never a
+// published feature and keeps no compatibility reader.
+namespace {
+
+// True when the body rides the player-list wire face: a remote player
+// copy on the 0.15.10 client is server-driven - it must not receive the
+// mob ground settle, it moves through MovePlayerPacket, and its spawn
+// burst is the only one a player-list REMOVE can retire. Every mob-kind
+// (AddEntityPacket) body answers false. The wire kind IS the decision:
+// the registry presents a HumanNpc-kind body as a remote player copy and
+// a Mob-kind body as one AddEntityPacket, so no per-object state
+// participates.
+bool isPlayerFormBody(const world::MobEntity& m,
+                      const std::shared_ptr<entity::Entity>& obj) {
+    (void)obj;
+    return m.wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc;
+}
+
+// Copies the record half (identity, geometry, health) of any world
+// entity into a generic row. The record is the wire-position authority;
+// callers read it under the mob lock.
+void recordToRow(const MobEntity& m, PersistedMob* out) {
+    out->type = m.type;
+    out->x = m.x;
+    out->y = m.y;
+    out->z = m.z;
+    out->yaw = m.yaw;
+    out->pitch = m.pitch;
+    out->head_yaw = m.head_yaw;
+    out->health = m.health;
+    out->max_health = m.max_health;
+}
+
+// Fills the object half of a human-body row (nametag, NoAI flag, custom
+// skin pair) off the live body. The geometry half comes from the record
+// the caller already copied under the mob lock.
+void fillHumanBodyFields(const entity::Human& h, PersistedMob* out) {
+    out->row_kind = kPersistedRowHumanBody;
+    out->name_tag = h.getNameTag();
+    out->no_ai = h.noAi();
+    // Custom pair only: the default skin never rides disk (its absence
+    // re-resolves to the same deterministic blob at restore). The wire
+    // size check keeps a future setSkin with an odd blob from freezing
+    // 16 KB of unusable texture into every save pass.
+    if (!h.skinId().empty() && h.skinId() != entity::Human::defaultSkinId())
+        out->skin_id = h.skinId();
+    if (entity::Human::isWireSafeSkinSize(h.skinData().size()) &&
+        h.skinData() != entity::Human::defaultSkinData())
+        out->skin_data = h.skinData();
+}
+
+} // namespace
+
+// The held-item + armor half of a human body's add face: one equipment
+// packet when the body carries something (empty bodies send nothing - the
+// client renders the default pose). Shared by every face a human body can
+// ride, so held item and armor follow the body wherever the registry
+// presents it.
+void appendHumanEquipment(
+    std::vector<std::shared_ptr<network::protocol::DataPacket>>& face,
+    int64_t eid, const entity::Human* h) {
+    using namespace cursestone::network::protocol;
+    if (!h)
+        return;
+    const item::ItemStack held = h->heldItem();
+    if (!held.isEmpty()) {
+        auto eq = std::make_shared<MobEquipmentPacket>();
+        eq->eid = eid;
+        eq->itemId = (int16_t)held.id;
+        eq->itemCount = (uint8_t)held.count;
+        eq->itemDamage = (int16_t)held.meta;
+        face.push_back(std::move(eq));
+    }
+    const item::ItemStack helm = h->armorAt(0);
+    const item::ItemStack chest = h->armorAt(1);
+    const item::ItemStack legs = h->armorAt(2);
+    const item::ItemStack boots = h->armorAt(3);
+    if (!helm.isEmpty() || !chest.isEmpty() || !legs.isEmpty() ||
+        !boots.isEmpty()) {
+        auto armor = std::make_shared<MobArmorEquipmentPacket>();
+        armor->eid = eid;
+        armor->helmetId = (int16_t)helm.id;
+        armor->helmetCount = helm.isEmpty() ? 0 : (uint8_t)helm.count;
+        armor->helmetDamage = (int16_t)helm.meta;
+        armor->chestplateId = (int16_t)chest.id;
+        armor->chestplateCount = chest.isEmpty() ? 0 : (uint8_t)chest.count;
+        armor->chestplateDamage = (int16_t)chest.meta;
+        armor->leggingsId = (int16_t)legs.id;
+        armor->leggingsCount = legs.isEmpty() ? 0 : (uint8_t)legs.count;
+        armor->leggingsDamage = (int16_t)legs.meta;
+        armor->bootsId = (int16_t)boots.id;
+        armor->bootsCount = boots.isEmpty() ? 0 : (uint8_t)boots.count;
+        armor->bootsDamage = (int16_t)boots.meta;
+        face.push_back(std::move(armor));
+    }
+}
+
+// Builds the full add face of one plugin entity (or a vanilla record when
+// @p obj is null, which is the caller's buildMobAddPacket shortcut). For
+// HumanNpc bodies the face is the player-list ADD entry (name + skin) plus
+// the AddPlayerPacket with the metadata; for Mob bodies one AddEntityPacket
+// with the metadata (its model is the record's type - the generic way a
+// human body wears a mob silhouette); for Item bodies the item-entity
+// packet carrying the EntityItemDrop payload.
+std::vector<std::shared_ptr<network::protocol::DataPacket>>
+buildEntityAddFace(const world::MobEntity& m,
+                    const std::shared_ptr<entity::Entity>& obj) {
+    using namespace cursestone::network::protocol;
+    std::vector<std::shared_ptr<DataPacket>> face;
+    const auto kind = (registry::EntityWireKind)m.wire_kind;
+    if (obj && kind == registry::EntityWireKind::HumanNpc) {
+        std::array<uint8_t, 16> uuid{};
+        makeHumanBodyUuid(m.eid, uuid);
+        const entity::Human* h = dynamic_cast<const entity::Human*>(obj.get());
+        // One read of the tag, one resolution of the skin pair. The wire
+        // name is the sanitized one (the era player-list entry is a
+        // single line; the full tag stays in the nametag metadata below)
+        // and the skin is a blob the client can actually parse - the
+        // 0.15.10 client dies on an empty or odd-sized one.
+        const std::string wireName = entity::Human::wireName(obj->getNameTag());
+        const std::string& skinData = humanWireSkin(h);
+        const std::string& skinId =
+            h && !h->skinId().empty() ? h->skinId() : entity::Human::defaultSkinId();
+        auto list = std::make_shared<PlayerListPacket>();
+        list->type = PlayerListPacket::TYPE_ADD;
+        PlayerListPacket::Entry e;
+        e.uuid = uuid;
+        e.eid = m.eid;
+        e.name = wireName;
+        e.skinId = skinId;
+        e.skinData = skinData;
+        list->entries.push_back(std::move(e));
+        face.push_back(list);
+
+        auto add = std::make_shared<AddPlayerPacket>();
+        add->uuid = uuid;
+        add->username = wireName;
+        add->eid = m.eid;
+        add->x = (float)m.x;
+        add->y = (float)m.y;
+        add->z = (float)m.z;
+        add->yaw = m.yaw;
+        add->headYaw = m.head_yaw;
+        add->pitch = m.pitch;
+        // Held item rides the spawn packet's own slot fields (F10: the
+        // Human-level held-item API reads the same stack back). Filled
+        // BEFORE the packet moves into the face below.
+        if (h) {
+            const item::ItemStack held = h->heldItem();
+            add->itemId = (int16_t)held.id;
+            add->itemCount = held.isEmpty() ? 0 : (uint8_t)held.count;
+            add->itemDamage = (int16_t)held.meta;
+        }
+        face.push_back(std::move(add));
+
+        // AddPlayerPacket carries no metadata blob on protocol 84: the
+        // metadata rides the SetEntityDataPacket that follows (the same
+        // shape the floating-text carrier uses).
+        auto meta = std::make_shared<SetEntityDataPacket>();
+        meta->eid = m.eid;
+        meta->entries = buildPluginEntityMetadata(*obj);
+        face.push_back(std::move(meta));
+        // Held item and armor ride the equipment packets after the
+        // metadata (the same half every human face carries).
+        appendHumanEquipment(face, m.eid, h);
+        // The player-list entry leaves the tab list right after the spawn
+        // burst: the ADD entry exists so the client can load the skin the
+        // AddPlayerPacket copy renders from, and the REMOVE that follows a
+        // spawned body only retires the list row (the entity stays, its
+        // skin stays). This is the era spawn shape for NPC humans on
+        // protocol 84 — ADD, AddPlayer, armor, REMOVE in one burst — so
+        // an NPC keeps its body, nametag and skin while the player-list
+        // interface stays players-only. The REMOVE must ride the same
+        // face (never a fire-and-forget sweep): every re-add path —
+        // initial spawn, chunk stream, cross-chunk resend, per-viewer
+        // spawn — builds through this one builder, so each client that
+        // receives the entry also receives its retirement.
+        auto leave = std::make_shared<PlayerListPacket>();
+        leave->type = PlayerListPacket::TYPE_REMOVE;
+        PlayerListPacket::Entry out;
+        out.uuid = uuid;
+        leave->entries.push_back(std::move(out));
+        face.push_back(std::move(leave));
+        return face;
+    }
+    if (obj && kind == registry::EntityWireKind::Item) {
+        const entity::EntityItemDrop* drop =
+            dynamic_cast<const entity::EntityItemDrop*>(obj.get());
+        auto add = std::make_shared<AddItemEntityPacket>();
+        add->eid = m.eid;
+        add->itemId = drop ? (int16_t)drop->itemId() : 0;
+        add->itemCount = drop ? (uint8_t)drop->itemCount() : 1;
+        add->itemDamage = drop ? (int16_t)drop->itemMeta() : 0;
+        add->x = (float)m.x;
+        add->y = (float)m.y;
+        add->z = (float)m.z;
+        face.push_back(std::move(add));
+        return face;
+    }
+    // Mob shape (and any unclassed fallback). A Human body on this face
+    // (a plugin wearing a mob silhouette through the generic creation
+    // path) keeps its held item and armor - the same equipment half the
+    // player-list face carries.
+    auto add = std::make_shared<AddEntityPacket>();
+    add->eid = m.eid;
+    add->type = m.type;
+    add->x = (float)m.x;
+    add->y = (float)m.y;
+    add->z = (float)m.z;
+    add->speedX = add->speedY = add->speedZ = 0.0f;
+    add->yaw = m.yaw;
+    add->pitch = m.pitch;
+    add->metadata = obj ? buildPluginEntityMetadata(*obj) : buildMobAddPacket(
+        m.eid, m.type, m.x, m.y, m.z, m.yaw, m.pitch)->metadata;
+    face.push_back(std::move(add));
+    appendHumanEquipment(face, m.eid,
+                         obj ? dynamic_cast<const entity::Human*>(obj.get())
+                             : nullptr);
+    return face;
+}
+
+// Sends the entity's add face to one viewer, remembering the eid so the
+// chunk-stream resend dedup stays truthful.
+void sendEntityAddTo(Player* viewer, const world::MobEntity& m,
+                     const std::shared_ptr<entity::Entity>& obj) {
+    if (!viewer || !viewer->spawned())
+        return;
+    for (const auto& pk : buildEntityAddFace(m, obj))
+        viewer->sendPacket(pk);
+}
+
 } // namespace
 
 int64_t World::spawnMob(int32_t type, double x, double y, double z, float yaw,
                         float pitch, float head_yaw) {
-    if (!entity::isValidMobType(type) || y < 0.0 || y > 255.0)
+    if (y < 0.0 || y > 255.0)
+        return -1;
+    // F10: registry factories come first — a plugin-built type spawns
+    // through its factory even though the vanilla EntityTypes table does
+    // not know the id. The object layer (spawnEntityObject) owns the
+    // rest: spawn event, cap, record, wire face and viewer resends.
+    {
+        const registry::EntityTypeInfo* reg =
+            registry::PluginRegistries::get().findEntityType(type);
+        if (reg && reg->factory) {
+            auto obj = reg->factory(this);
+            if (!obj)
+                return -1; // a factory that builds nothing spawns nothing
+            return spawnEntityObject(std::move(obj), type, reg->kind, x, y, z, yaw, pitch);
+        }
+    }
+    if (!entity::isValidMobType(type))
         return -1;
     if (head_yaw <= kHeadYawFollowBody)
         head_yaw = yaw; // Sentinel: the head rides the body yaw.
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         if (mobs_.size() >= cfg_.max_mobs)
+            return -1;
+    }
+    // Cancellable spawn (F4): the record and its packets never exist when
+    // a listener refuses the spawn.
+    {
+        event::entity::EntitySpawnEvent ev(cfg_.name, type, x, y, z, "plugin");
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
             return -1;
     }
     const int32_t cx = (int32_t)std::floor(x) >> 4;
@@ -1917,6 +2326,26 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
         head_yaw = yaw; // Sentinel: the head rides the body yaw.
     int32_t old_cx = 0, old_cz = 0, new_cx = 0, new_cz = 0, mob_type = 0;
     bool crossed = false;
+    // Cancellable reposition (F4): standing mobs move only through this
+    // path, so every moveMob is the entity-teleport moment. Probed before
+    // the record lock: the event must not run under mobs_mtx_.
+    {
+        double fromX = 0.0, fromY = 0.0, fromZ = 0.0;
+        {
+            std::lock_guard<std::mutex> lk(mobs_mtx_);
+            auto it = mobs_.find(id);
+            if (it != mobs_.end() && it->second) {
+                fromX = it->second->x;
+                fromY = it->second->y;
+                fromZ = it->second->z;
+                mob_type = it->second->type;
+            }
+        }
+        event::entity::EntityTeleportEvent ev(id, mob_type, fromX, fromY, fromZ, x, y, z);
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return false;
+    }
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(id);
@@ -1966,15 +2395,44 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
     // chunk saves or evicts.
     if (crossed)
         chunks_.getChunk(new_cx, new_cz);
-    auto mv = std::make_shared<network::protocol::MoveEntityPacket>();
-    mv->eid = id;
-    mv->x = (float)x;
-    mv->y = (float)y;
-    mv->z = (float)z;
-    mv->yaw = yaw;
-    mv->headYaw = head_yaw;
-    mv->pitch = pitch;
-    sendToChunkViewers(this, new_cx, new_cz, mv);
+    // F10: a player-shaped body follows the move through MovePlayerPacket
+    // (the client's player mover ignores MoveEntityPacket for player-form
+    // entities — the floating-text carrier rides the same rule); every
+    // AddEntityPacket body rides the entity mover. The wire kind IS the
+    // decision (see isPlayerFormBody), so one lock-hold read of the
+    // record answers it — no object lookup, no nested mutex.
+    bool player_form = false;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        auto it = mobs_.find(id);
+        if (it != mobs_.end() && it->second)
+            player_form = isPlayerFormBody(*it->second, nullptr);
+    }
+    if (player_form) {
+        auto mv = std::make_shared<network::protocol::MovePlayerPacket>();
+        mv->eid = id;
+        mv->x = (float)x;
+        // The 0.15.10 player mover reads the packet Y as the eye position
+        // (the same convention every player-body send follows — see
+        // Player::sendPosition); the record carries feet, so the body
+        // would land a full eye height under the target without the lift.
+        mv->y = (float)(y + kEyeHeight);
+        mv->z = (float)z;
+        mv->yaw = head_yaw;  // the 0.15 player mover: yaw IS the head yaw
+        mv->bodyYaw = yaw;
+        mv->pitch = pitch;
+        sendToChunkViewers(this, new_cx, new_cz, mv);
+    } else {
+        auto mv = std::make_shared<network::protocol::MoveEntityPacket>();
+        mv->eid = id;
+        mv->x = (float)x;
+        mv->y = (float)y;
+        mv->z = (float)z;
+        mv->yaw = yaw;
+        mv->headYaw = head_yaw;
+        mv->pitch = pitch;
+        sendToChunkViewers(this, new_cx, new_cz, mv);
+    }
 
     // A moving mob can cross into a chunk a viewer already holds: those
     // viewers never re-stream the chunk, so without an explicit
@@ -1985,9 +2443,12 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
     // sends dedup against the viewer's known-mob set, so re-crossings
     // and overlapping ranges cost nothing.
     if (crossed) {
-        auto add = buildMobAddPacket(id, mob_type, x, y, z, yaw, pitch);
         auto rm = std::make_shared<network::protocol::RemoveEntityPacket>();
         rm->eid = id;
+        // F10: plugin bodies re-add through their real wire face (the
+        // player-list + AddPlayerPacket shape for NPCs); vanilla records
+        // keep the plain AddEntityPacket.
+        std::shared_ptr<entity::Entity> obj = entityObject(id);
         for (auto& p : Server::getInstance().playersSnapshotRef()) {
             if (!p || !p->spawned() || p->isPendingRemoval() || p->getWorld() != this)
                 continue;
@@ -1995,8 +2456,16 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
             const bool seesOld = p->canSeeBlock(old_cx, old_cz);
             if (seesNew) {
                 if (!p->knowsMob(id)) {
+                    if (obj) {
+                        const MobEntity* snap = mob(id);
+                        if (snap) {
+                            MobEntity copy = *snap;
+                            sendEntityAddTo(p.get(), copy, obj);
+                        }
+                    } else {
+                        p->sendPacket(buildMobAddPacket(id, mob_type, x, y, z, yaw, pitch));
+                    }
                     p->rememberMob(id);
-                    p->sendPacket(add);
                 }
             } else if (seesOld && p->knowsMob(id)) {
                 p->forgetMob(id);
@@ -2004,16 +2473,31 @@ bool World::moveMob(int64_t id, double x, double y, double z, float yaw, float p
             }
         }
     }
+    // F10: mirror the move onto the object body so the plugin's own
+    // position() / rotation() reads stay truthful after every moveMob.
+    {
+        std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+        auto it = plugin_objects_.find(id);
+        if (it != plugin_objects_.end() && it->second) {
+            it->second->setPosition({x, y, z});
+            it->second->setRotation(yaw, pitch);
+        }
+    }
     return true;
 }
 
-bool World::removeMob(int64_t id) {
+bool World::removeMob(int64_t id, const char* despawnCause) {
+    int32_t despawnType = 0;
+    bool npc_body = false;
+    std::shared_ptr<entity::Entity> obj;
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(id);
         if (it == mobs_.end())
             return false;
         if (it->second) {
+            despawnType = it->second->type;
+            npc_body = it->second->wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc;
             if (it->second->death_tick != 0 && dying_mobs_ > 0)
                 --dying_mobs_; // A dying record despawned before its window closed.
             auto bucket = mobs_by_chunk_.find(packChunkPos(it->second->cx, it->second->cz));
@@ -2024,16 +2508,61 @@ bool World::removeMob(int64_t id) {
                     mobs_by_chunk_.erase(bucket);
             }
             // The roster shrank: the chunk's entity list must lose the
-            // body too, or the next load would resurrect it.
+            // body too, or the next load would resurrect it. Transient
+            // plugin bodies never sat on disk, so this is a no-op for
+            // them (kept unconditional: the byte-compare write path
+            // discards an unchanged roster anyway).
             markMobsDirtyLocked(it->second->cx, it->second->cz);
         }
         mobs_.erase(it);
+        // F10: drop the object body with the record (nested: the object
+        // mutex never nests under anything else).
+        std::lock_guard<std::mutex> lk2(plugin_objs_mtx_);
+        auto oit = plugin_objects_.find(id);
+        if (oit != plugin_objects_.end()) {
+            obj = std::move(oit->second);
+            plugin_objects_.erase(oit);
+            // F11: Lua handles to this entity expire now.
+            plugin::invalidateHandles<entity::Entity>(obj.get());
+        }
     }
+    // Observers-only despawn notice (F4), dispatched OUTSIDE mobs_mtx_
+    // (a listener calling back into the world must not meet the same
+    // mutex this function was holding).
+    {
+        event::entity::EntityDespawnEvent ev(id, despawnType,
+                                             despawnCause ? despawnCause : "removed");
+        event::EventManager::get().call(ev);
+    }
+
     // The AI brain of a removed record is garbage: drop it now (the
     // event-driven brain GC — the periodic sweep only exists as a
     // drift safety net).
     if (mob_ai_)
         mob_ai_->forget(id);
+    // F10: close the object body first (its onDisable contract), then
+    // clear the client copy. A human body also leaves the player list so
+    // the client skin cache does not pin a ghost entry.
+    if (obj)
+        obj->close();
+    if (npc_body) {
+        // The player-list face is the only face that ever joined a
+        // player list: its burst ADD leaves a skin-cache row its REMOVE
+        // retires (the wire kind owns the decision — every HumanNpc-kind
+        // body spawns through that burst, so every one of them retires
+        // its row here).
+        std::array<uint8_t, 16> uuid{};
+        makeHumanBodyUuid(id, uuid);
+        auto list = std::make_shared<network::protocol::PlayerListPacket>();
+        list->type = network::protocol::PlayerListPacket::TYPE_REMOVE;
+        network::protocol::PlayerListPacket::Entry re;
+        re.uuid = uuid;
+        list->entries.push_back(std::move(re));
+        for (auto& p : Server::getInstance().playersSnapshotRef()) {
+            if (p && p->spawned() && !p->isPendingRemoval())
+                p->sendPacket(list);
+        }
+    }
     // Same removal scope as the floating texts: every spawned player of
     // the world, viewers or not — the client ignores unknown ids.
     sendRemoveEntity(this, id);
@@ -2044,6 +2573,285 @@ MobEntity* World::mob(int64_t eid) {
     std::lock_guard<std::mutex> lk(mobs_mtx_);
     auto it = mobs_.find(eid);
     return (it != mobs_.end()) ? it->second.get() : nullptr;
+}
+
+// ---- F10 plugin entity object layer -------------------------------------
+
+std::shared_ptr<entity::Entity> World::entityObject(int64_t eid) {
+    std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+    auto it = plugin_objects_.find(eid);
+    return (it != plugin_objects_.end()) ? it->second : nullptr;
+}
+
+std::vector<std::shared_ptr<entity::Entity>> World::entityObjects() {
+    std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+    std::vector<std::shared_ptr<entity::Entity>> out;
+    out.reserve(plugin_objects_.size());
+    for (auto& [eid, obj] : plugin_objects_)
+        if (obj)
+            out.push_back(obj);
+    return out;
+}
+
+int64_t World::spawnEntityObject(std::shared_ptr<entity::Entity> obj, int32_t wireType,
+                                 registry::EntityWireKind kind, double x, double y, double z,
+                                 float yaw, float pitch) {
+    if (!obj || y < 0.0 || y > 255.0)
+        return -1;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        if (mobs_.size() >= cfg_.max_mobs)
+            return -1;
+    }
+    // Cancellable spawn — the same gate the vanilla records answer to.
+    {
+        event::entity::EntitySpawnEvent ev(cfg_.name, wireType, x, y, z, "plugin");
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return -1;
+    }
+    const int32_t cx = (int32_t)std::floor(x) >> 4;
+    const int32_t cz = (int32_t)std::floor(z) >> 4;
+    chunks_.getChunk(cx, cz);
+
+    const int64_t eid = Server::getInstance().allocateEid();
+    auto record = std::make_unique<MobEntity>();
+    record->eid = eid;
+    record->type = wireType;
+    record->x = x;
+    record->y = y;
+    record->z = z;
+    record->yaw = yaw;
+    record->head_yaw = yaw;
+    record->pitch = pitch;
+    record->cx = cx;
+    record->cz = cz;
+    record->transient = true;
+    record->wire_kind = (uint8_t)kind;
+    if (auto* living = dynamic_cast<entity::Living*>(obj.get())) {
+        const float h = living->maxHealth();
+        record->max_health = h > 0.0f ? h : 20.0f;
+        record->health = record->max_health;
+    }
+    obj->setPosition({x, y, z});
+    obj->setRotation(yaw, pitch);
+    obj->setRuntimeId(eid); // object and record share one identity from now on
+    // Human bodies on the player-list face resolve their skin pair at
+    // the source: an empty or odd-sized blob is exactly what kills the
+    // 0.15.10 client through the player-list ADD entry, so a spawned
+    // body always carries a parseable pair and getEntitySkin reads back
+    // the RESOLVED skin, never the caller's blanks. (The wire face
+    // would resolve it too; resolving here also protects the persisted
+    // row, whose custom-pair test would otherwise discard the odd
+    // blob's bytes at every save pass.)
+    if (kind == registry::EntityWireKind::HumanNpc) {
+        if (auto* h = dynamic_cast<entity::Human*>(obj.get())) {
+            if (!entity::Human::isWireSafeSkinSize(h->skinData().size()))
+                h->setSkin(h->skinId().empty() ? entity::Human::defaultSkinId()
+                                               : h->skinId(),
+                           entity::Human::defaultSkinData());
+            else if (h->skinId().empty())
+                h->setSkin(entity::Human::defaultSkinId(), h->skinData());
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        mobs_.emplace(eid, std::move(record));
+        mobs_by_chunk_[packChunkPos(cx, cz)].push_back(eid);
+        // Transient bodies never persist — except the core NPC: its row
+        // joins the chunk's disk roster (see the NPC persistence block),
+        // so the first save sweep carries it. Registry-factory bodies
+        // stay roster-invisible exactly as before.
+        if (kind == registry::EntityWireKind::HumanNpc)
+            markMobsDirtyLocked(cx, cz);
+    }
+    {
+        std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+        plugin_objects_.emplace(eid, std::move(obj));
+    }
+
+    // The add face goes to the current chunk viewers; later viewers come
+    // in through sendMobsInChunk on the chunk stream (knowsMob dedup).
+    const MobEntity* snap = mob(eid);
+    if (snap) {
+        MobEntity copy = *snap;
+        std::shared_ptr<entity::Entity> obj2 = entityObject(eid);
+        for (const auto& pk : buildEntityAddFace(copy, obj2))
+            sendToChunkViewers(this, cx, cz, pk);
+        // Player-form bodies skip the settle (see sendMobGroundSettle);
+        // every AddEntityPacket body settles like the mob it is.
+        sendMobGroundSettle(this, eid, cx, cz, x, y, z, yaw, yaw, pitch,
+                            isPlayerFormBody(copy, obj2));
+    }
+    return eid;
+}
+
+bool World::spawnEntityTo(int64_t eid, Player* viewer) {
+    if (!viewer || !viewer->spawned())
+        return false;
+    const MobEntity* snap = mob(eid);
+    if (!snap)
+        return false;
+    MobEntity copy = *snap;
+    std::shared_ptr<entity::Entity> obj = entityObject(eid);
+    if (!obj && !copy.transient)
+        return false; // vanilla records ride sendMobsInChunk, not this path
+    sendEntityAddTo(viewer, copy, obj);
+    if (!viewer->knowsMob(eid))
+        viewer->rememberMob(eid);
+    return true;
+}
+
+bool World::despawnEntityFrom(int64_t eid, Player* viewer) {
+    if (!viewer)
+        return false;
+    if (!mob(eid))
+        return false;
+    viewer->forgetMob(eid);
+    auto rm = std::make_shared<network::protocol::RemoveEntityPacket>();
+    rm->eid = eid;
+    viewer->sendPacket(rm);
+    return true;
+}
+
+bool World::setEntityNameTag(int64_t eid, const std::string& tag) {
+    std::shared_ptr<entity::Entity> obj = entityObject(eid);
+    const MobEntity* snap = mob(eid);
+    if (!obj || !snap)
+        return false;
+    obj->setNameTag(tag);
+    MobEntity copy = *snap;
+    // A renamed NPC must not lose the new tag at the next eviction: the
+    // row rides the chunk roster, so the rename marks it for rebuild
+    // (the byte-compare write keeps an unchanged roster free).
+    if (copy.transient &&
+        copy.wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc) {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        markMobsDirtyLocked(copy.cx, copy.cz);
+    }
+    // One metadata entry resyncs the wire tag for every current viewer
+    // (the floating-text sendNametagUpdate shape).
+    using Meta = network::protocol::SetEntityDataPacket;
+    auto upd = std::make_shared<Meta>();
+    upd->eid = eid;
+    upd->entries.push_back(Meta::Entry{Meta::PROP_NAMETAG, Meta::TYPE_STRING, 0, 0.0f, tag});
+    upd->entries.push_back(
+        Meta::Entry{Meta::PROP_SHOW_NAMETAG, Meta::TYPE_BYTE, 1, 0.0f, std::string()});
+    sendToChunkViewers(this, copy.cx, copy.cz, upd);
+    return true;
+}
+
+bool World::setEntityNoAi(int64_t eid, bool noAi) {
+    std::shared_ptr<entity::Entity> obj = entityObject(eid);
+    const MobEntity* snap = mob(eid);
+    if (!obj || !snap)
+        return false;
+    obj->setNoAi(noAi);
+    MobEntity copy = *snap;
+    // Same persistence contract as setEntityNameTag: a flag change on a
+    // persisted NPC body reaches its disk row at the next save sweep.
+    if (copy.transient &&
+        copy.wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc) {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        markMobsDirtyLocked(copy.cx, copy.cz);
+    }
+    using Meta = network::protocol::SetEntityDataPacket;
+    auto upd = std::make_shared<Meta>();
+    upd->eid = eid;
+    upd->entries.push_back(
+        Meta::Entry{Meta::PROP_NO_AI, Meta::TYPE_BYTE, noAi ? 1 : 0, 0.0f, std::string()});
+    sendToChunkViewers(this, copy.cx, copy.cz, upd);
+    return true;
+}
+
+// The hot half of the equipment API: one pass over the body's stacks,
+// both equipment packets straight to the current chunk viewers — always
+// sent, zeros included, so a swap TO empty (clearing the hand or the
+// armor set) reaches the clients too. The spawn face uses the skip-empty
+// appendHumanEquipment instead; a refresh that skipped empty groups
+// would leave stale gear rendered forever. Human::setHeldItem /
+// Human::setArmorAt call this on every change; plugins that fill stacks
+// through their own path call it directly.
+bool World::refreshEntityEquipment(int64_t eid) {
+    std::shared_ptr<entity::Entity> obj = entityObject(eid);
+    const MobEntity* snap = mob(eid);
+    if (!obj || !snap)
+        return false;
+    const entity::Human* h = dynamic_cast<const entity::Human*>(obj.get());
+    if (!h)
+        return false;
+    MobEntity copy = *snap;
+    // Same persistence contract as setEntityNameTag: an equipment change
+    // on a persisted NPC body reaches its disk row at the next save sweep.
+    if (copy.transient &&
+        copy.wire_kind == (uint8_t)registry::EntityWireKind::HumanNpc) {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        markMobsDirtyLocked(copy.cx, copy.cz);
+    }
+    using namespace network::protocol;
+    const item::ItemStack held = h->heldItem();
+    auto eq = std::make_shared<MobEquipmentPacket>();
+    eq->eid = eid;
+    eq->itemId = (int16_t)held.id;
+    eq->itemCount = held.isEmpty() ? 0 : (uint8_t)held.count;
+    eq->itemDamage = (int16_t)held.meta;
+    sendToChunkViewers(this, copy.cx, copy.cz, eq);
+    const item::ItemStack helm = h->armorAt(0);
+    const item::ItemStack chest = h->armorAt(1);
+    const item::ItemStack legs = h->armorAt(2);
+    const item::ItemStack boots = h->armorAt(3);
+    auto armor = std::make_shared<MobArmorEquipmentPacket>();
+    armor->eid = eid;
+    armor->helmetId = (int16_t)helm.id;
+    armor->helmetCount = helm.isEmpty() ? 0 : (uint8_t)helm.count;
+    armor->helmetDamage = (int16_t)helm.meta;
+    armor->chestplateId = (int16_t)chest.id;
+    armor->chestplateCount = chest.isEmpty() ? 0 : (uint8_t)chest.count;
+    armor->chestplateDamage = (int16_t)chest.meta;
+    armor->leggingsId = (int16_t)legs.id;
+    armor->leggingsCount = legs.isEmpty() ? 0 : (uint8_t)legs.count;
+    armor->leggingsDamage = (int16_t)legs.meta;
+    armor->bootsId = (int16_t)boots.id;
+    armor->bootsCount = boots.isEmpty() ? 0 : (uint8_t)boots.count;
+    armor->bootsDamage = (int16_t)boots.meta;
+    sendToChunkViewers(this, copy.cx, copy.cz, armor);
+    return true;
+}
+
+void World::despawnEntitiesOfTypes(const std::vector<int32_t>& types) {
+    std::vector<int64_t> doomed;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        for (auto& [eid, rec] : mobs_) {
+            if (rec && rec->transient &&
+                std::find(types.begin(), types.end(), rec->type) != types.end())
+                doomed.push_back(eid);
+        }
+    }
+    for (int64_t eid : doomed)
+        removeMob(eid, "plugin-unload");
+    if (!doomed.empty())
+        utils::MainLogger::get().info("[Registry] despawned " +
+                                      std::to_string(doomed.size()) +
+                                      " plugin entities in world '" + name() + "'");
+}
+
+void World::tickPluginEntities(uint64_t current_tick) {
+    // Snapshot under the object lock, tick outside of it: a plugin tick
+    // body may call back into any world API (moveMob, spawnMob, ...) and
+    // must never meet this mutex re-entrant.
+    std::vector<std::shared_ptr<entity::Entity>> snapshot;
+    {
+        std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+        if (plugin_objects_.empty())
+            return;
+        snapshot.reserve(plugin_objects_.size());
+        for (auto& [eid, obj] : plugin_objects_)
+            if (obj)
+                snapshot.push_back(obj);
+    }
+    for (auto& obj : snapshot)
+        obj->tick(current_tick);
 }
 
 std::vector<MobEntity*> World::chunkMobs(int32_t cx, int32_t cz) {
@@ -2131,31 +2939,75 @@ size_t World::mobCount() {
 // ============================================================================
 
 void World::rebuildMobBlobs(int32_t cx, int32_t cz, mcp_chunk_t* chunk) {
-    // One locked pass: the alive records of this chunk leave as a plain
-    // vector, dying bodies stay out (see the section comment).
-    std::vector<PersistedMob> snapshot;
+    // One pass under the mob lock: the alive vanilla records of this
+    // chunk leave as vanilla rows, dying bodies stay out (see the
+    // section comment), and human-body plugin records leave their full
+    // row (geometry included) with the object half pending below.
+    std::vector<PersistedMob> rows;
+    std::vector<std::pair<int64_t, size_t>> body_slots; // eid -> row slot
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto bucket = mobs_by_chunk_.find(packChunkPos(cx, cz));
         if (bucket != mobs_by_chunk_.end()) {
-            snapshot.reserve(bucket->second.size());
+            rows.reserve(bucket->second.size());
+            body_slots.reserve(bucket->second.size());
             for (int64_t eid : bucket->second) {
                 auto it = mobs_.find(eid);
                 if (it == mobs_.end() || !it->second)
                     continue;
                 const MobEntity& m = *it->second;
                 if (m.death_tick != 0)
+                    continue; // Dying bodies never persist.
+                if (m.transient) {
+                    // Plugin bodies stay off disk - except human bodies
+                    // (the HumanNpc wire kind), whose whole state rides
+                    // this row (see the generic persistence comment): a
+                    // human body is chunk state exactly like a sheep.
+                    if (m.wire_kind ==
+                        (uint8_t)registry::EntityWireKind::HumanNpc) {
+                        PersistedMob r;
+                        recordToRow(m, &r);
+                        rows.push_back(std::move(r));
+                        body_slots.emplace_back(eid, rows.size() - 1);
+                    }
                     continue;
-                snapshot.push_back(PersistedMob{m.type, m.x, m.y, m.z, m.yaw,
-                                                m.pitch, m.head_yaw,
-                                                m.health, m.max_health});
+                }
+                PersistedMob r;
+                recordToRow(m, &r);
+                rows.push_back(std::move(r));
             }
         }
     }
-    // The chunk write runs outside mobs_mtx_; writeChunkEntities reports
+    // Phase 2 under the object lock alone (the mob data is already
+    // copied): fill exactly the slots the human-body records reserved,
+    // and drop the slots of headless records - a body without an object
+    // has no nametag/skin half to persist, exactly as before. Usually
+    // zero, so chunks without human bodies never touch this mutex.
+    if (!body_slots.empty()) {
+        std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+        std::vector<size_t> dead_slots;
+        for (const auto& [eid, slot] : body_slots) {
+            auto it = plugin_objects_.find(eid);
+            if (it == plugin_objects_.end() || !it->second) {
+                dead_slots.push_back(slot);
+                continue;
+            }
+            if (auto* h = dynamic_cast<entity::Human*>(it->second.get()))
+                fillHumanBodyFields(*h, &rows[slot]);
+            else
+                dead_slots.push_back(slot);
+        }
+        if (!dead_slots.empty()) {
+            std::sort(dead_slots.begin(), dead_slots.end(),
+                      std::greater<size_t>());
+            for (size_t slot : dead_slots)
+                rows.erase(rows.begin() + (std::ptrdiff_t)slot);
+        }
+    }
+    // The chunk write runs outside both locks; writeChunkEntities reports
     // whether the bytes actually changed, so an untouched roster never
     // costs a chunk rewrite.
-    if (MobChunkCodec::writeChunkEntities(chunk, snapshot))
+    if (MobChunkCodec::writeChunkEntities(chunk, rows))
         chunk->dirty = true;
 }
 
@@ -2186,28 +3038,63 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
         mobs_dirty_chunks_.erase(key); // The roster leaves memory below.
     }
 
-    // Snapshot the alive bodies and drop every record of this chunk —
+    // Snapshot the alive bodies and drop every record of this chunk -
     // they live and die with it. A record dropped mid-death-animation
     // surrenders its despawn slot; the goodbye packets below close the
     // client-side animation.
-    std::vector<PersistedMob> snapshot;
+    std::vector<PersistedMob> rows;
     std::vector<int64_t> gone;
+    std::vector<std::pair<int64_t, int32_t>> despawned;
+    std::vector<std::shared_ptr<entity::Entity>> evicted_objects; // F10 plugin bodies
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto bucket = mobs_by_chunk_.find(key);
         if (bucket == mobs_by_chunk_.end())
             return;
-        snapshot.reserve(bucket->second.size());
+        rows.reserve(bucket->second.size());
         gone.reserve(bucket->second.size());
         for (int64_t eid : bucket->second) {
             auto it = mobs_.find(eid);
             if (it == mobs_.end() || !it->second)
                 continue;
-            if (it->second->death_tick == 0) {
-                const MobEntity& m = *it->second;
-                snapshot.push_back(PersistedMob{m.type, m.x, m.y, m.z, m.yaw,
-                                                m.pitch, m.head_yaw,
-                                                m.health, m.max_health});
+            despawned.emplace_back(eid, it->second->type);
+            if (it->second->transient) {
+                // F10: plugin bodies never persist - the object layer
+                // owns their whole life, and eviction ends it. Human
+                // bodies are the exception: their row joins the roster
+                // like a vanilla mob's, so the body comes back when the
+                // chunk (or the whole world) does.
+                const bool human_body =
+                    it->second->wire_kind ==
+                    (uint8_t)registry::EntityWireKind::HumanNpc;
+                PersistedMob r;
+                if (human_body && it->second->death_tick == 0)
+                    recordToRow(*it->second, &r);
+                {
+                    std::lock_guard<std::mutex> lk2(plugin_objs_mtx_);
+                    auto oit = plugin_objects_.find(eid);
+                    if (human_body && r.health > 0.0f &&
+                        oit != plugin_objects_.end() && oit->second) {
+                        if (auto* h =
+                                dynamic_cast<entity::Human*>(oit->second.get()))
+                            fillHumanBodyFields(*h, &r);
+                        else
+                            r = PersistedMob{}; // No skin half to persist.
+                    }
+                    if (oit != plugin_objects_.end()) {
+                        evicted_objects.push_back(std::move(oit->second));
+                        plugin_objects_.erase(oit);
+                        // F11: Lua handles to this entity expire now.
+                        plugin::invalidateHandles<entity::Entity>(
+                            evicted_objects.back().get());
+                    }
+                }
+                if (r.row_kind != 0)
+                    rows.push_back(std::move(r));
+            } else if (it->second->death_tick == 0) {
+                PersistedMob r;
+                recordToRow(*it->second, &r);
+                rows.push_back(std::move(r));
             } else if (dying_mobs_ > 0) {
                 --dying_mobs_;
             }
@@ -2216,6 +3103,18 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
         }
         mobs_by_chunk_.erase(bucket);
     }
+
+    // Observers-only despawn notices (F4), dispatched OUTSIDE mobs_mtx_:
+    // a listener that calls back into the world must not meet the same
+    // mutex this function was holding.
+    for (const auto& [eid, type] : despawned) {
+        event::entity::EntityDespawnEvent dev(eid, type, "chunk");
+        event::EventManager::get().call(dev);
+    }
+    // F10: evicted plugin bodies close like any despawn.
+    for (auto& o : evicted_objects)
+        if (o)
+            o->close();
 
     // The chunk's brains are garbage with its records (the reload
     // allocates fresh eids): drop them event-driven, like removeMob.
@@ -2228,7 +3127,7 @@ void World::evictMobsForChunk(int32_t cx, int32_t cz) {
     // ChunkManager::unloadChunk, mirroring evictTilesForChunk), so the
     // bodies land in the list the eviction is about to write.
     mcp_chunk_t* c = chunks_.getChunkIfLoaded(cx, cz);
-    if (c && MobChunkCodec::writeChunkEntities(c, snapshot))
+    if (c && MobChunkCodec::writeChunkEntities(c, rows))
         c->dirty = true;
 
     // The reload allocates fresh eids, so every viewer who still knows
@@ -2277,46 +3176,141 @@ void World::reconcileMobsForChunk(int32_t cx, int32_t cz) {
         for (const PersistedMob& p : rows) {
             if (mobs_.size() >= cfg_.max_mobs)
                 break; // The cap is the spawn-time cap; restore respects it too.
-            if (!entity::isValidMobType(p.type))
-                continue; // Registry shrank or the list was hand-edited.
-
-            // The saved ceiling wins (a plugin-raised max health
-            // survives), with the registry as the fallback for garbage
-            // rows; health is clamped back under it and a zero-health
-            // row is a corpse the list should not have kept.
-            float maxHp = p.max_health;
-            if (!(maxHp > 0.0f) || maxHp > entity::mobMaxHealth(p.type) * 64.0f)
-                maxHp = entity::mobMaxHealth(p.type);
-            float hp = p.health;
-            if (!(hp > 0.0f))
-                continue;
-            if (hp > maxHp)
-                hp = maxHp;
 
             // Eids come fresh from the Server counter: a restored world
             // never collides with the login-time player id space, and
             // clients that still know the previous session's ids get a
             // clean re-add through sendMobsInChunk.
             const int64_t eid = Server::getInstance().allocateEid();
+
+            if (p.row_kind == kPersistedRowVanilla) {
+                if (!entity::isValidMobType(p.type))
+                    continue; // Registry shrank or the list was hand-edited.
+
+                // The saved ceiling wins (a plugin-raised max health
+                // survives), with the registry as the fallback for garbage
+                // rows; health is clamped back under it and a zero-health
+                // row is a corpse the list should not have kept.
+                float maxHp = p.max_health;
+                if (!(maxHp > 0.0f) || maxHp > entity::mobMaxHealth(p.type) * 64.0f)
+                    maxHp = entity::mobMaxHealth(p.type);
+                float hp = p.health;
+                if (!(hp > 0.0f))
+                    continue;
+                if (hp > maxHp)
+                    hp = maxHp;
+
+                auto record = std::make_unique<MobEntity>();
+                record->eid = eid;
+                record->type = p.type;
+                record->x = p.x;
+                record->y = p.y;
+                record->z = p.z;
+                record->yaw = p.yaw;
+                record->pitch = p.pitch;
+                record->cx = cx;
+                record->cz = cz;
+                record->max_health = maxHp;
+                record->health = hp;
+                mobs_.emplace(eid, std::move(record));
+                mobs_by_chunk_[packChunkPos(cx, cz)].push_back(eid);
+                continue;
+            }
+
+            // Object rows (human bodies, plus the legacy entity-face rows
+            // the codec maps onto the generic kinds): one record AND one
+            // object body per row. The registry factory comes first - a
+            // row whose type is a factory-bearing plugin type rebuilds the
+            // plugin's real subclass - and every other row rebuilds a
+            // plain entity::Human carrying the persisted state. Runs under
+            // the same lock pair the eviction established (mobs ->
+            // plugin_objs), inside the same residency window, so a chunk
+            // can never restore twice without its records leaving memory
+            // in between - reloads are evict-then-restore, never
+            // double-restore.
+            float maxHp = p.max_health;
+            const float regMax =
+                p.type > 0 ? entity::mobMaxHealth(p.type) : 0.0f;
+            if (!(maxHp > 0.0f) || (regMax > 0.0f && maxHp > regMax * 64.0f))
+                maxHp = regMax > 0.0f ? regMax : 20.0f;
+            float hp = p.health;
+            if (!(hp > 0.0f))
+                continue; // A corpse row the list should not have kept.
+            if (hp > maxHp)
+                hp = maxHp;
+
+            std::shared_ptr<entity::Entity> obj;
+            registry::EntityWireKind kind = registry::EntityWireKind::Mob;
+            int32_t type = p.type;
+            const registry::EntityTypeInfo* reg =
+                type > 0 ? registry::PluginRegistries::get().findEntityType(type)
+                         : nullptr;
+            if (reg && reg->factory) {
+                obj = reg->factory(this);
+                kind = reg->kind;
+            }
+            if (!obj) {
+                // The registry lost the type (the owning plugin is not
+                // loaded) or the row never carried one: restore the
+                // generic body the data describes.
+                obj = std::make_shared<entity::Human>(0, nullptr);
+                kind = p.row_kind == kPersistedRowHumanBody
+                           ? registry::EntityWireKind::HumanNpc
+                           : registry::EntityWireKind::Mob;
+                // A mob-kind row whose face id this build cannot render
+                // would draw an invisible AddEntityPacket: the player-list
+                // face keeps the body visible (nametag + the default skin)
+                // until the owning plugin returns.
+                if (kind == registry::EntityWireKind::Mob &&
+                    !entity::isValidMobType(type)) {
+                    kind = registry::EntityWireKind::HumanNpc;
+                    type = 0;
+                }
+            }
+            obj->setPosition({p.x, p.y, p.z});
+            obj->setRotation(p.yaw, p.pitch);
+            obj->setNoAi(p.no_ai);
+            if (auto* h = dynamic_cast<entity::Human*>(obj.get())) {
+                h->setNameTag(p.name_tag.empty() ? "NPC" : p.name_tag);
+                // The same source resolution the wire face runs: an absent
+                // pair (the default never rides disk) re-resolves into the
+                // deterministic default, a custom pair keeps its bytes, and
+                // an odd-sized blob swaps for the default.
+                h->setSkin(p.skin_id.empty() ? entity::Human::defaultSkinId()
+                                             : p.skin_id,
+                           entity::Human::isWireSafeSkinSize(p.skin_data.size())
+                               ? p.skin_data
+                               : entity::Human::defaultSkinData());
+            }
+            obj->setRuntimeId(eid); // object and record share one identity
+
             auto record = std::make_unique<MobEntity>();
             record->eid = eid;
-            record->type = p.type;
+            record->type = type;
             record->x = p.x;
             record->y = p.y;
             record->z = p.z;
             record->yaw = p.yaw;
+            record->head_yaw = p.head_yaw;
             record->pitch = p.pitch;
             record->cx = cx;
             record->cz = cz;
             record->max_health = maxHp;
             record->health = hp;
+            record->transient = true;
+            record->wire_kind = (uint8_t)kind;
             mobs_.emplace(eid, std::move(record));
             mobs_by_chunk_[packChunkPos(cx, cz)].push_back(eid);
+            {
+                std::lock_guard<std::mutex> lk2(plugin_objs_mtx_);
+                plugin_objects_.emplace(eid, std::move(obj));
+            }
         }
     }
     // The blobs already mirror these rows (that is where they came
     // from): no dirty marking, no packets. sendMobsInChunk re-adds every
-    // restored mob to the viewers that stream this chunk from now on.
+    // restored entity - vanilla records and object bodies alike - to the
+    // viewers that stream this chunk from now on.
 }
 
 void World::migrateLegacyMobs() {
@@ -2496,6 +3490,8 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
     double mx = 0.0, my = 0.0, mz = 0.0;
     float kbx = 0.0f, kbz = 0.0f;
     int32_t cx = 0, cz = 0;
+    float post_health = 0.0f;
+    bool had_object = false;
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(eid);
@@ -2508,6 +3504,8 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
         if (m.health < 0.0f)
             m.health = 0.0f;
         killed = m.health <= 0.0f;
+        post_health = m.health;
+        had_object = m.transient;
         mx = m.x;
         my = m.y;
         mz = m.z;
@@ -2565,6 +3563,18 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
         }
     }
 
+    // F10: mirror the applied damage onto the plugin object body (the
+    // record stays the wire/persistence authority; the object is the
+    // plugin's view). One dynamic_cast, no event — the event already
+    // fired once above.
+    if (had_object) {
+        std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+        auto it = plugin_objects_.find(eid);
+        if (it != plugin_objects_.end() && it->second) {
+            if (auto* living = dynamic_cast<entity::Living*>(it->second.get()))
+                living->setHealth(post_health);
+        }
+    }
     if (killed) {
         runMobDeathEffects(this, eid, type, cause, damager, mx, my, mz, cx, cz);
         return entity::DamageApply::KILLED;
@@ -2683,7 +3693,7 @@ void World::tickMobDeaths(uint64_t current_tick) {
     // removeMob re-locks and drops dying_mobs_ per record; the
     // RemoveEntityPacket closes the client-side death animation.
     for (int64_t eid : due)
-        removeMob(eid);
+        removeMob(eid, "death");
 }
 
 void World::sendMobsInChunk(int32_t cx, int32_t cz, Player* viewer) {
@@ -2709,12 +3719,24 @@ void World::sendMobsInChunk(int32_t cx, int32_t cz, Player* viewer) {
     }
     for (const MobEntity& m : pending) {
         viewer->rememberMob(m.eid);
-        viewer->sendPacket(
-            buildMobAddPacket(m.eid, m.type, m.x, m.y, m.z, m.yaw, m.pitch));
+        // F10: plugin bodies add through their registered wire face
+        // (player-list + AddPlayerPacket for NPCs, the item packet for
+        // drops); vanilla records keep the plain AddEntityPacket.
+        if (m.transient) {
+            std::shared_ptr<entity::Entity> obj = entityObject(m.eid);
+            sendEntityAddTo(viewer, m, obj);
+        } else {
+            viewer->sendPacket(
+                buildMobAddPacket(m.eid, m.type, m.x, m.y, m.z, m.yaw, m.pitch));
+        }
         // A fresh AddEntity resets the client copy — resolve its grounded
         // state again (the chicken wing state, see sendMobGroundSettle).
+        // Player-form bodies skip it: their client copy is frozen by the
+        // NoAI flag and the landing motion would drag it underground.
         sendMobGroundSettle(this, m.eid, m.cx, m.cz, m.x, m.y, m.z, m.yaw,
-                            m.head_yaw, m.pitch);
+                            m.head_yaw, m.pitch,
+                            m.wire_kind ==
+                                (uint8_t)registry::EntityWireKind::HumanNpc);
         // A mob that already carries effects replays them to the new viewer:
         // the client's MobEffectPacket handler resolves against Level::getEntity
         // and this AddEntity just created the entry, so the ADD packets must
@@ -3061,6 +4083,16 @@ void World::tickArrows(uint64_t current_tick) {
                 if (p && p->runtimeId() == a->shooter_eid) {
                     shooter = p.get();
                     break;
+                }
+            }
+            // Cancellable hit (F4): cancelling takes the arrow out of
+            // the air without running the damage pipeline.
+            {
+                event::entity::ProjectileHitEvent hev(hit, a->shooter_eid, nx, ny, nz, dmg);
+                event::EventManager::get().call(hev);
+                if (hev.isCancelled()) {
+                    a->taken = true;
+                    continue;
                 }
             }
             auto applied =
@@ -5143,6 +6175,14 @@ int World::unloadDistantChunks(const std::vector<ChunkViewer>& viewers, int32_t 
         if (needed)
             continue;
 
+        // Cancellable eviction (F4): cancelling keeps the chunk
+        // resident this sweep; nothing was flushed yet.
+        {
+            event::world::ChunkUnloadEvent uev(this, cx, cz);
+            event::EventManager::get().call(uev);
+            if (uev.isCancelled())
+                continue;
+        }
         evictTilesForChunk(cx, cz); // Flush and remove tiles before unloading the chunk.
         evictMobsForChunk(cx, cz);  // Flush mob bodies into the chunk, then drop the records.
         if (chunks_.unloadChunk(cx, cz, /*save=*/true))
@@ -5251,6 +6291,14 @@ void World::sendWeatherTo(Player* p) {
 void World::setWeather(int state, int32_t durationTicks) {
     if (state < WEATHER_CLEAR || state > WEATHER_THUNDER)
         state = WEATHER_CLEAR;
+    // Cancellable weather change (F4): cancelling keeps the current
+    // state; the rain cycle re-attempts on a later tick.
+    {
+        event::world::WeatherChangeEvent ev(this, weather_state_, state);
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return;
+    }
     bool changed = (weather_state_ != state);
     weather_state_ = state;
     weather_ticks_left_ = durationTicks > 0 ? durationTicks : -1;

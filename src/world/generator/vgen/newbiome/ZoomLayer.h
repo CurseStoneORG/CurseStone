@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/newbiome/Layer.h"
 
 namespace vgen {
 
-class ZoomLayer : public Layer {
+class CS_API ZoomLayer : public Layer {
 public:
 
 	static const int ZOOM_BITS = 1;

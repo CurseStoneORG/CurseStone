@@ -30,12 +30,13 @@
 // its id (ParticleId.h), its payload family (ParticleFamily.h) and, for
 // the structured families, its own packing + validation.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "ParticleId.h"
 #include "world/Position.h"
 #include <cstdint>
 namespace cursestone::world::particle {
 
-class Particle {
+class CS_API Particle {
   public:
     // data = event payload (particle scale / color), protocol 84.
     Particle(ParticleId id, Position pos, int32_t data = 0) : id_(id), pos_(pos), data_(data) {

@@ -29,12 +29,13 @@
  * context.
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 namespace cursestone {
 /**
  * @brief Captures fatal-error state to disk.
  */
-class CrashDump {
+class CS_API CrashDump {
   public:
     explicit CrashDump(std::string data_path) : data_path_(std::move(data_path)) {
     }

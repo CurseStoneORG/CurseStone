@@ -174,7 +174,7 @@ static inline bool mcp_aabb_contains_strict(mcp_aabb_t b, mcp_vector3_t p) {
 // these with c's min/max roles swapped — `c.x1 <= x0` — which would clip
 // a rightward move against a block behind you. The form below is the one
 // the working integrator used and the only one that produces correct
-// collisions, so it is the one that is pinned by tools/phys_test.cpp.)
+// collisions, so it is the one used.)
 //
 // `c` must already overlap `b` on the other two axes; that is what the
 // two early-outs test.

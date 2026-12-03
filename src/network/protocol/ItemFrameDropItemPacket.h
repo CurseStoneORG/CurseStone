@@ -31,6 +31,7 @@
 //   [Slot]   dropItem      // item the client had in the frame
 // (el orden z,y,x es el que usa la referencia de la era, no x,y,z)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -38,7 +39,7 @@
 
 namespace cursestone::network::protocol {
 
-class ItemFrameDropItemPacket : public DataPacket {
+class CS_API ItemFrameDropItemPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return ITEM_FRAME_DROP_ITEM_PACKET;

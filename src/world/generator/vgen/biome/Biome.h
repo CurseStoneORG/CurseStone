@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 
 #include "vgen/Vanilla.h"
@@ -34,24 +35,28 @@
 
 namespace vgen {
 
-class Feature;
-class BiomeDecorator;
-class BlockSource;
-class Random;
-class BlockPos;
-class PerlinSimplexNoise;
-class LevelStorage;
-class BlockVolume;
+class CS_API Feature;
+class CS_API BiomeDecorator;
+class CS_API BlockSource;
+class CS_API Random;
+class CS_API BlockPos;
+class CS_API PerlinSimplexNoise;
+class CS_API LevelStorage;
+class CS_API BlockVolume;
 
 typedef std::vector<MobSpawnerData> MobList;
 
-class Biome;
+class CS_API Biome;
 typedef std::unique_ptr<Biome> BiomePtr;
 
-class Biome {
+class CS_API Biome {
 public:
 
-	static const Color DEFAULT_WATER_COLOR, DEFAULT_UNDERWATER_COLOR;
+	// One declarator per line: MSVC exports only the first name of a
+	// multi-declarator declaration inside a dll-interface class and rejects
+	// the rest with C2487.
+	static const Color DEFAULT_WATER_COLOR;
+	static const Color DEFAULT_UNDERWATER_COLOR;
 
 	static const int MUTATED_OFFSET = 128;
 	static const int BIOMES_COUNT = 256;
@@ -214,7 +219,12 @@ public:
 	Unique<BiomeDecorator> decorator;
 	// Per-thread decorator view while a decorate() wrapper is on this
 	// thread's stack (see decorateImpl); null = the shared singleton.
-	inline static thread_local BiomeDecorator* decoView = nullptr;
+	// A function-local static rather than a member: MSVC cannot export TLS
+	// data from a dll-interface class (C2492).
+	static BiomeDecorator*& decoViewRef() {
+		static thread_local BiomeDecorator* view = nullptr;
+		return view;
+	}
 
 	Biome& setOddColor(int color);
 	Biome& setTemperatureAndDownfall(float temperature, float downfall);
@@ -289,7 +299,7 @@ public:
 	// The decorator view the per-chunk overrides must write: the
 	// thread-local clone while a decorate() is on this thread's stack,
 	// the shared singleton otherwise (constructors, init paths).
-	BiomeDecorator* deco() { return decoView ? decoView : decorator.get(); }
+	BiomeDecorator* deco() { return decoViewRef() ? decoViewRef() : decorator.get(); }
 	virtual void buildSurfaceAt(Random& random, BlockVolume& blocks, const BlockPos& pos, float depthValue, Height seaLevel);
 	struct SurfaceMats {
 		uint8_t top = 0;

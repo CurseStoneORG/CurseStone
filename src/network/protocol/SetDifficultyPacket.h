@@ -27,6 +27,7 @@
 //   [1 byte ID 0x35]
 //   [Int32 BE] difficulty (0=peaceful, 1=easy, 2=normal, 3=hard)
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -34,7 +35,7 @@
 
 namespace cursestone::network::protocol {
 
-class SetDifficultyPacket : public DataPacket {
+class CS_API SetDifficultyPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return SET_DIFFICULTY_PACKET;

@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 namespace cursestone {
-class TimeCommand : public Command {
+class CS_API TimeCommand : public Command {
   public:
     TimeCommand() : Command("time", "Set/quer time", "", "cursestone.command.time") {
     }

@@ -38,6 +38,7 @@
 // target selector (goalSelector2) runs first, then the movement
 // selector (goalSelector).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Goal.h"
 #include <cstddef>
 #include <memory>
@@ -45,9 +46,9 @@
 
 namespace cursestone::entity::ai {
 
-class Mob;
+class CS_API Mob;
 
-class GoalSelector {
+class CS_API GoalSelector {
   public:
     /// @brief Registers an owned goal: the selector deletes it.
     void addGoal(int32_t priority, std::unique_ptr<Goal> goal);

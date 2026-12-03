@@ -22,13 +22,14 @@
  */
 // WorldLoadEvent — world event.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "event/Event.h"
 #include <string>
 namespace cursestone::world {
-class World;
+class CS_API World;
 }
 namespace cursestone::event::world {
-class WorldLoadEvent : public Event {
+class CS_API WorldLoadEvent : public Event {
   public:
     cursestone::world::World* world;
     int chunk_x = 0, chunk_z = 0;

@@ -38,6 +38,7 @@
 // varints. Varint/LE encoding here desyncs the client parser (freeze on
 // "Generating terrain" + app crash).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <string>
@@ -46,7 +47,7 @@
 
 namespace cursestone::network::protocol {
 
-class UpdateAttributesPacket : public DataPacket {
+class CS_API UpdateAttributesPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return UPDATE_ATTRIBUTES_PACKET;

@@ -36,6 +36,7 @@
 // stdin handle (console handles are waitable, pipes need PeekNamedPipe),
 // so stop() stays responsive and no FILE lock is held while idle.
 #pragma once
+#include "cursestone/CsExport.h"
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -54,7 +55,7 @@
 #include <thread>
 #include "../utils/ThreadPort.h"
 namespace cursestone {
-class CommandReader {
+class CS_API CommandReader {
   public:
     using LineCallback = std::function<void(const std::string&)>;
     explicit CommandReader(LineCallback cb) : cb_(std::move(cb)) {

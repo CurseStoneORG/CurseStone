@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Horse — protocol-84 mob id 23 ("horse"). Passive mount mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the horse (protocol-84 id 23).
-struct Horse : MobType {
+struct CS_API Horse : MobType {
     static constexpr int32_t kId = 23;
     static constexpr const char* kName = "horse";
     static constexpr MobKind kKind = MobKind::Passive;

@@ -24,6 +24,7 @@
 // CompressBatchedTask — background zlib compression of a batch of
 // sub-packets. Run on the AsyncPool. C++.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "../scheduler/Task.h"
 #include "protocol/BatchPacket.h"
@@ -33,7 +34,7 @@
 
 namespace cursestone::network {
 
-class CompressBatchedTask : public scheduler::AsyncTask {
+class CS_API CompressBatchedTask : public scheduler::AsyncTask {
   public:
     using CompletionCb = std::function<void(std::vector<uint8_t>)>;
 

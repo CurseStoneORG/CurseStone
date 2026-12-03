@@ -36,6 +36,7 @@
 // Both keep their target while it stays alive and in range, and clear it
 // on stop (the era Mob cleared the attack target when the goal released).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Goal.h"
 #include "entity/ai/Mob.h"
 
@@ -43,7 +44,7 @@ namespace cursestone::entity::ai {
 
 /// @brief Base of the era target-goal family: no flags, sets the mob's
 ///        attack target.
-class TargetGoal : public Goal {
+class CS_API TargetGoal : public Goal {
   public:
     explicit TargetGoal(Mob& holder, float followRange)
         : holder_(holder), follow_range_(followRange) {}
@@ -61,7 +62,7 @@ class TargetGoal : public Goal {
 };
 
 /// @brief Era HurtByTargetGoal(mob, followRange).
-class HurtByTargetGoal final : public TargetGoal {
+class CS_API HurtByTargetGoal final : public TargetGoal {
   public:
     HurtByTargetGoal(Mob& holder, float followRange)
         : TargetGoal(holder, followRange) {}
@@ -70,7 +71,7 @@ class HurtByTargetGoal final : public TargetGoal {
 };
 
 /// @brief Era NearestAttackableTargetGoal(mob, followRange).
-class NearestAttackableTargetGoal final : public TargetGoal {
+class CS_API NearestAttackableTargetGoal final : public TargetGoal {
   public:
     NearestAttackableTargetGoal(Mob& holder, float followRange)
         : TargetGoal(holder, followRange) {}

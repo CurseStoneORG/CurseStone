@@ -36,6 +36,7 @@
 // just so PacketPool returns a non-null pointer and the network logger
 // stops warning "unknown packet".
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -43,7 +44,7 @@
 
 namespace cursestone::network::protocol {
 
-class MobArmorEquipmentPacket : public DataPacket {
+class CS_API MobArmorEquipmentPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return MOB_ARMOR_EQUIPMENT_PACKET;

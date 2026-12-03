@@ -22,6 +22,7 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "command/Command.h"
 
@@ -29,7 +30,7 @@
 
 namespace cursestone {
 
-class KillCommand : public Command {
+class CS_API KillCommand : public Command {
   public:
     KillCommand() : Command("kill", "Kill a player", "/kill <player>", "cursestone.command.kill") {
     }

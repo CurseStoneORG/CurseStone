@@ -32,12 +32,13 @@
 //   parent (field_20)    — the reconstruct chain.
 //   closed (field_24)    — the closed-set flag.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <cstdint>
 #include <cmath>
 
 namespace cursestone::entity::ai {
 
-struct PathNode {
+struct CS_API PathNode {
     int32_t xCoord = 0, yCoord = 0, zCoord = 0;
     float g = 0.0f;
     float h = 0.0f;

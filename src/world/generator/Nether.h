@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "world/generator/Generator.h"
 #include "world/generator/NeighborChunkIO.h"
 #include "vgen/VgenWorld.h"
@@ -40,7 +41,7 @@ namespace cursestone::world::generator {
 // feature half (fortresses, lava springs, fire, glowstone, mushrooms,
 // quartz ore) populates over a virtual 3x3 neighborhood exactly like the
 // overworld VgenSource does.
-class Nether : public Generator, public vgen::ITerrainFeed, public ISpillQueue {
+class CS_API Nether : public Generator, public vgen::ITerrainFeed, public ISpillQueue {
 public:
 	explicit Nether(int64_t seed);
 	~Nether() override;

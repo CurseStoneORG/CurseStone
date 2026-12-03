@@ -21,7 +21,7 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// MobAIManager — the per-world driver of the mob AI pass (docs/MOB_AI.md).
+// MobAIManager — the per-world driver of the mob AI pass.
 // Owned by its World and drained from World::tick(), it runs entirely on
 // the main thread inside a wall-clock budget. The pass is tiered: mobs
 // near players run the full era pipeline every tick (MobBrain::
@@ -33,6 +33,7 @@
 // World::moveMob() broadcasts, with the water splash effects riding on
 // top.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CurseStone.h" // brings in the `using World = world::World;` alias
 #include "entity/ai/MobBrain.h"
 #include <cstddef>
@@ -42,11 +43,11 @@
 
 namespace cursestone {
 namespace physics {
-struct BlockBox;
+struct CS_API BlockBox;
 }
 namespace entity::ai {
 
-class MobAIManager {
+class CS_API MobAIManager {
   public:
     /// @param owner the world whose mobs this manager drives; must
     ///        outlive the manager (World owns it as a member).

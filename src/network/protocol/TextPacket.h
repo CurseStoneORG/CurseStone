@@ -38,6 +38,7 @@
 //   TYPE_TIP        = 4
 //   TYPE_SYSTEM     = 5
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -46,7 +47,7 @@
 
 namespace cursestone::network::protocol {
 
-class TextPacket : public DataPacket {
+class CS_API TextPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return TEXT_PACKET;

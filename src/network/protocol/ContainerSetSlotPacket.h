@@ -30,6 +30,7 @@
 //   [Int16 BE] hotbarSlot   destination hotbar slot (creative only)
 //   [Slot]     item         the reference server Slot: id BE + count + damage BE + nbtLen LE + nbt
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -37,7 +38,7 @@
 
 namespace cursestone::network::protocol {
 
-class ContainerSetSlotPacket : public DataPacket {
+class CS_API ContainerSetSlotPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CONTAINER_SET_SLOT_PACKET;

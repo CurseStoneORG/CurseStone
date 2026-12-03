@@ -49,6 +49,7 @@
 // go through here now.
 // ============================================================
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "nbt/tag/Tag.h"
 #include "item/ItemStack.h"
@@ -77,30 +78,30 @@ constexpr const char* kNbtTag = "tag";
 // "ench" key removed rather than written as an empty list, so ordinary
 // items keep the exact byte layout they had before this module existed.
 // No-op if `entry` is not a CompoundTag.
-void itemStackToNbt(const ItemStack& stack, cursestone::nbt::Tag* entry);
+CS_API void itemStackToNbt(const ItemStack& stack, cursestone::nbt::Tag* entry);
 
 // Read a container entry back. Returns false when `entry` is not a
 // compound or holds no item (id == 0 or Count <= 0) — in that case `out` is
 // left empty. Otherwise id / meta / count / enchantments all come back.
-bool itemStackFromNbt(const cursestone::nbt::Tag* entry, ItemStack& out);
+CS_API bool itemStackFromNbt(const cursestone::nbt::Tag* entry, ItemStack& out);
 
 // Just the "ench" list of `entry`, decoded into `out` (which is NOT
 // cleared first: entries accumulate, which is what EnchantmentList::add
 // is for). Exposed for callers that already have the item fields, and for
 // the regression test.
-void enchantmentsFromNbt(const cursestone::nbt::Tag* entry, enchantment::EnchantmentList& out);
+CS_API void enchantmentsFromNbt(const cursestone::nbt::Tag* entry, enchantment::EnchantmentList& out);
 
 // Builds the little-endian network NBT compound that gives an item a
 // custom visible name on 0.15.10 clients: {display:{Name:"..."}}. The
 // returned blob goes verbatim into ItemStack::nbt; every slot writer
 // prefixes it with its u16 LE length (the era reference putSlot). An empty name
 // yields an empty blob (an unnamed item has no NBT at all).
-std::string buildDisplayNbt(const std::string& name);
+CS_API std::string buildDisplayNbt(const std::string& name);
 
 // Extracts the visible name back out of a buildDisplayNbt() blob — the
 // exact inverse, so plugins can identify custom-named tools (a
 // WorldEdit-style brush stick) through the item they hold. Returns ""
 // when the blob is empty or does not carry the {display:{Name}} shape.
-std::string readDisplayName(const std::string& nbt);
+CS_API std::string readDisplayName(const std::string& nbt);
 
 } // namespace cursestone::item

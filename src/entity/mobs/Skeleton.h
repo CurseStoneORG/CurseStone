@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Skeleton — protocol-84 mob id 34 ("skeleton"). Hostile undead mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the skeleton (protocol-84 id 34).
-struct Skeleton : MobType {
+struct CS_API Skeleton : MobType {
     static constexpr int32_t kId = 34;
     static constexpr const char* kName = "skeleton";
     static constexpr MobKind kKind = MobKind::Hostile;

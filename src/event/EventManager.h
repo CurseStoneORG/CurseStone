@@ -59,6 +59,7 @@
 // que un callback que los toque debe seguir corriendo en el hilo
 // principal.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "Event.h"
 #include "EventPriority.h"
 #include "HandlerList.h"
@@ -72,7 +73,7 @@
 
 namespace cursestone::event {
 
-class EventManager {
+class CS_API EventManager {
   public:
     static EventManager& get();
 

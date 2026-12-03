@@ -21,9 +21,10 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 namespace cursestone {
-class GamemodeCommand : public Command {
+class CS_API GamemodeCommand : public Command {
   public:
     GamemodeCommand() : Command("gamemode", "Set gamemode", "", "cursestone.command.gamemode") {
     }

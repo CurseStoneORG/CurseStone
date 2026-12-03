@@ -21,10 +21,11 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "command/Command.h"
 #include <string>
 namespace cursestone {
-class GiveCommand : public Command {
+class CS_API GiveCommand : public Command {
   public:
     GiveCommand() : Command("give", "Give items to a player", "", "cursestone.command.give") {
     }

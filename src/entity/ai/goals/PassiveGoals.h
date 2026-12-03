@@ -26,6 +26,7 @@
 // Ports of the same-named classes in
 // <minecraftpe/impl/entity/ai/goals/> (MCPE 0.8.1 decompile).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "entity/ai/Goal.h"
 #include "entity/ai/Mob.h"
 #include <cstdint>
@@ -35,7 +36,7 @@ namespace cursestone::entity::ai {
 
 /// @brief Era PanicGoal(mob, speedMultiplier): run from the last hurt
 ///        source to a random ground position (flag 1 = MOVE).
-class PanicGoal final : public Goal {
+class CS_API PanicGoal final : public Goal {
   public:
     PanicGoal(Mob& holder, float speedMultiplier)
         : holder_(holder), speed_multiplier_(speedMultiplier) {
@@ -55,7 +56,7 @@ class PanicGoal final : public Goal {
 /// @brief Era TemptGoal(mob, speedMultiplier, followItemIds,
 ///        scaredOfPlayerMovement): follow a player holding the tempting
 ///        item (flag 3 = MOVE|LOOK).
-class TemptGoal final : public Goal {
+class CS_API TemptGoal final : public Goal {
   public:
     TemptGoal(Mob& holder, float speedMultiplier,
               std::initializer_list<uint16_t> followItemIds,
@@ -88,7 +89,7 @@ class TemptGoal final : public Goal {
 
 /// @brief Era EatTileGoal(mob): the sheep grass-eating behavior (flag 7
 ///        = MOVE|LOOK|JUMP — nothing else may move the body).
-class EatTileGoal final : public Goal {
+class CS_API EatTileGoal final : public Goal {
   public:
     explicit EatTileGoal(Mob& holder) : holder_(holder) {
         setRequiredControlFlags(kControlMove | kControlLook | kControlJump);

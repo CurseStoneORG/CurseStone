@@ -28,6 +28,7 @@
 //   [Float BE] y
 //   [Float BE] z
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace cursestone::network::protocol {
 
-class RespawnPacket : public DataPacket {
+class CS_API RespawnPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return RESPAWN_PACKET;

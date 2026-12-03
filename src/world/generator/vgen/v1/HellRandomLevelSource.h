@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/Vanilla.h"
 #include "vgen/v1/LargeHellCaveFeature.h"
@@ -39,10 +40,10 @@ namespace HellGen {
 	static const int NOISE_SIZE_Z = CHUNKCOUNT_XZ + 1;
 }
 
-class BlockSource;
-class LevelChunk;
+class CS_API BlockSource;
+class CS_API LevelChunk;
 
-class HellRandomLevelSource {
+class CS_API HellRandomLevelSource {
 public:
 
 	struct ThreadData {

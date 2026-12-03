@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "MaterialType.h"
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class Material {
+class CS_API Material {
 public:
 
 	enum class Settings {

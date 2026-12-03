@@ -32,6 +32,7 @@
 // and the ChunkManager together without either of them including the
 // other's header.
 #pragma once
+#include "cursestone/CsExport.h"
 #include <stdint.h>
 #include <vector>
 #include "world/format/Chunk.h"
@@ -39,14 +40,14 @@
 namespace cursestone::world::generator {
 
 // One out-of-center block write, in virtual-volume index form.
-struct NeighborWrite {
+struct CS_API NeighborWrite {
         uint32_t index;
         uint8_t id;
         uint8_t data;
 };
 
 // Implemented by VgenSource: owns the per-chunk spill queues.
-class ISpillQueue {
+class CS_API ISpillQueue {
 public:
         virtual ~ISpillQueue() = default;
         // Store a write for a chunk that is not live yet; replayed by
@@ -68,7 +69,7 @@ public:
 };
 
 // Implemented by ChunkManager: delivers a neighbor-aimed write.
-class INeighborBlockSink {
+class CS_API INeighborBlockSink {
 public:
         virtual ~INeighborBlockSink() = default;
         // Write into the live chunk when one exists, queue the write

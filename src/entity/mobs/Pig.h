@@ -23,11 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Pig — protocol-84 mob id 12 ("pig"). Passive land mob that hatches from its own creative spawn egg.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "MobType.h"
 namespace cursestone::entity::mobs {
 
 /// @brief Registry descriptor for the pig (protocol-84 id 12).
-struct Pig : MobType {
+struct CS_API Pig : MobType {
     static constexpr int32_t kId = 12;
     static constexpr const char* kName = "pig";
     static constexpr MobKind kKind = MobKind::Passive;

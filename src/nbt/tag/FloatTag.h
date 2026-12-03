@@ -23,12 +23,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // FloatTag — NBT TAG_FLOAT value.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "Tag.h"
 
 namespace cursestone::nbt {
 
-class FloatTag : public Tag {
+class CS_API FloatTag : public Tag {
   public:
     explicit FloatTag(float v) : Tag(TAG_FLOAT), value(v) {}
     FloatTag(const char* name, float v) : Tag(TAG_FLOAT), value(v) {

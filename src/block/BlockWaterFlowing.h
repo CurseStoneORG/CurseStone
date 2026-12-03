@@ -21,11 +21,12 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BlockWater.h"
 #include "BlockIds.h"
 #include <string>
 namespace cursestone::block {
-class BlockWaterFlowing : public BlockWater {
+class CS_API BlockWaterFlowing : public BlockWater {
   public:
     uint8_t id() const override {
         return FLOWING_WATER;

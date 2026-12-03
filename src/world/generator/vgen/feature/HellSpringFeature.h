@@ -21,12 +21,13 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/Feature.h"
 
 namespace vgen {
 
-class HellSpringFeature : public Feature {
+class CS_API HellSpringFeature : public Feature {
 public:
 
 	HellSpringFeature(BlockID block, bool insideRock);

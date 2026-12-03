@@ -27,6 +27,7 @@
 // compile time, which keeps every registry query O(1) with zero runtime
 // initialization.
 #include "EntityTypes.h"
+#include "plugin/core/PluginRegistries.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -282,16 +283,11 @@ int8_t rowSlot(int32_t id) {
 
 } // namespace
 
-bool isValidMobType(int32_t id) {
+bool isValidBuiltinMobType(int32_t id) {
     return rowSlot(id) >= 0;
 }
 
-const char* mobTypeName(int32_t id) {
-    const int8_t slot = rowSlot(id);
-    return slot >= 0 ? kMobTypes[slot].name : nullptr;
-}
-
-bool mobTypeFromName(const std::string& name, int32_t* outId) {
+bool builtinMobTypeFromName(const std::string& name, int32_t* outId) {
     if (name.empty() || !outId)
         return false;
     const std::string key = asciiLower(name);
@@ -307,6 +303,49 @@ bool mobTypeFromName(const std::string& name, int32_t* outId) {
     return true;
 }
 
+bool isValidMobType(int32_t id) {
+    // Built-in table first (hot path, direct-indexed); plugin-registered
+    // types fall through to the extension registry (F5).
+    if (rowSlot(id) >= 0)
+        return true;
+    return registry::PluginRegistries::get().findEntityType(id) != nullptr;
+}
+
+const char* mobTypeName(int32_t id) {
+    const int8_t slot = rowSlot(id);
+    if (slot >= 0)
+        return kMobTypes[slot].name;
+    // Plugin-registered types: the registry's name strings are stable
+    // for the registration's lifetime (entries are never mutated), so
+    // the pointer can be handed out directly.
+    if (const auto* t = registry::PluginRegistries::get().findEntityType(id))
+        return t->name.c_str();
+    return nullptr;
+}
+
+bool mobTypeFromName(const std::string& name, int32_t* outId) {
+    if (name.empty() || !outId)
+        return false;
+    const std::string key = asciiLower(name);
+
+    const auto it = std::lower_bound(
+        kNameIndex.begin(), kNameIndex.end(), key,
+        [](const NameEntry& e, const std::string& k) {
+            return cstrCompare(e.name, k.c_str()) < 0;
+        });
+    if (it == kNameIndex.end() || cstrCompare(it->name, key.c_str()) != 0) {
+        // Plugin-registered types and aliases (F5 fall-through).
+        if (const auto* t = registry::PluginRegistries::get().findEntityTypeByName(name)) {
+            if (outId)
+                *outId = t->id;
+            return true;
+        }
+        return false;
+    }
+    *outId = it->id;
+    return true;
+}
+
 MobKind mobTypeKind(int32_t id) {
     const int8_t slot = rowSlot(id);
     return slot >= 0 ? kMobTypes[slot].kind : MobKind::Unknown;
@@ -314,7 +353,12 @@ MobKind mobTypeKind(int32_t id) {
 
 float mobMaxHealth(int32_t id) {
     const int8_t slot = rowSlot(id);
-    return slot >= 0 ? kMobMaxHealth[slot] : 0.0f;
+    if (slot >= 0)
+        return kMobMaxHealth[slot];
+    // Plugin-registered types seed health from their registration.
+    if (const auto* t = registry::PluginRegistries::get().findEntityType(id))
+        return t->maxHealth > 0.0f ? t->maxHealth : 20.0f;
+    return 0.0f;
 }
 
 MobProfile mobProfile(int32_t id) {

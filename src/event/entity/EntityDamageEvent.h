@@ -21,13 +21,14 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "event/Event.h"
 #include <string>
 #include "event/Cancellable.h"
 
 namespace cursestone::entity {
-class Entity;
+class CS_API Entity;
 }
 
 namespace cursestone::event::entity {
@@ -49,7 +50,7 @@ enum class DamageCause {
     MAGIC = 12,      // Potion damage, such as poison, wither, or harming.
 };
 
-class EntityDamageEvent : public Event, public Cancellable {
+class CS_API EntityDamageEvent : public Event, public Cancellable {
   public:
     cursestone::entity::Entity* entity;
     float amount = 0.0f;

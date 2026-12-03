@@ -22,18 +22,19 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/BoundingBox.h"
 #include "vgen/structure/StructurePiece.h"
 
 namespace vgen {
 
-class Level;
-class Random;
-class CompoundTag;
+class CS_API Level;
+class CS_API Random;
+class CS_API CompoundTag;
 enum class StructureFeatureType : int8_t;
 
-class StructureStart {
+class CS_API StructureStart {
 public:
 
 	StructureStart(int x, int z)
@@ -41,6 +42,12 @@ public:
 		, chunkZ(z){
 
 	}
+
+	// Owns its pieces through a vector of unique_ptr, so a copy is never
+	// valid. MSVC generates the exported implicit copy assignment of a
+	// dll-interface class and rejects the body it instantiates (C2280).
+	StructureStart(const StructureStart&) = delete;
+	StructureStart& operator=(const StructureStart&) = delete;
 
 	virtual ~StructureStart() {
 	}

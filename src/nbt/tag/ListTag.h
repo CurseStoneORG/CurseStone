@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ListTag — NBT TAG_List (homogeneous children, no per-child names).
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include <cstddef>
 #include <vector>
@@ -31,7 +32,7 @@
 
 namespace cursestone::nbt {
 
-class ListTag : public Tag {
+class CS_API ListTag : public Tag {
   public:
     explicit ListTag(TagType element_type) : Tag(TAG_LIST), element_type(element_type) {}
     ListTag(const char* name, TagType element_type) : Tag(TAG_LIST), element_type(element_type) {
@@ -48,12 +49,12 @@ class ListTag : public Tag {
 
 // Append a child. The list takes ownership of `child` on success
 // (returns true); on failure the caller keeps ownership.
-bool append(Tag* list, Tag* child);
+CS_API bool append(Tag* list, Tag* child);
 
 // Number of children (0 for a non-list or missing tag).
-size_t size(const Tag* list);
+CS_API size_t size(const Tag* list);
 
 // Child at `index`, nullptr when out of range or not a list.
-const Tag* at(const Tag* list, size_t index);
+CS_API const Tag* at(const Tag* list, size_t index);
 
 } // namespace cursestone::nbt

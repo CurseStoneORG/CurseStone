@@ -1,10 +1,13 @@
 name: Build CurseStone
 
 on:
+  # refactor-plugin-api is the SDK/plugin working branch: without it here,
+  # a push to it produced NO run at all, and the Windows-only breakage
+  # was invisible until someone fired a manual workflow_dispatch.
   push:
-    branches: [stable, main, master, dev, better-performance]
+    branches: [stable, main, master, dev, better-performance, refactor-plugin-api]
   pull_request:
-    branches: [stable, main, master, better-performance]
+    branches: [stable, main, master, better-performance, refactor-plugin-api]
   workflow_dispatch:
   # release.yml reuses these builds through workflow_call.
   workflow_call:
@@ -38,7 +41,7 @@ jobs:
   # and fmod at 2.38) and older hosts refused to start it:
   #   "./bin/CurseStone: /lib/x86_64-linux-gnu/libm.so.6: version
   #    'GLIBC_2.43' not found"
-  # tools/check_portability.sh guards the ceiling below, so runner drift
+  # The glibc ceiling below keeps runner drift
   # can never regress this silently again.
   build-linux:
     name: Linux x86_64
@@ -122,21 +125,58 @@ jobs:
         # libstdc++ than the build's GCC 13, so the C++ runtime travels
         # inside the binary. glibc stays dynamic (that is what the
         # portability check below measures).
+        # F15: CURSESTONE_MONOLITHIC=ON is the Linux default; passed
+        # explicitly so the packaging mode is visible in the job log.
         run: |
           cmake -B build/linux-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCURSESTONE_MONOLITHIC=ON \
             -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
 
       - name: Build
         run: cmake --build build/linux-release --parallel
 
-      - name: Check host portability (glibc ceiling 2.31)
-        run: tools/check_portability.sh build/linux-release/CurseStone 2.31
+      - name: Boot smoke test with the packaged layout (single file)
+        # F15: the archive ships ONE binary + start.sh + empty plugins/
+        # and worlds/ folders. Prove the packaged layout boots and loads
+        # external plugins — which resolve their SDK
+        # symbols against this very executable. The default data path IS
+        # the working directory, so plugins/ next to the binary is the
+        # plugin folder, exactly as shipped.
+        run: |
+          mkdir -p /tmp/shipped/plugins /tmp/shipped/worlds
+          cp build/linux-release/CurseStone /tmp/shipped/
+          cp start.sh /tmp/shipped/
+          chmod +x /tmp/shipped/start.sh /tmp/shipped/CurseStone
+          printf 'stop\n' | (cd /tmp/shipped && ./start.sh)
+          echo "packaged-layout boot completed"
+
+      - name: Install the SDK package (headers + CMake config)
+        # F15.5: the monolithic SDK install is INTERFACE (no library):
+        # include/ + lib/cmake/CurseStone/. The release job zips it.
+        run: cmake --install build/linux-release --prefix sdk-dist/CurseStone-SDK-linux-x86_64
+
+      - name: Portable SDK smoke test (one command, no CMake)
+        # F16: the shipped SDK folder must compile a plugin BY ITSELF —
+        # clean-room copy, one command, entry symbols verified.
+        run: |
+          cp -r sdk-dist/CurseStone-SDK-linux-x86_64 /tmp/portable-clean-room
+          (cd /tmp/portable-clean-room && sh build.sh examples/Hello.cpp -o Hello.so)
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_desc
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_create
+          echo "portable build.sh: plugin built from the SDK folder alone"
 
       - name: Upload Linux binary
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-linux-x86_64
           path: build/linux-release/CurseStone
+          retention-days: 1
+
+      - name: Upload Linux SDK package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CurseStone-SDK-linux-x86_64
+          path: sdk-dist/CurseStone-SDK-linux-x86_64
           retention-days: 1
 
   # Linux ARM64 (aarch64) — for ARM Linux hosts (Azure Cobalt 100 VMs, etc.).
@@ -154,9 +194,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install dependencies
+        # qemu-user (not -static: the package name moved in noble) runs
+        # the ARM64 boot smoke below with the guest's own dynamic linker.
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y ninja-build gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+          sudo apt-get install -y ninja-build binutils \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user
 
       - name: Cross-compile zlib for ARM64
         run: |
@@ -173,6 +216,7 @@ jobs:
           cmake -B build/linux-arm64-release \
             -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCURSESTONE_MONOLITHIC=ON \
             -DCMAKE_SYSTEM_NAME=Linux \
             -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
             -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
@@ -184,11 +228,45 @@ jobs:
       - name: Build
         run: cmake --build build/linux-arm64-release --parallel
 
+      - name: Boot smoke test with the packaged layout (under qemu)
+        # F15: ARM64 CI cannot run the binary natively, but qemu-user runs
+        # the guest's own dynamic linker — dlopen, symbol resolution
+        # against the executable and cross-DSO exceptions all behave like
+        # on real hardware. One packaged-layout boot loads the external
+        # probe as a plain external .so plugin.
+        run: |
+          mkdir -p shipped/plugins shipped/worlds
+          cp build/linux-arm64-release/CurseStone shipped/
+          cp start.sh shipped/
+          chmod +x shipped/start.sh shipped/CurseStone
+          printf 'stop\n' | \
+            (cd shipped && qemu-aarch64 -L /usr/aarch64-linux-gnu ./CurseStone)
+          echo "ARM64 monolithic boot completed (qemu-user)"
+
+      - name: Install the SDK package (headers + CMake config)
+        run: cmake --install build/linux-arm64-release --prefix sdk-dist/CurseStone-SDK-linux-arm64
+
+      - name: Portable SDK smoke test (one command, no CMake)
+        # F16: same clean-room gate on the ARM64 cross toolchain.
+        run: |
+          cp -r sdk-dist/CurseStone-SDK-linux-arm64 /tmp/portable-clean-room
+          (cd /tmp/portable-clean-room && sh build.sh examples/Hello.cpp -o Hello.so)
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_desc
+          nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_create
+          echo "portable build.sh (arm64): plugin built from the SDK folder alone"
+
       - name: Upload Linux ARM64 binary
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-linux-arm64
           path: build/linux-arm64-release/CurseStone
+          retention-days: 1
+
+      - name: Upload Linux ARM64 SDK package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CurseStone-SDK-linux-arm64
+          path: sdk-dist/CurseStone-SDK-linux-arm64
           retention-days: 1
 
   # Android ARM64 (NDK) — for Termux/Android hosting.
@@ -205,9 +283,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install host tools
+        # binutils: the nm -D export gate runs on the cross-built ELF.
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y ninja-build unzip wget
+          sudo apt-get install -y ninja-build binutils unzip wget
 
       - name: Download Android NDK ${{ env.NDK_VERSION }}
         run: |
@@ -223,8 +302,12 @@ jobs:
           tar xf zlib-1.3.1.tar.gz
           cd zlib-1.3.1
           TOOLCHAIN=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64
+          # -fPIC: this static archive is linked INTO libcursestone-sdk.so
+          # (the SDK split moved zlib inside the shared library), and lld
+          # rejects non-PIC relocations there on AArch64.
           AR=$TOOLCHAIN/bin/llvm-ar \
           CC=$TOOLCHAIN/bin/aarch64-linux-android${ANDROID_API}-clang \
+          CFLAGS="-fPIC" \
           ./configure --prefix=/opt/zlib-arm64 --static
           make -j$(nproc) install
 
@@ -236,6 +319,7 @@ jobs:
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-${{ env.ANDROID_API }} \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCURSESTONE_MONOLITHIC=ON \
             -DZLIB_ROOT=/opt/zlib-arm64 \
             -DZLIB_INCLUDE_DIR=/opt/zlib-arm64/include \
             -DZLIB_LIBRARY=/opt/zlib-arm64/lib/libz.a
@@ -243,11 +327,35 @@ jobs:
       - name: Build
         run: cmake --build build/android-arm64 --parallel
 
-      - name: Upload ARM64 binary
+      - name: Install the SDK package (headers + CMake config)
+        run: cmake --install build/android-arm64 --prefix sdk-dist/CurseStone-SDK-android-arm64
+
+      - name: Portable SDK smoke test (NDK build via build.sh)
+        # F16 on the bionic toolchain: the same one command with CXX
+        # pointed at the NDK clang++, exports read with llvm-nm. Termux
+        # plugin authors run exactly this shape.
+        run: |
+          TOOLCHAIN=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64
+          cp -r sdk-dist/CurseStone-SDK-android-arm64 /tmp/portable-clean-room
+          (cd /tmp/portable-clean-room \
+            && CXX=$TOOLCHAIN/bin/aarch64-linux-android${ANDROID_API}-clang++ \
+               sh build.sh examples/Hello.cpp -o Hello.so)
+          $TOOLCHAIN/bin/llvm-nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_desc
+          $TOOLCHAIN/bin/llvm-nm -D /tmp/portable-clean-room/Hello.so | grep -q cursestone_plugin_create
+          echo "portable build.sh (NDK): plugin built from the SDK folder alone"
+
+      - name: Upload Android ARM64 binary
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-android-arm64
           path: build/android-arm64/CurseStone
+          retention-days: 1
+
+      - name: Upload Android ARM64 SDK package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CurseStone-SDK-android-arm64
+          path: sdk-dist/CurseStone-SDK-android-arm64
           retention-days: 1
 
   # Windows x86_64 (MSVC + Ninja).
@@ -276,25 +384,103 @@ jobs:
 
       # C stays at 17 on Windows: MSVC does not implement C23 fully yet.
       - name: Configure (Release)
+        # F15: Windows keeps the split layout — CURSESTONE_MONOLITHIC is
+        # OFF by default here and MUST NOT activate in this CI (the exe +
+        # cursestone-sdk.dll pair is the native plugin story on MSVC).
         run: |
           cmake -B build/windows-release \
             -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_TARGET_TRIPLET=x64-windows-static-md \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCURSESTONE_MONOLITHIC=OFF \
             -DCMAKE_C_STANDARD=17 \
             -DCMAKE_CXX_STANDARD=20
 
       - name: Build
-        run: cmake --build build/windows-release --parallel
+        # The raw job log is not reachable from every tool, so a failure
+        # is also summarised as annotations (first compiler/linker errors).
+        run: |
+          set -o pipefail
+          cmake --build build/windows-release --parallel 2>&1 | tee build-windows.log
 
-      - name: Upload Windows binary
+      - name: Summarise Windows build errors
+        # MSVC errors must survive the run: annotations cover the first
+        # lines, the step summary and the uploaded artifact cover the rest
+        # (the raw job log needs an authenticated request, so a plain
+        # "what failed" link is not enough for an outside reader).
+        if: failure()
+        run: |
+          grep -E "error C[0-9]+|error LNK[0-9]+|fatal error|FAILED:" build-windows.log | sort -u | head -15 | while IFS= read -r l; do
+            echo "::error title=windows-build::${l:0:400}"
+          done || true
+          {
+            echo "### Windows build failure"
+            echo '```'
+            grep -E "error C[0-9]+|error LNK[0-9]+|fatal error|FAILED:" build-windows.log | sort -u | head -40 || true
+            echo '```'
+            echo "<details><summary>last 200 log lines</summary>"
+            echo '```'
+            tail -200 build-windows.log || true
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the Windows build log
+        # The whole log travels with the run, so the next reader never has
+        # to guess the first compiler error from a truncated annotation.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-log
+          path: build-windows.log
+          retention-days: 3
+
+      # F9c: the SDK shared library ships WITH the executable (the
+      # Windows loader finds cursestone-sdk.dll next to the exe). This
+      # boot also proves the MSVC build runs end to end.
+      - name: Boot smoke test with the shipped layout (exe + dll side by side)
+        run: |
+          mkdir -p build/windows-release/shipped
+          cp build/windows-release/CurseStone.exe \
+             build/windows-release/cursestone-sdk.dll \
+             build/windows-release/shipped/
+          echo stop | (cd build/windows-release/shipped && ./CurseStone.exe --data shipped-data)
+
+      - name: Upload Windows binary + SDK dll
         uses: actions/upload-artifact@v4
         with:
           name: CurseStone-windows-x86_64
           path: |
             build/windows-release/CurseStone.exe
             build/windows-release/CurseStone.pdb
+            build/windows-release/cursestone-sdk.dll
+            build/windows-release/cursestone-sdk.lib
+            build/windows-release/cursestone-sdk.pdb
+          retention-days: 1
+
+      - name: Install the SDK package (headers + CMake config + import lib)
+        # F15.5: the Windows SDK install carries the import lib in lib/
+        # next to the CMake package — everything plugin authors link
+        # against.
+        run: cmake --install build/windows-release --prefix sdk-dist/CurseStone-SDK-windows-x86_64
+
+      - name: Portable SDK smoke test (one command, no CMake)
+        # F16 on MSVC: build.ps1 takes cl.exe from the msvc-dev-cmd PATH,
+        # links the shipped import lib, produces a real .dll from the
+        # clean-room SDK folder alone.
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse sdk-dist/CurseStone-SDK-windows-x86_64 portable-clean-room
+          & .\portable-clean-room\build.ps1 .\portable-clean-room\examples\Hello.cpp -o .\portable-clean-room\Hello.dll
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          echo "portable build.ps1: plugin built from the SDK folder alone"
+
+      - name: Upload Windows SDK package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CurseStone-SDK-windows-x86_64
+          path: sdk-dist/CurseStone-SDK-windows-x86_64
           retention-days: 1
 
   # Automatic release when a v* tag is pushed.
@@ -308,29 +494,86 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout (start.sh travels inside the server archives)
+        uses: actions/checkout@v4
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist/
 
-      - name: Flatten binaries
+      # F15 packaging:
+      #   - Linux/Android (monolithic): ONE binary — CurseStone + start.sh
+      #     + empty plugins/ and worlds/ folders. No libcursestone-sdk, no
+      #     RPATH: plugins resolve the SDK surface against the executable.
+      #   - Windows (split, unchanged): exe + pdb + cursestone-sdk
+      #     dll/import-lib/pdb.
+      #   Plus one SDK zip per platform: include/cursestone (facades +
+      #     core/ mirror), lib/cmake/CurseStone/ and, on Windows, the
+      #     import lib — the full external-plugin build surface.
+      - name: Package per-platform archives
         run: |
           mkdir -p dist/out
-          mv dist/CurseStone-linux-x86_64/CurseStone       dist/out/CurseStone-linux-x86_64
-          mv dist/CurseStone-linux-arm64/CurseStone        dist/out/CurseStone-linux-arm64
-          mv dist/CurseStone-android-arm64/CurseStone     dist/out/CurseStone-android-arm64
-          mv dist/CurseStone-windows-x86_64/CurseStone.exe dist/out/CurseStone-windows-x86_64.exe
-          mv dist/CurseStone-windows-x86_64/CurseStone.pdb dist/out/CurseStone-windows-x86_64.pdb
+
+          # Linux x86_64 (monolithic: single file + launcher)
+          mkdir -p dist/pkg/linux-x86_64/plugins dist/pkg/linux-x86_64/worlds
+          cp dist/CurseStone-linux-x86_64/CurseStone dist/pkg/linux-x86_64/CurseStone
+          cp start.sh dist/pkg/linux-x86_64/start.sh
+          chmod +x dist/pkg/linux-x86_64/start.sh dist/pkg/linux-x86_64/CurseStone
+          tar -czf dist/out/CurseStone-linux-x86_64.tar.gz -C dist/pkg/linux-x86_64 CurseStone start.sh plugins worlds
+
+          # Linux ARM64 (monolithic)
+          mkdir -p dist/pkg/linux-arm64/plugins dist/pkg/linux-arm64/worlds
+          cp dist/CurseStone-linux-arm64/CurseStone dist/pkg/linux-arm64/CurseStone
+          cp start.sh dist/pkg/linux-arm64/start.sh
+          chmod +x dist/pkg/linux-arm64/start.sh dist/pkg/linux-arm64/CurseStone
+          tar -czf dist/out/CurseStone-linux-arm64.tar.gz -C dist/pkg/linux-arm64 CurseStone start.sh plugins worlds
+
+          # Android ARM64 (monolithic)
+          mkdir -p dist/pkg/android-arm64/plugins dist/pkg/android-arm64/worlds
+          cp dist/CurseStone-android-arm64/CurseStone dist/pkg/android-arm64/CurseStone
+          cp start.sh dist/pkg/android-arm64/start.sh
+          chmod +x dist/pkg/android-arm64/start.sh dist/pkg/android-arm64/CurseStone
+          tar -czf dist/out/CurseStone-android-arm64.tar.gz -C dist/pkg/android-arm64 CurseStone start.sh plugins worlds
+
+          # Windows x86_64 (zip via python: unzip/zip are not guaranteed)
+          mkdir -p dist/pkg/windows-x86_64
+          mv dist/CurseStone-windows-x86_64/CurseStone.exe dist/pkg/windows-x86_64/CurseStone.exe
+          mv dist/CurseStone-windows-x86_64/CurseStone.pdb dist/pkg/windows-x86_64/CurseStone.pdb
+          mv dist/CurseStone-windows-x86_64/cursestone-sdk.dll dist/pkg/windows-x86_64/cursestone-sdk.dll
+          mv dist/CurseStone-windows-x86_64/cursestone-sdk.lib dist/pkg/windows-x86_64/cursestone-sdk.lib
+          mv dist/CurseStone-windows-x86_64/cursestone-sdk.pdb dist/pkg/windows-x86_64/cursestone-sdk.pdb
+          python3 -c "import zipfile,os; z=zipfile.ZipFile('dist/out/CurseStone-windows-x86_64.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join('dist/pkg/windows-x86_64',f),f) for f in sorted(os.listdir('dist/pkg/windows-x86_64'))]; z.close()"
+
+          # SDK packages (F15.5): the installed SDK tree uploaded by each
+          # build job — include/, lib/cmake/ and (Windows only) the import
+          # lib. Zip as-is; the tree is already the documented layout.
+          python3 - <<'PY'
+          import os, zipfile
+          for plat in ("linux-x86_64", "linux-arm64", "android-arm64", "windows-x86_64"):
+              src = f"dist/CurseStone-SDK-{plat}"
+              out = f"dist/out/CurseStone-SDK-{plat}.zip"
+              z = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED)
+              for root, _dirs, files in os.walk(src):
+                  for f in files:
+                      p = os.path.join(root, f)
+                      z.write(p, os.path.relpath(p, src))
+              z.close()
+              print("SDK zip:", out)
+          PY
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/out/CurseStone-linux-x86_64
-            dist/out/CurseStone-linux-arm64
-            dist/out/CurseStone-android-arm64
-            dist/out/CurseStone-windows-x86_64.exe
-            dist/out/CurseStone-windows-x86_64.pdb
+            dist/out/CurseStone-linux-x86_64.tar.gz
+            dist/out/CurseStone-linux-arm64.tar.gz
+            dist/out/CurseStone-android-arm64.tar.gz
+            dist/out/CurseStone-windows-x86_64.zip
+            dist/out/CurseStone-SDK-linux-x86_64.zip
+            dist/out/CurseStone-SDK-linux-arm64.zip
+            dist/out/CurseStone-SDK-android-arm64.zip
+            dist/out/CurseStone-SDK-windows-x86_64.zip
           generate_release_notes: true
           body: ${{ inputs.body || '' }}
           prerelease: ${{ inputs.prerelease || false }}

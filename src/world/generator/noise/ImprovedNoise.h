@@ -29,14 +29,15 @@
 // (SSMGAlt/PocketEdition). Los offsets xo/yo/zo y la tabla p[512] salen del
 // MersenneRandom, exactamente como en el original.
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "world/generator/noise/Synth.h"
 
 namespace cursestone::world::generator {
 
-class MersenneRandom;
+class CS_API MersenneRandom;
 
-class ImprovedNoise : public Synth {
+class CS_API ImprovedNoise : public Synth {
   public:
     ImprovedNoise();
 

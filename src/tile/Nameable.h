@@ -22,9 +22,10 @@
  */
 // Nameable — tile that has a custom name (chest with custom name).
 #pragma once
+#include "cursestone/CsExport.h"
 #include <string>
 namespace cursestone::tile {
-class Nameable {
+class CS_API Nameable {
   public:
     virtual ~Nameable() = default;
     virtual const std::string& getName() const {

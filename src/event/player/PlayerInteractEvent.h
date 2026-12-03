@@ -23,15 +23,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // PlayerInteractEvent.h — ported from the reference server API
 #pragma once
+#include "cursestone/CsExport.h"
 #include "PlayerEvent.h"
 #include "../Cancellable.h"
 #include "../../item/ItemStack.h"
 namespace cursestone {
-class Player;
+class CS_API Player;
 }
 
 namespace cursestone::event::player {
-class PlayerInteractEvent : public PlayerEvent, public Cancellable {
+class CS_API PlayerInteractEvent : public PlayerEvent, public Cancellable {
   public:
     static constexpr int LEFT_CLICK_BLOCK = 0;
     static constexpr int RIGHT_CLICK_BLOCK = 1;

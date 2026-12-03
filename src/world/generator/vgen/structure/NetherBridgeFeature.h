@@ -21,6 +21,7 @@
  *
  */
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/structure/StructureFeature.h"
 #include "vgen/structure/StructureStart.h"
@@ -28,7 +29,7 @@
 
 namespace vgen {
 
-class NetherBridgeFeature : public StructureFeature {
+class CS_API NetherBridgeFeature : public StructureFeature {
 
 	typedef std::vector<MobSpawnerData> MobList;
 
@@ -56,7 +57,7 @@ private:
 	std::mutex positionMutex;
 };
 
-class NetherBridgeStart : public StructureStart {
+class CS_API NetherBridgeStart : public StructureStart {
 
 public:
 

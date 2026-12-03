@@ -22,13 +22,14 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 #include "vgen/Vanilla.h"
 
 namespace vgen {
 
-class RoofTreeFeature : public TreeFeature {
+class CS_API RoofTreeFeature : public TreeFeature {
 public:
 
 	RoofTreeFeature(Entity* placer);

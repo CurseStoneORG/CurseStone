@@ -29,6 +29,7 @@
 //   [Int32 BE] y
 //   [Int32 BE] z
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "DataPacket.h"
 #include <vector>
@@ -36,7 +37,7 @@
 
 namespace cursestone::network::protocol {
 
-class SetSpawnPositionPacket : public DataPacket {
+class CS_API SetSpawnPositionPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return SET_SPAWN_POSITION_PACKET;

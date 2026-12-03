@@ -24,11 +24,12 @@
 // /command/Command. Subclasses define execute() which is invoked by
 // SimpleCommandMap when a player or the console types /<name>.
 #pragma once
+#include "cursestone/CsExport.h"
 #include "CommandSender.h"
 #include <string>
 #include <vector>
 namespace cursestone {
-class Command {
+class CS_API Command {
   public:
     // `permission` es el nodo de permiso que el emisor debe tener para
     // poder ejecutar este comando. VACIO = cualquiera puede ejecutarlo

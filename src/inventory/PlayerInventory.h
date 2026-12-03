@@ -33,6 +33,7 @@
 //
 // The "held slot" is the currently selected hotbar index (0..8).
 #pragma once
+#include "cursestone/CsExport.h"
 #include "BaseInventory.h"
 #include <array>
 namespace cursestone::inventory {
@@ -45,7 +46,7 @@ static constexpr int PLAYER_INV_ARMOR_COUNT = 4;
 static constexpr int PLAYER_INV_TOTAL = PLAYER_INV_MAIN_SIZE + PLAYER_INV_ARMOR_COUNT; // 40
 static constexpr int PLAYER_INV_HOTBAR_SIZE = 9;
 
-class PlayerInventory : public BaseInventory {
+class CS_API PlayerInventory : public BaseInventory {
   public:
     // Backward-compat constants.
     static constexpr int SIZE = PLAYER_INV_MAIN_SIZE;         // 36
@@ -84,9 +85,19 @@ class PlayerInventory : public BaseInventory {
             return;
         itemInHandIndex_ = index;
         if (slotMapping < 0 || slotMapping >= SIZE) {
-            // Client selected a blank slot (wire byte 255): unlink the
-            // position so it renders as an empty hand.
-            hotbar_[index] = -1;
+            // Client selected a blank slot (wire byte 255): the position
+            // links its OWN slot — the same fallback every inventory
+            // resync sends on the wire (the 0.15.10 client copies link
+            // values verbatim into FillingContainer::linked[] and
+            // getItem(-1) yields an empty hand there). Slot index renders
+            // empty exactly like a blank link (slot index is empty
+            // whenever the client unlinked the position), and keeping a
+            // REAL link on the server means a refill of that slot — a
+            // ground pickup landing back in it — becomes the position's
+            // held item again instead of reading getItem(-1) as an empty
+            // hand (the bow stopped firing after a pickup until the
+            // holder re-selected a slot).
+            hotbar_[index] = index;
             return;
         }
         // If another position already links the mapped slot, swap the two

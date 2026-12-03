@@ -36,12 +36,13 @@
 //   clipRay()  — Level::clip()/AABB::clip(): what block does this
 //                segment hit, on which face, and exactly where?
 //
-// Keeping these dependency-free is deliberate: tools/phys_test.cpp links
+// Keeping these dependency-free is deliberate: a standalone check can link
 // ONLY Physics.cpp + the math headers and checks the numbers, instead of
 // re-implementing the algorithm next to the real one (the way the
 // dropped-item integrator used to be duplicated inline in World.cpp).
 // ============================================================
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "CurseStone.h" // cursestone::math aliases
 #include <cstdint>
@@ -55,7 +56,7 @@ namespace cursestone::physics {
 // coordinates it came from — those coordinates are what makes a ray hit
 // usable (breaking/placing/interacting all need the block, not just the
 // point). Air and every walk-through block simply never show up here.
-struct BlockBox {
+struct CS_API BlockBox {
     int32_t x = 0, y = 0, z = 0;
     mcp_aabb_t box{};
 };
@@ -64,7 +65,7 @@ struct BlockBox {
 // applied (each component clipped down to the free gap against whatever
 // it ran into). The three `clipped_*` flags are the caller's cue to
 // cancel that motion component, exactly as Entity::move() does.
-struct MotionResult {
+struct CS_API MotionResult {
     mcp_vector3_t motion{};
     bool on_ground = false;
     bool clipped_x = false;

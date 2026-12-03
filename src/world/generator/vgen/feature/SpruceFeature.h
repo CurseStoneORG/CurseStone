@@ -22,12 +22,13 @@
  */
 
 #pragma once
+#include "cursestone/CsExport.h"
 
 #include "vgen/feature/TreeFeature.h"
 
 namespace vgen {
 
-class SpruceFeature : public TreeFeature {
+class CS_API SpruceFeature : public TreeFeature {
 public:
 
 	SpruceFeature(Entity* manuallyPlaced = nullptr);
