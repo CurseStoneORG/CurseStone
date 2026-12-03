@@ -59,6 +59,8 @@ def main():
     if not perf_only:
         for key in ("world_digest", "wire_digest", "deterministic"):
             b, a = before.get(key), after.get(key)
+            if b is None and a is None:
+                continue # key not recorded by either run's workbench
             status = "OK" if b == a else "MISMATCH"
             print(f"{key:14} before={b} after={a} [{status}]")
             if b != a:

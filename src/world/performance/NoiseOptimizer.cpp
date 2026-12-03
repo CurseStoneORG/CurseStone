@@ -302,6 +302,13 @@ double benchBurst(Fn fn, BenchParams& b, int iters) {
         .count();
 }
 
+// Scores a candidate as the MIN of its round bursts. Under pool
+// oversubscription (generation workers boot beside the tune) every
+// candidate's bursts see random preemption; the minimum is the standard
+// estimator for the noise-free runtime and the only score that treats
+// short and long candidates symmetrically — a median systematically
+// favors the candidate whose bursts preemption hurts least.
+
 void selectKernels() {
     // Testing escape hatch: forces the scalar path so equivalence checks
     // can compare vector vs scalar output with the same binary.
@@ -321,9 +328,9 @@ void selectKernels() {
     // loses to plain scalar there, while it wins on others; ARM parts
     // differ again. The tune lands on the right answer per machine.
 
-    constexpr int k3dIters = 240;  // 5x17x5 region per iteration
-    constexpr int k2dIters = 1500; // 5x5 region per iteration
-    constexpr int kRounds = 3;
+    constexpr int k3dIters = 400;   // 5x17x5 region per iteration
+    constexpr int k2dIters = 5000;  // 5x5 region per iteration
+    constexpr int kRounds = 5;
 
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
     struct C3 {
@@ -356,16 +363,23 @@ void selectKernels() {
         {"avx2", &readArea3D_avx2, guard3D(&readArea3D_avx2)},
         {"avx2-ng", &readArea3D_avx2_ng, guard3D(&readArea3D_avx2_ng)},
     };
-    double best3[3] = {1e300, 1e300, 1e300};
+    double best3[3][kRounds];
+    for (size_t c = 0; c < 3; ++c)
+        for (int r = 0; r < kRounds; ++r)
+            best3[c][r] = 1e300;
     for (int round = 0; round < kRounds; ++round) {
         for (size_t c = 0; c < 3; ++c) {
             if (!cand3[c].guarded)
                 continue;
-            best3[c] = std::min(best3[c], benchBurst(cand3[c].fn, b3, k3dIters));
+            best3[c][round] = benchBurst(cand3[c].fn, b3, k3dIters);
         }
     }
+    auto scoreOf = [](double* v) {
+        return *std::min_element(v, v + kRounds);
+    };
+    const double m3 = scoreOf(best3[0]);
     for (size_t c = 1; c < 3; ++c) {
-        if (cand3[c].guarded && best3[c] < best3[0]) {
+        if (cand3[c].guarded && scoreOf(best3[c]) < m3) {
             k3d = cand3[c].fn;
             k3Name = cand3[c].name;
             break; // keep the first (fastest measured) winner
@@ -391,16 +405,20 @@ void selectKernels() {
         {"avx2", &readArea2D_avx2, guard2D(&readArea2D_avx2)},
         {"avx2-ng", &readArea2D_avx2_ng, guard2D(&readArea2D_avx2_ng)},
     };
-    double best2[3] = {1e300, 1e300, 1e300};
+    double best2[3][kRounds];
+    for (size_t c = 0; c < 3; ++c)
+        for (int r = 0; r < kRounds; ++r)
+            best2[c][r] = 1e300;
     for (int round = 0; round < kRounds; ++round) {
         for (size_t c = 0; c < 3; ++c) {
             if (!cand2[c].guarded)
                 continue;
-            best2[c] = std::min(best2[c], benchBurst(cand2[c].fn, b2, k2dIters));
+            best2[c][round] = benchBurst(cand2[c].fn, b2, k2dIters);
         }
     }
+    const double m2 = scoreOf(best2[0]);
     for (size_t c = 1; c < 3; ++c) {
-        if (cand2[c].guarded && best2[c] < best2[0]) {
+        if (cand2[c].guarded && scoreOf(best2[c]) < m2) {
             k2d = cand2[c].fn;
             k2Name = cand2[c].name;
             break;
@@ -439,16 +457,22 @@ void selectKernels() {
         {"scalar", [](const Params& q) { region_scalar_3d(q); return true; }, true},
         {"neon", &readArea3D_neon, guard3D(&readArea3D_neon)},
     };
-    double best3[2] = {1e300, 1e300};
+    double best3[2][kRounds];
+    for (size_t c = 0; c < 2; ++c)
+        for (int r = 0; r < kRounds; ++r)
+            best3[c][r] = 1e300;
     for (int round = 0; round < kRounds; ++round) {
         for (size_t c = 0; c < 2; ++c) {
             if (!cand3[c].guarded)
                 continue;
-            best3[c] = std::min(best3[c], benchBurst(cand3[c].fn, b3, k3dIters));
+            best3[c][round] = benchBurst(cand3[c].fn, b3, k3dIters);
         }
     }
+    auto scoreOf3a = [](double* v) {
+        return *std::min_element(v, v + kRounds);
+    };
     for (size_t c = 1; c < 2; ++c) {
-        if (cand3[c].guarded && best3[c] < best3[0]) {
+        if (cand3[c].guarded && scoreOf3a(best3[c]) < scoreOf3a(best3[0])) {
             k3d = cand3[c].fn;
             k3Name = cand3[c].name;
         }
@@ -472,16 +496,22 @@ void selectKernels() {
         {"scalar", [](const Params& q) { region_scalar_2d(q); return true; }, true},
         {"neon", &readArea2D_neon, guard2D(&readArea2D_neon)},
     };
-    double best2[2] = {1e300, 1e300};
+    double best2[2][kRounds];
+    for (size_t c = 0; c < 2; ++c)
+        for (int r = 0; r < kRounds; ++r)
+            best2[c][r] = 1e300;
     for (int round = 0; round < kRounds; ++round) {
         for (size_t c = 0; c < 2; ++c) {
             if (!cand2[c].guarded)
                 continue;
-            best2[c] = std::min(best2[c], benchBurst(cand2[c].fn, b2, k2dIters));
+            best2[c][round] = benchBurst(cand2[c].fn, b2, k2dIters);
         }
     }
+    auto scoreOf2a = [](double* v) {
+        return *std::min_element(v, v + kRounds);
+    };
     for (size_t c = 1; c < 2; ++c) {
-        if (cand2[c].guarded && best2[c] < best2[0]) {
+        if (cand2[c].guarded && scoreOf2a(best2[c]) < scoreOf2a(best2[0])) {
             k2d = cand2[c].fn;
             k2Name = cand2[c].name;
         }
