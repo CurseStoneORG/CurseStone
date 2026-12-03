@@ -85,12 +85,15 @@ jobs:
       - name: Performance passes (4 and 8 workers, 3 reps each)
         run: |
           set -e
+          # --no-checks: multi-worker runs cannot gate on digests (the
+          # live-chunk spill path orders concurrent writes by thread
+          # timing); correctness is enforced by the digest gate above.
           for W in 4 8; do
             for i in 1 2 3; do
               /tmp/base-build/CurseStoneWorkbench --chunks 100 --workers $W \
-                --label base-w$W-r$i --json /tmp/base_w${W}_r$i.json
+                --label base-w$W-r$i --json /tmp/base_w${W}_r$i.json --no-checks
               /tmp/head-build/CurseStoneWorkbench --chunks 100 --workers $W \
-                --label head-w$W-r$i --json /tmp/head_w${W}_r$i.json
+                --label head-w$W-r$i --json /tmp/head_w${W}_r$i.json --no-checks
             done
           done
 

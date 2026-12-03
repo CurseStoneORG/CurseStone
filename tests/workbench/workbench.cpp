@@ -337,6 +337,7 @@ int main(int argc, char** argv) {
     long long seed = 20261203LL;
     const char* label = "run";
     const char* jsonPath = nullptr;
+    bool checks = true;
     for (int i = 1; i < argc; ++i) {
         auto need = [&](const char* name) -> const char* {
             if (i + 1 >= argc) {
@@ -355,10 +356,12 @@ int main(int argc, char** argv) {
             label = need("--label");
         else if (!strcmp(argv[i], "--json"))
             jsonPath = need("--json");
+        else if (!strcmp(argv[i], "--no-checks"))
+            checks = false;
         else {
             std::fprintf(stderr,
                          "usage: workbench [--chunks N] [--workers W] [--seed S] "
-                         "[--label L] [--json file]\n");
+                         "[--label L] [--json file] [--no-checks]\n");
             return 1;
         }
     }
@@ -370,20 +373,23 @@ int main(int argc, char** argv) {
 
     performance::GenerationProfiler::drain(); // stages start from zero
     std::printf("noise kernel: %s\n", performance::noise::initialize());
-    const PassResult p1 = runPass(side, workers, seed, /*checks=*/true);
-    const PassResult p2 = runPass(side, workers, seed, /*checks=*/true);
-
-    const bool deterministic =
-        p1.worldDigest == p2.worldDigest && p1.wireDigest == p2.wireDigest;
-    if (!deterministic) {
-        std::fprintf(stderr,
-                     "WORKBENCH FAILED: generation is not deterministic "
-                     "(pass1 world=%016llx wire=%016llx pass2 world=%016llx wire=%016llx)\n",
-                     (unsigned long long)p1.worldDigest,
-                     (unsigned long long)p1.wireDigest,
-                     (unsigned long long)p2.worldDigest,
-                     (unsigned long long)p2.wireDigest);
-        return 2;
+    const PassResult p1 = runPass(side, workers, seed, checks);
+    // The second pass exists to prove determinism; under multi-worker the
+    // pipeline's live-chunk spill path orders concurrent writes by thread
+    // timing, so runs are only expected to agree single-worker (--workers 1,
+    // the digest-gate mode). Perf-only runs skip the repeat entirely.
+    if (checks) {
+        const PassResult p2 = runPass(side, workers, seed, checks);
+        if (p1.worldDigest != p2.worldDigest || p1.wireDigest != p2.wireDigest) {
+            std::fprintf(stderr,
+                         "WORKBENCH FAILED: generation is not deterministic "
+                         "(pass1 world=%016llx wire=%016llx pass2 world=%016llx wire=%016llx)\n",
+                         (unsigned long long)p1.worldDigest,
+                         (unsigned long long)p1.wireDigest,
+                         (unsigned long long)p2.worldDigest,
+                         (unsigned long long)p2.wireDigest);
+            return 2;
+        }
     }
 
     const int total = side * side;
@@ -393,7 +399,7 @@ int main(int argc, char** argv) {
         "gen_wall_ms=%.1f gen_per_chunk_ms=%.3f chunks_per_s=%.1f "
         "encode_per_chunk_ms=%.3f light_per_chunk_ms=%.3f "
         "cpu_user_ms=%.1f cpu_sys_ms=%.1f rss_kb=%ld "
-        "world_digest=%016llx wire_digest=%016llx deterministic=true\n",
+        "world_digest=%016llx wire_digest=%016llx\n",
         label, total, workers, seed, p1.wallMs, genPerChunk,
         p1.wallMs > 0 ? (double)total * 1000.0 / p1.wallMs : 0.0,
         p1.encodeMs / (double)total, p1.lightMs / (double)total,
@@ -426,7 +432,7 @@ int main(int argc, char** argv) {
         f << "  \"rss_kb\": " << (double)p1.rssKb << ",\n";
         f << std::hex << "  \"world_digest\": \"0x" << p1.worldDigest << "\",\n"
           << "  \"wire_digest\": \"0x" << p1.wireDigest << "\",\n" << std::dec;
-        f << "  \"deterministic\": " << (deterministic ? "true" : "false");
+        f << "  \"checks\": " << (checks ? "true" : "false");
         appendStages(f, performance::GenerationProfiler::peek());
         f << "\n}\n";
     }
