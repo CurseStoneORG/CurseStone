@@ -432,7 +432,9 @@ int main(int argc, char** argv) {
         f << "  \"rss_kb\": " << (double)p1.rssKb << ",\n";
         f << std::hex << "  \"world_digest\": \"0x" << p1.worldDigest << "\",\n"
           << "  \"wire_digest\": \"0x" << p1.wireDigest << "\",\n" << std::dec;
-        f << "  \"checks\": " << (checks ? "true" : "false");
+        // The run only reaches output with the determinism gate passed;
+        // perf-only runs skip that gate and record null instead.
+        f << "  \"deterministic\": " << (checks ? "true" : "null");
         appendStages(f, performance::GenerationProfiler::peek());
         f << "\n}\n";
     }
