@@ -567,6 +567,116 @@ static bool sectionAllAir(const LevelChunk& lc, int sec) {
         return true;
 }
 
+// Virtual volume <-> sink section transposition.
+//
+// The two layouts are transposes of each other:
+//   virtual: vidx = y + z*128 + x*2048            (y is the contiguous axis)
+//   section: sidx = x | z<<4 | y<<8               (x is the contiguous axis)
+//   data nibbles pack pairs along the same axes (NibblePair is one packed
+//   byte: .first = even vidx / low nibble, .second = odd vidx / high).
+//
+// The walk below keeps the DESTINATION contiguous in the inner loop (the
+// source volume is at most 48 KB and stays cache-resident, so the strided
+// gather side is the cheap one) and hoists every index computation into
+// pointer strides computed once per row. Output bytes are identical to a
+// per-cell walk by construction: each destination byte is written exactly
+// once with the same low/high nibble assignment the per-cell rule produces
+// (low = even vidx = even x), and both loops cover every destination byte.
+
+// Copies one section's worth of block ids from the virtual volume into the
+// sink section (4096 bytes). Source element for (yl, z, x):
+//   mBlocks[y0 + yl + z*128 + x*2048] -> blocks[yl<<8 | z<<4 | x].
+static inline void transposeBlocksIntoSection(const vgen::LevelChunk& src,
+                                              mcp_chunk_section_t* s, int y0) {
+        uint8_t* out = s->blocks;
+        const vgen::BlockID* base = src.mBlocks + y0;
+        for (int yl = 0; yl < 16; ++yl) {
+                uint8_t* row = out + (yl << 8);
+                const vgen::BlockID* rowIn = base + yl;
+                for (int z = 0; z < 16; ++z) {
+                        uint8_t* cell = row + (z << 4);
+                        const vgen::BlockID* col = rowIn + (size_t)z * 128;
+                        for (int x = 0; x < 16; ++x, col += 2048)
+                                cell[x] = col->value;
+                }
+        }
+}
+
+// Copies one section's worth of data nibbles from the virtual volume into
+// the sink section (2048 packed bytes). y0 (= sec*16) is always even, so a
+// virtual pair byte always holds the values of the two adjacent y samples
+// of one yl pair (low = even yl, high = odd yl): one pass over the source
+// bytes fills both destination rows at once. Destination byte for
+// (yl, z, x/2) belongs exclusively to that (x pair, z) column, so bytes
+// are written whole instead of read-modify-write.
+static inline void transposeDataIntoSection(const vgen::LevelChunk& src,
+                                            mcp_chunk_section_t* s, int y0) {
+        if (!s->data)
+                return;
+        uint8_t* out = s->data;
+        const uint8_t* in = reinterpret_cast<const uint8_t*>(src.mData) + (y0 >> 1);
+        for (int j = 0; j < 8; ++j) { // yl pair = 2j (even row), 2j+1 (odd row)
+                uint8_t* rowEven = out + ((2 * j) << 7);
+                uint8_t* rowOdd = rowEven + 128;
+                const uint8_t* srcRow = in + j;
+                for (int z = 0; z < 16; ++z) {
+                        const uint8_t* col = srcRow + (size_t)z * 64;
+                        uint8_t* cellEven = rowEven + (z << 3);
+                        uint8_t* cellOdd = rowOdd + (z << 3);
+                        for (int k = 0; k < 8; ++k) {
+                                const uint8_t b0 = col[(size_t)(2 * k) * 1024];
+                                const uint8_t b1 = col[(size_t)(2 * k + 1) * 1024];
+                                cellEven[k] = (uint8_t)((b0 & 0x0F) | ((b1 & 0x0F) << 4));
+                                cellOdd[k] = (uint8_t)((b0 >> 4) | ((b1 >> 4) << 4));
+                        }
+                }
+        }
+}
+
+// Copies one section's worth of block ids from the sink section into the
+// virtual volume (4096 bytes). Per column the 16 y values are contiguous
+// on the virtual side.
+static inline void transposeBlocksFromSection(const mcp_chunk_section_t* s,
+                                              vgen::LevelChunk& dst, int y0) {
+        const uint8_t* in = s->blocks;
+        vgen::BlockID* out = dst.mBlocks + y0;
+        for (int x = 0; x < 16; ++x, in += 1) {
+                vgen::BlockID* col = out + (size_t)x * 2048;
+                for (int z = 0; z < 16; ++z, col += 128) {
+                        const uint8_t* row = in + ((z) << 4);
+                        for (int yl = 0; yl < 16; ++yl)
+                                col[yl] = vgen::BlockID(row[yl << 8]);
+                }
+        }
+}
+
+// Copies one section's worth of data nibbles from the sink section into
+// the virtual volume (2048 packed bytes). The source nibble side follows
+// the column's x parity (constant per column, hoisted); the destination
+// pair byte for (x, z, yl pair j) belongs exclusively to that column and
+// is written whole as val(yl=2j) | val(yl=2j+1) << 4.
+static inline void transposeDataFromSection(const mcp_chunk_section_t* s,
+                                            vgen::LevelChunk& dst, int y0) {
+        if (!s->data)
+                return;
+        const uint8_t* in = s->data;
+        uint8_t* out = reinterpret_cast<uint8_t*>(dst.mData) + (y0 >> 1);
+        for (int x = 0; x < 16; ++x) {
+                const int shift = (x & 1) * 4;
+                uint8_t* col = out + (size_t)x * 1024;
+                for (int z = 0; z < 16; ++z) {
+                        const uint8_t* cell = in + (size_t)(x >> 1) + ((size_t)z << 3);
+                        for (int j = 0; j < 8; ++j) {
+                                const uint8_t b0 =
+                                    (uint8_t)((cell[(size_t)j << 8] >> shift) & 0x0F);
+                                const uint8_t b1 =
+                                    (uint8_t)((cell[((size_t)j << 8) + 128] >> shift) & 0x0F);
+                                col[j + (size_t)z * 64] = (uint8_t)(b0 | (b1 << 4));
+                        }
+                }
+        }
+}
+
 void VgenSource::copyVirtualToSink(const LevelChunk& src, mcp_chunk_t* dst) {
         performance::ScopedStage copyTimer(performance::Stage::CopyOut);
         // 0.15 worlds are LEVEL_GEN_HEIGHT (128) blocks tall: the vanilla
@@ -574,7 +684,7 @@ void VgenSource::copyVirtualToSink(const LevelChunk& src, mcp_chunk_t* dst) {
         // 16x128x16 volume (stride 128). Copying sections 8..15 would read
         // past each column into the next one's data (aliasing garbage).
         for (int sec = 0; sec < vgen::LEVEL_GEN_HEIGHT / 16; ++sec) {
-                mcp_chunk_section_t* s = dst->sections[sec];
+                mcp_chunk_section_t* s = mcp_chunk_get_section(dst, (uint8_t)sec);
                 if (!s && sectionAllAir(src, sec)) {
                         // All air in the virtual volume and nothing
                         // allocated in the sink: writing would only
@@ -585,27 +695,8 @@ void VgenSource::copyVirtualToSink(const LevelChunk& src, mcp_chunk_t* dst) {
                 s = mcp_chunk_get_or_alloc_section(dst, (uint8_t)sec);
                 if (!s)
                         continue;
-                for (int yl = 0; yl < 16; ++yl) {
-                        int yAbs = sec * 16 + yl;
-                        for (int z = 0; z < 16; ++z) {
-                                for (int x = 0; x < 16; ++x) {
-                                        uint32_t vidx = (uint32_t)yAbs + ((uint32_t)z + (uint32_t)x * 16) * 128;
-                                        uint32_t sidx = mcp_section_block_index(x, yl, z);
-                                        s->blocks[sidx] = (uint8_t)src.mBlocks[vidx].value;
-                                        uint8_t v = 0;
-                                        const vgen::NibblePair& np = src.mData[vidx / 2];
-                                        v = (vidx % 2 == 0) ? (uint8_t)np.first : (uint8_t)np.second;
-                                        uint32_t nidx = mcp_section_nibble_index(x, yl, z);
-                                        uint8_t* arr = s->data;
-                                        if (!arr)
-                                                continue;
-                                        if (nidx & 1)
-                                                arr[nidx >> 1] = (uint8_t)((arr[nidx >> 1] & 0x0F) | ((v & 0x0F) << 4));
-                                        else
-                                                arr[nidx >> 1] = (uint8_t)((arr[nidx >> 1] & 0xF0) | (v & 0x0F));
-                                }
-                        }
-                }
+                transposeBlocksIntoSection(src, s, sec * 16);
+                transposeDataIntoSection(src, s, sec * 16);
         }
         mcp_chunk_recompute_section_flags(dst);
         if (!dst->biomes)
@@ -626,28 +717,8 @@ void VgenSource::copySinkToVirtual(const mcp_chunk_t* src, LevelChunk& dst) {
                 const mcp_chunk_section_t* s = mcp_chunk_get_section(const_cast<mcp_chunk_t*>(src), (uint8_t)sec);
                 if (!s || !s->blocks)
                         continue;
-                for (int yl = 0; yl < 16; ++yl) {
-                        int yAbs = sec * 16 + yl;
-                        for (int z = 0; z < 16; ++z) {
-                                for (int x = 0; x < 16; ++x) {
-                                        uint32_t sidx = mcp_section_block_index(x, yl, z);
-                                        uint8_t id = s->blocks[sidx];
-                                        uint32_t vidx = (uint32_t)yAbs + ((uint32_t)z + (uint32_t)x * 16) * 128;
-                                        dst.mBlocks[vidx] = id;
-                                        uint8_t v = 0;
-                                        if (s->data) {
-                                                uint32_t nidx = mcp_section_nibble_index(x, yl, z);
-                                                uint8_t b = s->data[nidx >> 1];
-                                                v = (nidx & 1) ? (uint8_t)((b >> 4) & 0x0F) : (uint8_t)(b & 0x0F);
-                                        }
-                                        vgen::NibblePair& np = dst.mData[vidx / 2];
-                                        if (vidx % 2 == 0)
-                                                np.first = (uint8_t)(v & 0x0F);
-                                        else
-                                                np.second = (uint8_t)(v & 0x0F);
-                                }
-                        }
-                }
+                transposeBlocksFromSection(s, dst, sec * 16);
+                transposeDataFromSection(s, dst, sec * 16);
         }
         if (src->biomes) {
                 for (int i = 0; i < 256; ++i) {
