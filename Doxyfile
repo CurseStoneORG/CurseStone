@@ -18,7 +18,7 @@
 # ---------------------------------------------------------------------------
 PROJECT_NAME           = "CurseStone"
 PROJECT_NUMBER         = 1.0.4
-PROJECT_BRIEF          = "Open source Minecraft: Pocket Edition 0.15.x server (protocol 84)"
+PROJECT_BRIEF          = "Open source Minecraft: Pocket Edition server software"
 OUTPUT_DIRECTORY       = build/docs
 CREATE_SUBDIRS         = NO
 ALLOW_UNICODE_NAMES    = YES

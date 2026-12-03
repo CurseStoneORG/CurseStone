@@ -10,25 +10,33 @@ The project-wide experimental/production policy for AI coding agents lives in th
 2. [Setting up](#2-setting-up)
 3. [Architecture at a glance](#3-architecture-at-a-glance)
 4. [Public Plugin API Compatibility Rules](#4-public-plugin-api-compatibility-rules)
-5. [Naming and style](#5-naming-and-style)
-6. [Protocol 84 notes](#6-protocol-84-notes)
-7. [Where things go](#7-where-things-go)
-8. [Testing your change](#8-testing-your-change)
-9. [Commits and pull requests](#9-commits-and-pull-requests)
-10. [Reporting bugs](#10-reporting-bugs)
-11. [Plugins](#11-plugins)
-12. [License](#12-license)
+5. [Protocol notes](#5-protocol-notes)
+6. [Where things go](#6-where-things-go)
+7. [Testing your change](#7-testing-your-change)
+8. [Commits and pull requests](#8-commits-and-pull-requests)
+9. [Reporting bugs](#9-reporting-bugs)
+10. [Plugins](#10-plugins)
+11. [License](#11-license)
 
 ---
 
 ## 1. Ways to contribute
 
-- **Report a bug** with a clear way to reproduce it.
-- **Fix a bug** or **implement a missing feature** of MCPE 0.15.x (protocol 84).
-- **Improve performance or stability**, ideally with numbers from `/workbench`.
-- **Improve documentation**, including this file and the README.
+Contributions
 
-For anything larger than a small fix, open an issue first so the approach can be agreed before you invest time.
+Contributions should focus on improving the software's functionality, reliability, maintainability, and overall quality.
+
+Common contributions include:
+
+- Reporting bugs with clear reproduction steps.
+- Fixing bugs and implementing missing functionality.
+- Improving performance, stability, and resource efficiency.
+- Refactoring code when there is a clear technical benefit.
+- Improving existing tests and verification coverage.
+
+For substantial changes, discuss the proposed approach before implementation to ensure it aligns with the project's architecture and goals.
+
+Keep contributions focused, technically justified, and consistent with existing project conventions.
 
 ---
 
@@ -54,17 +62,20 @@ For anything larger than a small fix, open an issue first so the approach can be
 ---
 
 ## 3. Architecture at a glance
+CurseStone is a cross-platform Minectaft: PocketEdition server software project primarily developed in C++. Its build system may include other languages when required by third-party dependencies or supporting components.
 
-CurseStone is a **single C++20 codebase** targeting MCPE 0.15.x (protocol 84). There are no first-party sources in any other language; the C language stays enabled in the build only for the vendored Lua 5.4 in `third_party/`.
+Development Conventions
 
-Conventions that keep the tree consistent:
-
-- All server code lives in the `cursestone` namespace and its sub-namespaces.
-- Ownership is expressed with `std::unique_ptr` / `std::shared_ptr`; errors are return values plus logging through `utils::MainLogger`, not exceptions.
-- Headers are self-contained and guarded with `#pragma once`. Do not pull heavy headers into other headers; forward-declare instead.
-- Game state is mutated on the main tick thread only. Off-thread work goes through `ServerScheduler` / `AsyncPool`, and threads hand data over instead of sharing mutable state.
-- Code must build on Linux, macOS, Windows and Android. Keep platform-specific code in `cmake/` or inside clearly guarded blocks; do not scatter `#ifdef` branches through gameplay code.
-- A new block, item, command, packet or event does nothing until it is registered — see section 7.
+- Keep server code within the "cursestone" namespace and its appropriate sub-namespaces.
+- Follow the project's established memory ownership and resource management conventions.
+- Follow existing error-handling practices. Avoid introducing exceptions or alternative error-handling mechanisms unless explicitly justified by the architecture.
+- Keep headers self-contained. Use appropriate include guards and forward declarations to minimize unnecessary dependencies.
+- Respect thread-safety boundaries. Game state and shared mutable data must only be accessed according to the project's established threading and synchronization rules.
+- Use existing scheduling and asynchronous execution abstractions instead of creating independent threading mechanisms.
+- Keep platform-specific implementations isolated through appropriate abstractions and build configurations.
+- Ensure changes remain compatible with all platforms supported by the project.
+- Follow existing registration mechanisms when introducing components that require registration, such as blocks, items, commands, packets, or events.
+- Prefer existing project conventions and abstractions over unnecessary alternative implementations.
 
 ---
 
@@ -113,16 +124,6 @@ plugins stamped against a different header set.
 
 ---
 
-## 5. Naming and style
-
-### Items and blocks
-
-| Pattern | Example | |
-|---|---|---|
-| `Item` + Material + Noun, PascalCase | `ItemDiamondPickaxe` | ✅ |
-| `Item` + Material + NOUN in capitals | `ItemDiamondPICKAXE` | ❌ |
-| `Block` + Adjective + Noun | `BlockRedstoneOre` | ✅ |
-
 ### General
 
 - Types are `PascalCase`, methods are `camelCase`, data members end with `_` (`dataPath_`, `running_`), protocol constants are `UPPER_SNAKE`.
@@ -139,18 +140,20 @@ plugins stamped against a different header set.
 
 ---
 
-## 6. Protocol 84 notes
+## 5. Protocol notes
 
-- Block positions in packets are `int32_t` (**signed**), not unsigned.
-- Entity positions are `float` on the wire and `double` internally.
-- Chunk sections are 16×16×16 blocks.
-- `Position` stores the **feet**; movement packets on the wire carry the **eye** position (eye height 1.62).
+Protocol and Compatibility
 
-Keep wire formats unchanged unless your change is explicitly a protocol change, and call it out in the pull request.
+- Preserve existing protocol formats and serialization behavior unless the task explicitly requires a protocol change.
+- Respect the existing data types, coordinate systems, units, and representation conventions used by the protocol.
+- Do not assume internal representations are identical to their wire formats.
+- Verify protocol-related assumptions against the current implementation before making changes.
+- Treat protocol and compatibility changes as deliberate changes that require explicit justification and clear communication in the pull request.
+- Never introduce protocol changes as unintended side effects of unrelated fixes or refactoring.
 
 ---
 
-## 7. Where things go
+## 6. Where things go
 
 | You are adding | Put it in |
 |---|---|
@@ -166,7 +169,7 @@ Keep wire formats unchanged unless your change is explicitly a protocol change, 
 
 ---
 
-## 8. Testing your change
+## 7. Testing your change
 
 Verify your change by building the project and exercising the affected behavior on a running server.
 
@@ -180,7 +183,7 @@ For performance problems or disconnects, `/workbench start` followed by `/workbe
 
 ---
 
-## 9. Commits and pull requests
+## 8. Commits and pull requests
 
 **Commits**
 
@@ -198,7 +201,7 @@ For performance problems or disconnects, `/workbench start` followed by `/workbe
 
 ---
 
-## 10. Reporting bugs
+## 9. Reporting bugs
 
 Open an issue and include:
 
@@ -213,12 +216,12 @@ If you find a security problem, do not post it publicly: contact the maintainers
 
 ---
 
-## 11. Plugins
+## 10. Plugins
 
 CurseStone supports two plugin load types: **Lua plugins** (a folder with `plugin.yml`) and **native C++ plugins** (class-based SDK libraries built against the installed `cursestone::sdk` package). Minimal example sources ship with the SDK ([`sdk/examples/`](sdk/examples/)).
 
 ---
 
-## 12. License
+## 11. License
 
 CurseStone is licensed under **LGPL-3.0-or-later**. By submitting a contribution you agree that it is released under the same license.

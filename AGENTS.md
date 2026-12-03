@@ -1,210 +1,238 @@
+
 # AGENTS.md
 
-Development policy for AI coding agents working on CurseStone. It is the
-agent-facing counterpart of `CONTRIBUTING.md` (which addresses human
-contributors) and is self-contained: every rule an agent must follow is
-written here.
+Development policy for AI coding agents working on CurseStone. It is the agent-facing counterpart of `CONTRIBUTING.md` (which addresses human contributors) and is self-contained: every rule an agent must follow is written here.
 
 ## 1. The Project
 
-CurseStone is an open-source server software for Minecraft: Pocket Edition
-(MCPE) **0.15.x**, speaking **protocol 84** (the 0.15.10 client). It accepts
-RakNet connections, runs the game world (chunks, blocks, items, entities,
-inventories, redstone, mob AI, commands, permissions) and exposes an
-extension surface for plugins.
+CurseStone is an open-source server software for **Minecraft: Pocket Edition**. It accepts network connections, manages game worlds, chunks, blocks, items, entities, inventories, redstone, mob AI, commands, permissions, and exposes an extension interface for plugins.
 
-- **Languages:** C23 (RakLib, NBT, binary and math helpers, bundled Lua) and
-  C++20 (game logic), set in `CMakeLists.txt`. Python 3 (standard library
-  only) is required at build time to generate the Lua bindings.
-- **Build system:** CMake >= 3.20 (`CMakePresets.json` provides Ninja presets).
-  `build_local.sh` compiles the same sources and flags without CMake.
-- **Platforms:** Linux x86_64, Linux ARM64 (cross-compiled), Android ARM64
-  (NDK, `cmake/Android.cmake`) and Windows (MSVC, `cmake/Windows.cmake`).
-- **Dependencies:** zlib, pthreads (and `dl` where needed), bundled Lua 5.4
-  in `third_party/lua`. No other runtime dependency may be added casually.
-- **Plugins:** Lua plugins (a folder with `plugin.yml`) and native C++
-  plugins (class-based SDK shared libraries built against `include/cursestone/`).
-- **Link modes:** `CURSESTONE_MONOLITHIC` is ON by default on Linux and
-  Android (the whole core is linked into the `CurseStone` executable and its
-  `CS_API` surface is exported so plugins resolve symbols against it). On
-  Windows it is OFF: `CurseStone.exe` plus `cursestone-sdk.dll`.
-- **Experimental code:** parts of the tree (for example the LevelDB world
-  format) are marked `EXPERIMENTAL CODE` in their headers. Experimental code
-  has no backward-compatibility guarantee; published release behavior does.
+- **Languages:** Follow the languages and language standards established by the project. Third-party dependencies may use other languages.
+- **Build system:** Use the existing build configuration and project scripts.
+- **Platforms:** Maintain compatibility with all platforms supported by the project.
+- **Dependencies:** Prefer existing dependencies. Do not introduce new runtime dependencies without a clear technical justification.
+- **Plugins:** Respect the separation between core functionality and plugin extensions.
+- **Protocol:** Preserve the existing Minecraft: Pocket Edition protocol implementation and compatibility unless a protocol change is explicitly required.
+- **Experimental code:** Follow the project's distinction between experimental and stable functionality. Do not assume experimental components have the same compatibility guarantees as stable components.
 
 ## 2. Required Reading
 
-Read these before changing anything. All of them exist in the repository.
+Before making changes, inspect the relevant project files:
 
-- `CMakeLists.txt`, `CMakePresets.json`, `cmake/` (platform files, the
-  `CurseStoneConfig.cmake.in` package template, `gen_lua_bindings.py`).
-- `CONTRIBUTING.md` (layout, naming, compatibility requirements).
-- `.clang-format` (formatting rules; formatting-only changes go in separate commits).
-- `src/CurseStone.cpp`, `src/CurseStone.h`, `src/Server.h`, `src/Server.cpp`
-  (entry point and server singleton).
-- `include/cursestone/` (the public SDK facade: `Plugin.h`,
-  `PluginDescriptor.h`, `Server.h`, `Registries.h`, `Logger.h`, `Config.h`,
-  `Forward.h`, `CsExport.h`, `Version.h`).
-- `src/plugin/api/Descriptor.h` (the single export surface of the Lua API)
-  and `src/plugin/PluginManager.h`.
-- `src/event/Event.h`, `EventManager.h`, `EventPriority.h`, `Cancellable.h`.
-- `src/scheduler/ServerScheduler.h`, `AsyncPool.h`, `Task.h`.
-- `src/network/Network.h`, `SourceInterface.h`, `RakLibInterface.h`.
-- `src/world/` headers for the subsystem you touch, and `sdk/README.md`
-  when touching anything the SDK ships.
-- The files you intend to modify, plus their callers.
+- Build configuration, build scripts, and platform-specific configuration.
+- `CONTRIBUTING.md` for human contribution requirements and project conventions.
+- Formatting and coding-standard configuration.
+- Main application entry points and server initialization.
+- Public SDK headers and plugin interfaces.
+- Plugin manager and API registration mechanisms.
+- Event system and event registration.
+- Scheduler and asynchronous execution abstractions.
+- Networking interfaces and protocol implementation.
+- Headers and implementation files belonging to the subsystem being modified.
+- The files being changed and their callers.
+
+Only consult files that actually exist. Do not assume paths, APIs, or implementations without verifying them.
 
 ## 3. Commands
 
-Only the commands below have been verified against this build configuration.
+Use the project's existing build configuration and commands.
 
-```bash
-# Configure (Release is the default build type)
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-# or with a preset: cmake --preset linux-release   (also: linux-debug, android-arm64)
+Before building or running the software:
 
-# Build the server executable
-cmake --build build --target CurseStone --parallel
+- Identify the appropriate build system and configuration.
+- Check available build targets and platform requirements.
+- Prefer existing scripts and presets.
+- Use the appropriate configuration for the target platform.
+- Avoid introducing alternative build workflows unnecessarily.
 
-# Build everything
-cmake --build build --parallel
+Verify commands against the current repository before using or documenting them.
 
-# Shared-library layout instead of monolithic (Linux/Android)
-cmake -S . -B build-split -G Ninja -DCURSESTONE_MONOLITHIC=OFF
+Available verification may include:
 
-# Run (the working directory is the data directory by default; stop with /stop)
-./build/CurseStone
-./build/CurseStone --data <data-dir>
+- Configuring and building the software.
+- Running the server in a suitable environment.
+- Checking startup and shutdown behavior.
+- Exercising the functionality affected by a change.
+- Building a plugin against the public SDK when its interfaces are modified.
+- Running available automated checks.
 
-# Install the SDK package (headers + CMake config) for plugin builds
-cmake --install build --prefix <prefix>
-
-# Build a plugin from an installed SDK folder, no CMake
-(cd <prefix> && sh build.sh examples/Hello.cpp -o Hello.so)
-
-# Build without CMake
-./build_local.sh
-```
-
-Verification available in this repository: a warning-free clean build, a boot
-smoke test (`printf 'stop\n' | ./build/CurseStone --data <empty-dir>` must
-start and exit cleanly), and the clean-room SDK plugin build above. There is
-no automated test suite; do not claim one ran.
+Never claim that a command succeeded unless it was actually executed and verified.
 
 ## 4. Layout
 
-| Path | Responsibility |
-|------|----------------|
-| `src/CurseStone.cpp`, `src/Server.*` | Launcher, main tick loop, server singleton |
-| `src/Player.*`, `src/player/` | Player state and per-concern implementation files (login, network, chunks, combat, inventory, tick...) |
-| `src/network/` | Network manager, RakLib interface, `protocol/` packets, `raklib/`, `query/`, `rcon/` |
-| `src/event/` | Event base types, manager, handler lists; events grouped by domain (`block`, `entity`, `inventory`, `network`, `player`, `plugin`, `world`) |
-| `src/entity/` | Entities; `mobs/` for mobs, `ai/` for brains and the AI manager |
-| `src/block/`, `src/item/`, `src/tile/`, `src/inventory/` | Blocks and registries, items and NBT, tile entities, containers and creative items |
-| `src/world/` | World management; `format/` storage, `generator/` terrain generation, `loot/`, `particle/`, `sound/`, `performance/` |
-| `src/redstone/`, `src/physics/`, `src/math/`, `src/nbt/` | Redstone logic, physics, math types, NBT |
-| `src/plugin/` | Plugin infrastructure: `PluginManager`, `api/` (descriptor and bridges), `backends/lua` and `backends/sdk`, `core/`, `support/` |
-| `include/cursestone/` | Public SDK facade headers; plugin-facing and ABI-sensitive |
-| `sdk/` | Portable SDK builders (`build.sh`, `build.ps1`, `build.bat`) and `examples/` |
-| `src/scheduler/` | `ServerScheduler`, `AsyncPool`/`AsyncWorker`, tasks |
-| `src/command/`, `src/permission/` | Commands and permissions |
-| `src/utils/`, `src/logger/`, `src/diagnostics/`, `src/workbench/`, `src/wizard/` | Utilities and config defaults, logging, crash/packet diagnostics, performance tooling, first-run wizard |
-| `third_party/lua/` | Bundled Lua 5.4 (C); do not modify |
-| `cmake/` | Platform toolchain files, SDK package template, binding generator |
-| `changelogs/` | Release notes |
+Place new code in the appropriate existing subsystem.
 
-Placement rules: new packets go in `src/network/protocol/` and are registered
-where existing packets are; new events go under the matching `src/event/<domain>/`;
-new blocks/items go beside their siblings and in their registries; anything
-exposed to plugins goes through `src/plugin/` and, for native plugins,
-`include/cursestone/`. Reuse `src/utils/` before creating a helper.
+Respect the responsibilities of the project's components, including:
+
+- Core server initialization and lifecycle.
+- Player management.
+- Networking, transport, and protocol handling.
+- Events and event dispatching.
+- Entities and mob behavior.
+- Blocks, items, tiles, and inventories.
+- World management, storage, and generation.
+- Plugin infrastructure and public SDK interfaces.
+- Scheduling and asynchronous execution.
+- Commands and permissions.
+- Utilities, logging, and diagnostics.
+
+Placement rules:
+
+- New packets belong in the existing protocol implementation and must follow its registration mechanisms.
+- New events belong in the appropriate event subsystem.
+- New blocks and items must follow existing registration and registry patterns.
+- Plugin-facing functionality must use the established plugin API boundaries.
+- Shared helpers should belong in an appropriate existing utility or subsystem.
+- Do not create duplicate implementations or place functionality in unrelated directories.
+
+Always inspect neighboring files before deciding where new code belongs.
 
 ## 5. Hard Rules
 
-Never violate these.
+Never violate these rules:
 
 1. Do not introduce unrelated changes.
 2. Do not perform unnecessary refactoring.
-3. Do not add production behavior for a specific plugin or test scenario.
-4. Do not add development-only dependencies to production code or build.
-5. Do not leave temporary code, debugging artifacts or workarounds.
-6. Do not change public API or ABI (`include/cursestone/`, the Lua surface,
-   `CURSESTONE_ABI_HASH` inputs) unless the task requires it.
+3. Do not add production behavior for a specific plugin or individual test scenario.
+4. Do not introduce development-only dependencies into production.
+5. Do not leave temporary code, debugging artifacts, or workarounds.
+6. Do not modify public APIs or ABI unnecessarily.
 7. Do not invent functionality or claim unsupported behavior.
-8. Do not mix experimental and stable functionality in one change.
-9. Do not edit outside the requested scope without a stated technical reason.
-10. Do not create documentation or test directories, and do not add
-    documentation-generation workflows. Product documentation lives in other repositories.
-11. Do not commit secrets, tokens or credentials, and do not overwrite
-    unrelated user changes.
+8. Do not mix experimental and stable functionality.
+9. Do not modify unrelated components without a technical justification.
+10. Do not introduce unnecessary dependencies or parallel implementations.
+11. Do not overwrite unrelated user changes.
+12. Do not commit secrets, tokens, credentials, or sensitive configuration.
+13. Do not introduce protocol changes as unintended side effects of unrelated fixes or refactoring.
+14. Do not bypass existing architecture or compatibility requirements for convenience.
 
 ## 6. Architecture
 
 Understand the existing architecture before modifying it.
 
-- **Core vs plugins:** the core owns game rules and protocol correctness.
-  Plugins extend behavior only through the published surface. A plugin
-  exposing a bug means the generic root cause is fixed in the core; never add
-  plugin-specific or test-scenario-specific code to production.
-- **SDK boundary:** `include/cursestone/` is the stable facade. Native plugins
-  compile against it and resolve `CS_API` symbols against the executable
-  (monolithic) or `cursestone-sdk` (split). Changing exported class layouts
-  or signatures changes the ABI hash. The Lua surface is generated from
-  `src/plugin/api/Descriptor.h`; add exports there, not by hand-written bindings.
-- **Events:** state changes that plugins can observe or cancel go through
-  `EventManager` with the correct `EventPriority`; cancellable events use `Cancellable`.
-- **Networking:** `src/network/` decodes and encodes MCPE protocol 84
-  packets and owns RakNet transport. Packets are validated on receipt;
-  gameplay decisions are made by player/world code, not by packet classes.
-- **Threading:** game state (worlds, entities, players, plugins, the Lua
-  runtime) belongs to the main thread. Worker threads (`AsyncPool`,
-  compression, file writes, chunk generation) must not touch game state and
-  hand results back through the scheduler.
-- **Scheduling:** use `ServerScheduler` for deferred and repeating work and
-  the async pool for blocking or heavy work. Do not spawn ad-hoc threads.
-- **Compatibility:** protocol 84 client behavior, on-disk world formats and
-  published plugin APIs must keep working. Experimental code is exempt, but
-  verify what is actually published before removing anything.
+### Core and Plugins
+
+- The core owns the server's fundamental functionality and game behavior.
+- Plugins extend functionality through established public interfaces.
+- Keep internal implementation details separate from public plugin interfaces.
+- Do not introduce plugin-specific workarounds into production.
+
+When an external or internal plugin exposes a bug, investigate and fix the generic underlying cause. The solution must improve the software itself rather than introduce special behavior for that plugin.
+
+### SDK and Public Interfaces
+
+- Respect the established public SDK boundary.
+- Avoid unnecessary changes to exported interfaces and ABI-sensitive structures.
+- Follow existing mechanisms when introducing new public functionality.
+- Consider compatibility implications before changing public interfaces.
+- Keep plugin-facing functionality separate from internal implementation details.
+
+### Events and Registration
+
+- Follow existing event handling and dispatching mechanisms.
+- Use established event priorities and cancellation mechanisms where applicable.
+- Follow existing registration mechanisms for components that require registration.
+- Do not assume that creating a component automatically makes it available to the server.
+
+### Networking and Protocol
+
+- Follow the existing networking architecture and transport abstractions.
+- Preserve established protocol formats, serialization behavior, and compatibility.
+- Respect existing data types, coordinate systems, units, and representation conventions.
+- Do not assume internal data representations are identical to their wire formats.
+- Validate incoming data before processing it.
+- Keep packet handling separate from gameplay decisions where the architecture requires it.
+- Treat protocol changes as deliberate changes requiring technical justification and clear communication.
+
+### Threading and Scheduling
+
+- Respect the project's thread ownership and synchronization rules.
+- Game state and shared mutable data must only be accessed according to established threading rules.
+- Use existing scheduling and asynchronous execution abstractions.
+- Worker threads must not access main-thread-owned mutable state without appropriate synchronization.
+- Transfer data between threads through established mechanisms.
+- Avoid creating unmanaged threads or introducing unnecessary concurrency.
+- Do not perform blocking operations on performance-sensitive threads.
 
 ## 7. Best Practices
 
-- C++20 and C23 as configured; follow `.clang-format` (4-space indent,
-  attached pointers/references, about 100 columns) and mirror the naming of the
-  surrounding code. Match the neighboring file rather than imposing a style.
-- Prefer RAII, `std::unique_ptr`/`std::shared_ptr` with clear ownership, and
-  value types. No raw owning pointers, manual `new`/`delete` pairs or leaks.
-- Handle errors explicitly at boundaries (I/O, network, plugin code) and
-  log through the existing logger; do not swallow failures silently.
-- Keep hot paths (tick loop, packet handling, chunk sending) free of
-  needless allocation and string lookups.
-- Guard cross-thread data with the existing mechanisms; document any
-  threading assumption.
-- Design APIs to be minimal and hard to misuse; do not widen public headers
-  for internal convenience.
-- Reuse existing abstractions (registries, managers, helpers) instead of
-  building parallel systems. Keep diffs small and focused.
+- Follow the project's established naming and formatting conventions.
+- Use modern language features appropriate to the project's configured standards.
+- Prefer RAII and clear ownership of resources.
+- Follow existing memory management and resource lifetime conventions.
+- Handle errors explicitly using the project's established error-handling and logging practices.
+- Do not silently swallow failures.
+- Avoid unnecessary allocations and expensive operations in performance-sensitive code.
+- Respect thread-safety requirements.
+- Design APIs to be clear, minimal, and difficult to misuse.
+- Avoid exposing internal implementation details through public interfaces.
+- Reuse existing abstractions, registries, managers, and helpers.
+- Keep functions focused and implementations maintainable.
+- Prefer simple, understandable solutions over unnecessary complexity.
+- Make the smallest complete change that correctly solves the task.
+- Keep platform-specific implementations isolated through appropriate abstractions and build configurations.
+- Ensure changes remain compatible with all platforms supported by the project.
 
 ## 8. Code Comments
 
-All new or modified comments and Doxygen documentation are written in
-English only. Never mix English and Spanish.
+All new or modified source code comments and Doxygen documentation must be written exclusively in English.
 
-Comments explain technical facts: non-obvious behavior, design decisions,
-invariants, constraints, protocol or compatibility requirements, non-trivial
-algorithms, threading assumptions, and the reason for unintuitive code.
+Comments must explain technical details, not development history.
 
-Prohibited comments:
-- Anything describing the user's request, a bug that was fixed, who or what
-  changed the code, commits, or the development process.
-- Annotations such as `// fix:`, `// updated:`, `// changed:`, `// modified by AI`.
-- Comments that restate obvious code or over-explain straightforward logic.
+### Appropriate Comments
 
-Doxygen:
-- New public API classes, functions, methods and declarations get DocBlocks
-  with `@brief`, `@param`, `@return` and `@throws` where applicable, describing the
-  real behavior.
-- Update DocBlocks when a public declaration changes.
-- No empty, redundant or meaningless DocBlocks; do not comment every private detail.
+Comments should explain:
+
+- Non-obvious behavior.
+- Important implementation decisions.
+- Technical constraints and invariants.
+- Protocol and compatibility requirements.
+- Non-trivial algorithms.
+- Threading assumptions.
+- Reasons behind unintuitive implementations.
+
+### Prohibited Comments
+
+Never add comments that:
+
+- Describe what the user requested.
+- Explain that the AI fixed a bug.
+- Narrate the development process.
+- Mention commits or modifications.
+- Repeat obvious code behavior.
+- Add unnecessary explanations to straightforward implementations.
+
+Examples of prohibited comments:
+
+```cpp
+// Fix: Packet was not being sent.
+
+// Updated according to the user's request.
+
+// Fixed the bug reported by the user.
+
+// This function was modified by AI.
+```
+
+Do not use development annotations such as:
+
+- `// fix:`
+- `// updated:`
+- `// changed:`
+- `// modified by AI`
+
+### Doxygen Requirements
+
+New public API classes, functions, methods, and declarations must have appropriate Doxygen DocBlocks.
+
+Use relevant tags where applicable:
+
+- `@brief`
+- `@param`
+- `@return`
+- `@throws`
+
+Example:
 
 ```cpp
 /**
@@ -213,74 +241,99 @@ Doxygen:
  * @param dimension The target dimension.
  * @return True if the transition was successfully initiated.
  */
+bool changeDimension(int dimension);
 ```
+
+The documentation must accurately describe the actual implementation.
+
+Additional rules:
+
+- Update DocBlocks when public declarations or behavior change.
+- Document parameters and return values where applicable.
+- Do not create empty, redundant, or meaningless DocBlocks.
+- Do not document every trivial private implementation detail.
+- Never mix English and Spanish in comments or DocBlocks.
 
 ## 9. Testing
 
-- The repository has no automated test suite or test fixtures. Say so
-  plainly when asked what was verified.
-- Verify with the commands in section 3: build cleanly, boot the server,
-  exercise the affected behavior where possible, and build an SDK plugin when
-  public headers changed.
-- Never claim that a build, run or check succeeded unless you performed it.
-- Never add test-only logic, test-plugin exceptions, fixtures or
-  development-only behavior to production code.
-- Review the diff for regressions and side effects, especially in shared
-  headers, whose changes recompile and affect the whole tree.
+- Verify changes using the build and testing capabilities available in the repository.
+- Add appropriate regression coverage when the project provides a suitable testing mechanism.
+- Keep testing-specific behavior separate from production functionality.
+- Never introduce internal test-plugin compatibility exceptions into production.
+- Do not add test fixtures or development-only behavior to production code.
+- Exercise affected functionality whenever practical.
+- Review changes for regressions and unintended side effects.
+- Never claim that a test, build, or verification succeeded unless it was actually performed.
+- Clearly report when verification was unavailable or incomplete.
+- Do not invent test results or imply that unavailable testing infrastructure was used.
 
 ## 10. Security
 
-- Treat all network, file and plugin input as untrusted: validate lengths,
-  counts, ranges and indices before use; bound allocations and loops driven by input.
-- Keep memory safe: no unchecked buffer access, no use-after-free, no
-  integer overflow in size computations.
-- Release resources on every path (RAII); bound queues, caches and per-player state.
-- Check permissions on privileged commands and operations through `src/permission/`.
-- Never deserialize untrusted data (NBT, packets, config, plugin
-  descriptors) without bounds and type checks.
-- Never hardcode credentials, tokens or keys, and never commit them.
-- Investigate the security impact before changing authentication, packet
-  decoding, plugin loading, the Lua sandbox or file handling.
-- Report suspected vulnerabilities to the maintainers privately instead of
-  describing exploit details in public commits or issues.
+- Treat all network, file, configuration, and plugin input as untrusted.
+- Validate incoming data before processing it.
+- Check boundaries, lengths, ranges, and resource limits.
+- Follow safe memory and resource management practices.
+- Respect permission and authorization checks.
+- Avoid unsafe deserialization and unchecked memory access.
+- Prevent resource exhaustion through appropriate limits.
+- Never hardcode credentials, tokens, or secrets.
+- Consider security implications when modifying authentication, networking, plugin loading, or file handling.
+- Report suspected vulnerabilities responsibly to the maintainers.
 
 ## 11. Working Style
 
 For every task:
 
-1. Understand the request.
-2. Inspect the relevant source and architecture.
+1. Understand the user's request.
+2. Inspect the relevant source code and architecture.
 3. Identify the actual cause of the problem.
-4. Plan the smallest complete solution.
-5. Implement it using existing project conventions.
-6. Add Doxygen documentation when public APIs are introduced or changed.
-7. Build and verify the affected functionality where possible.
+4. Determine the smallest complete solution.
+5. Implement the change using existing project conventions.
+6. Add or update Doxygen documentation when public APIs are introduced or modified.
+7. Build and verify the affected functionality whenever possible.
 8. Review the complete diff.
 9. Remove temporary debugging code and unnecessary comments.
-10. Report exactly what changed and which checks were actually performed.
+10. Report exactly what changed and which checks were performed.
 
-Do not expand the scope of a task without justification.
+Do not expand the scope of a task without technical justification.
 
-### Commit messages
+### Commit Messages
 
-English, concise and technical. Use exactly one prefix:
+All AI-generated commit messages must be written in English, concise, and technically descriptive.
+
+Use the following prefixes:
 
 | Prefix | Purpose |
-|--------|---------|
+|---|---|
 | `feat:` | New stable functionality |
 | `fix:` | Stable bug fixes |
 | `improved:` | Improvements to existing stable functionality |
 | `feat-experimental:` | New experimental functionality |
 | `fix-experimental:` | Experimental bug fixes |
-| `improved-experimental:` | Improvements to experimental functionality |
+| `improved-experimental:` | Improvements to existing experimental functionality |
 
-Examples: `feat: Add player dimension synchronization`,
-`fix: Correct packet delivery during world transitions`,
-`improved-experimental: Improve experimental scheduler performance`.
-Never use generic messages ("update", "changes", "bug fix") and never
-classify experimental work as stable.
+Examples:
 
-### Language
+```text
+feat: Add player dimension synchronization
+fix: Correct packet delivery during world transitions
+improved: Optimize entity update scheduling
+feat-experimental: Add experimental plugin lifecycle hooks
+fix-experimental: Correct experimental event dispatching
+improved-experimental: Improve experimental scheduler performance
+```
 
-English is the only language for new technical content: source comments,
-Doxygen, commit messages and developer-facing text.
+Never use generic commit messages such as `update`, `changes`, or `bug fix`.
+
+Never classify experimental changes as stable functionality.
+
+### Language Policy
+
+English is the exclusive language for newly written technical content, including:
+
+- Source code comments.
+- Doxygen DocBlocks.
+- Commit messages.
+- Technical identifiers and descriptions where appropriate.
+
+Do not mix English and Spanish in source comments or technical content.
