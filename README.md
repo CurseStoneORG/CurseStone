@@ -43,5 +43,10 @@ It is a single native program: no extra runtime to install and nothing to set up
 - **Self-healing.** The included launcher restarts the server automatically if it crashes.
 - **Your own server name** in the server list, set in `cursestone.yml`.
 
+### Flexible plugin system
+- **Lua 5.4 plugins.** Create plugins using Lua for a lightweight and flexible development experience.
+- **Native C++ plugins.** Build high-performance plugins with native C++.
+- **Extensible architecture.** Customize server behavior through the plugin system.
+
 ### The game, as players remember it
-- **Vanilla-style worlds.** Natural biomes, rivers, mesa terrain, villages and the vanilla way water and lava flow.
+- **Vanilla-style Gen Worlds.** Natural biomes, rivers, mesa terrain, villages and the vanilla Chests Loots and more features ( not exactly )
