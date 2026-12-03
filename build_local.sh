@@ -35,7 +35,7 @@ NEWEST_HDR=$(find src include -name '*.h' -printf '%T@ %p\n' \
 # a custom command. The generated TU joins the compile set below.
 CS_GEN_DIR="$OUT/generated"
 mkdir -p "$CS_GEN_DIR"
-python3 tools/gen_lua_bindings.py src/plugin/api/Descriptor.h "$CS_GEN_DIR"
+python3 cmake/gen_lua_bindings.py src/plugin/api/Descriptor.h "$CS_GEN_DIR"
 GEN_SRC="$CS_GEN_DIR/CsGeneratedBindings.cpp"
 
 generated_obj() {
@@ -43,7 +43,7 @@ generated_obj() {
   # than its object (the same freshness rule the source loop applies).
   local o="$OUT/obj/CsGeneratedBindings.cpp.o"
   [ "$o" -nt "$GEN_SRC" ] && [ "$o" -nt src/plugin/api/Descriptor.h ] \
-    && [ "$o" -nt tools/gen_lua_bindings.py ]
+    && [ "$o" -nt cmake/gen_lua_bindings.py ]
 }
 if ! generated_obj; then
   rm -f "$OUT/obj/CsGeneratedBindings.cpp.o"

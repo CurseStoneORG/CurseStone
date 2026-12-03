@@ -36,7 +36,7 @@
 //   clipRay()  — Level::clip()/AABB::clip(): what block does this
 //                segment hit, on which face, and exactly where?
 //
-// Keeping these dependency-free is deliberate: tools/phys_test.cpp links
+// Keeping these dependency-free is deliberate: a standalone check can link
 // ONLY Physics.cpp + the math headers and checks the numbers, instead of
 // re-implementing the algorithm next to the real one (the way the
 // dropped-item integrator used to be duplicated inline in World.cpp).

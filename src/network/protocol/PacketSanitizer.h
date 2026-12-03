@@ -28,7 +28,7 @@
 // only thing the operator sees is a dead device. This validator runs on the
 // encoded bytes of every outbound packet (the exact bytes the client will
 // parse) and reports the payload classes that are known to crash real
-// clients, BEFORE they reach the wire. See docs/CRASH_DIAGNOSTICS.md.
+// clients, BEFORE they reach the wire.
 //
 // Every check below mirrors the matching encoder byte-for-byte; the packet
 // header's "Wire format" comment is the source of truth. That is what makes

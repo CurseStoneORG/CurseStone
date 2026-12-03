@@ -48,7 +48,6 @@
 //
 // Orientation (yaw/pitch) rides the same generic creation call, and a
 // player's own skin can be copied through Player::getPlayerSkin().
-// The full protocol analysis lives in docs/plugin-api/npc-wire-modes.md.
 #include "cursestone/Plugin.h"
 #include "cursestone/Registries.h"
 #include "cursestone/core/Player.h"

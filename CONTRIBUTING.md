@@ -2,7 +2,7 @@
 
 Thank you for your interest in CurseStone. This document explains how the project is organized, which conventions every change follows, and how to get your work merged.
 
-The project-wide experimental/production policy (experimental code markers, `docs/experimental/`, compatibility rules, versioning and release restrictions) lives in the root `AGENTS.md`; the specialized rules in `.claude/rules/` complement it.
+The project-wide experimental/production policy for AI coding agents lives in the root `AGENTS.md`.
 
 **Contents**
 
@@ -27,7 +27,6 @@ The project-wide experimental/production policy (experimental code markers, `doc
 - **Fix a bug** or **implement a missing feature** of MCPE 0.15.x (protocol 84).
 - **Improve performance or stability**, ideally with numbers from `/workbench`.
 - **Improve documentation**, including this file and the README.
-- **Add checks** to `tools/` that protect behavior you care about.
 
 For anything larger than a small fix, open an issue first so the approach can be agreed before you invest time.
 
@@ -45,7 +44,7 @@ For anything larger than a small fix, open an issue first so the approach can be
    ./build/CurseStone
    ```
 
-   Presets `linux-debug`, `linux-release` and `android-arm64` are available in `CMakePresets.json`. If you do not have CMake, `./build_local.sh` compiles with the same sources and flags. The full build guide is in [docs/BUILDING.md](docs/BUILDING.md).
+   Presets `linux-debug`, `linux-release` and `android-arm64` are available in `CMakePresets.json`. If you do not have CMake, `./build_local.sh` compiles with the same sources and flags.
 4. Create a branch for your work:
 
    ```bash
@@ -103,9 +102,8 @@ plugins stamped against a different header set.
    `src/*.cpp` and other non-public engine implementation files.
 7. Never change the public API merely to make an internal implementation
    easier.
-8. All changes must be tested against the portable SDK build (see
-   [docs/plugin-api/native-sdk.md](docs/plugin-api/native-sdk.md));
-   `tools/portable_sdk_check.sh` is the gate.
+8. All changes must be tested against the portable SDK build (the clean-room
+   `sdk/build.sh` / `sdk/build.ps1` builders).
 9. Existing plugins should continue compiling and functioning unless a
    breaking API change is explicitly justified and documented.
 10. A header change — even a comment — moves the ABI hash. If a change
@@ -134,16 +132,9 @@ plugins stamped against a different header set.
 
 ### Comments and documentation
 
-- Comments and Doxygen documentation follow [docs/STYLE_COMMENTS.md](docs/STYLE_COMMENTS.md): American English, concise and technically accurate, Doxygen for public/protected declarations, no debugging diaries or decorative separators, and no invented behavior.
+- Comments and Doxygen documentation follow `AGENTS.md`: American English, concise and technically accurate, Doxygen for public/protected declarations, no debugging diaries or decorative separators, and no invented behavior.
 - Public and protected classes, functions, enumerations and macros get Doxygen comments (`@brief`, `@param`, `@return`, `@note`, `@warning`); trivial overrides reuse inherited documentation.
 - Preserve invariants, protocol details, threading/ownership requirements, and compatibility notes when editing comments.
-- Two read-only helpers support review:
-
-  ```bash
-  python3 tools/comment_inventory.py src/<dir> --csv build/inventory.csv
-  python3 tools/lint_comments.py src/<dir>
-  ```
-
 - API documentation is generated with `doxygen Doxyfile` (output in `build/docs/html/`, git-ignored). Missing-doc warnings are non-fatal.
 
 ---
@@ -172,20 +163,18 @@ Keep wire formats unchanged unless your change is explicitly a protocol change, 
 | A world storage format | `src/world/format/` |
 | An event | `src/event/` |
 | A Lua or native plugin API surface | `src/plugin/` |
-| A standalone check or benchmark | `tools/` |
 
 ---
 
 ## 8. Testing your change
 
-`tools/` contains standalone check programs (`*_check.cpp`), Python end-to-end checks that talk to a running server, fuzzing helpers and benchmarks. If a check exists for the area you changed, run it. If none exists, consider adding one.
+Verify your change by building the project and exercising the affected behavior on a running server.
 
 Before you open a pull request, make sure that:
 
 - [ ] the project builds from a clean directory with no new warnings,
 - [ ] the server starts, accepts a client and shuts down cleanly with `/stop`,
 - [ ] the behavior you changed works in game,
-- [ ] existing relevant checks in `tools/` still pass.
 
 For performance problems or disconnects, `/workbench start` followed by `/workbench report` gives you TPS, tick timing, packet logs and RakNet counters to attach to your pull request.
 
@@ -226,7 +215,7 @@ If you find a security problem, do not post it publicly: contact the maintainers
 
 ## 11. Plugins
 
-CurseStone supports two plugin load types: **Lua plugins** (a folder with `plugin.yml`) and **native C++ plugins** (class-based SDK libraries built against the installed `cursestone::sdk` package). The full API reference and build instructions live in [docs/PLUGINS.md](docs/PLUGINS.md) and [docs/plugin-api/native-sdk.md](docs/plugin-api/native-sdk.md); minimal example sources ship with the SDK ([`sdk/examples/`](sdk/examples/)).
+CurseStone supports two plugin load types: **Lua plugins** (a folder with `plugin.yml`) and **native C++ plugins** (class-based SDK libraries built against the installed `cursestone::sdk` package). Minimal example sources ship with the SDK ([`sdk/examples/`](sdk/examples/)).
 
 ---
 

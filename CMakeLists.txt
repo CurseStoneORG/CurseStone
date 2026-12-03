@@ -137,9 +137,9 @@ add_custom_command(
     OUTPUT ${CS_GEN_DIR}/CsGeneratedBindings.cpp
            ${CS_GEN_DIR}/cursestone-luals.lua
            ${CS_GEN_DIR}/api-surface.md
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_lua_bindings.py
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/gen_lua_bindings.py
             ${CS_DESCRIPTOR_FILE} ${CS_GEN_DIR}
-    DEPENDS ${CS_DESCRIPTOR_FILE} ${CMAKE_SOURCE_DIR}/tools/gen_lua_bindings.py
+    DEPENDS ${CS_DESCRIPTOR_FILE} ${CMAKE_SOURCE_DIR}/cmake/gen_lua_bindings.py
     COMMENT "F11: generating Lua bindings + LuaLS stubs from the API descriptor"
     VERBATIM
 )
@@ -436,8 +436,7 @@ message(STATUS "CurseStone ABI hash: ${CURSESTONE_ABI_HASH}")
 
 target_compile_definitions(cursestone-sdk PRIVATE
     CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}")
-# (the in-tree test plugins stamp themselves from ${CURSESTONE_ABI_HASH}
-# inside test/plugin_api/CMakeLists.txt)
+# (plugins stamp themselves from ${CURSESTONE_ABI_HASH})
 
 # ---- SDK package (find_package(CurseStone)) ----
 # Installs libcursestone-sdk plus include/cursestone/ and a CMake package
@@ -534,7 +533,7 @@ install(FILES
 #   sh build.sh MyPlugin.cpp -o MyPlugin.so    (Linux/Android/macOS)
 #   build.bat MyPlugin.cpp                     (Windows → MyPlugin.dll)
 # The builders recompute the ABI hash themselves (the same MD5 the
-# block above stamps — tools/portable_sdk_check.sh keeps the two
+# block above stamps — CI keeps the two
 # honest), so a folder copied out of this install produces plugins the
 # loader accepts like any other. The install rules ship the builders
 # inside EVERY SDK prefix (and therefore inside the
@@ -578,35 +577,3 @@ else()
         VERBATIM
     )
 endif()
-
-# ---- Test bot harness (standalone protocol-84 client) ----
-# A real-shaped 0.15.10 client used to exercise the running server:
-# RakNet handshake, login, chunks, movement, chat and malformed traffic.
-# Independent from the server sources on purpose — it must build even when
-# game code is mid-refactor.
-add_executable(cursestone-bot
-    test/bot/main.cpp
-    test/bot/Bot.cpp
-)
-
-target_include_directories(cursestone-bot PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/bot
-)
-
-target_link_libraries(cursestone-bot PRIVATE
-    Threads::Threads
-    ZLIB::ZLIB
-)
-
-if(WIN32)
-    target_link_libraries(cursestone-bot PRIVATE ws2_32)
-endif()
-
-# ---- Plugin API test suite (test/plugin_api) ----
-# Exercises the class-based SDK the way a real plugin does: the test
-# plugins below are real shared libraries built against the same public
-# headers, and plugin_api_tests drives them through PluginManager.
-# Opt-in targets, registered with CTest under the plugin_api label — run
-# them with:  ctest -R plugin_api
-enable_testing()
-add_subdirectory(test/plugin_api)

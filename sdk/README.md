@@ -46,10 +46,9 @@ import lib location.
 - C++20 and both SDK include dirs (`include/`,
   `include/cursestone/core/`).
 - The `CURSESTONE_ABI_HASH` descriptor stamp: the same MD5 over the
-  sorted facade + mirror headers that the CMake build computes (see
-  [versioning](../docs/plugin-api/versioning.md)). A folder whose
+  sorted facade + mirror headers that the CMake build computes. A folder whose
   headers match the server's SDK hashes identically — the
-  `tools/portable_sdk_check.sh` CI gate keeps the two honest.
+  CI gate keeps the two honest.
 - Linux: `-fPIC -shared -fvisibility=hidden`, and NEVER a link against
   the server — the monolithic executable (F15) satisfies the CS_API
   references at dlopen time; split distributions load

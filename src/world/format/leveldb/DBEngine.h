@@ -90,7 +90,7 @@ struct OpenTable {
 
 // EXPERIMENTAL CODE: in full development
 // Part of the opt-in leveldb world backend (world.format: leveldb;
-// "anvil" is the default); see docs/experimental/world-storage-leveldb.md.
+// "anvil" is the default);
 
 /// @brief A self-contained, real-format LevelDB storage engine.
 ///

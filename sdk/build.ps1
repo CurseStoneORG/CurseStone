@@ -32,7 +32,7 @@
 # MSVC rules the loader enforces are baked in: /MD Release (the W3 CRT
 # gate refuses Debug-built plugins with code 1011), C++20, both SDK
 # include dirs, the CURSESTONE_ABI_HASH stamp (the same MD5 the CMake
-# build computes — see tools/portable_sdk_check.sh) and a link against
+# build computes) and a link against
 # the shipped import library (lib\cursestone-sdk.lib — auto-detected,
 # -Lib overrides). cl.exe is taken from PATH or located through
 # vswhere + VsDevCmd, so the script runs from ANY prompt.

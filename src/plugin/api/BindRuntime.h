@@ -41,7 +41,7 @@
 //     (trusted / sandbox); a sandbox plugin binds the reduced one — a
 //     capability it lacks HIDES the method instead of erroring.
 //
-// THREADING (docs/THREADING.md): the whole Lua surface runs on the
+// THREADING: the whole Lua surface runs on the
 // main thread (plugin hooks already do); no lock is taken here.
 #pragma once
 #include "cursestone/CsExport.h"

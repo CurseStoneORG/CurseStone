@@ -661,8 +661,7 @@ class CS_API Player : public IPlayer,
         return vel_est_z_;
     }
     // --- Experience ---
-    // Vanilla MCPE 0.15.10 model (Throwable/ExperienceOrb binary, see
-    // docs/THROWABLE_POTIONS_XP_VANILLA.md): the player carries a level, a
+    // Vanilla MCPE 0.15.10 model (Throwable/ExperienceOrb binary): the player carries a level, a
     // 0..1 progress within that level and a total-points counter. Orb
     // pickups route through addExperience, which applies the era level
     // cost curve and rolls level-ups in a loop, then pushes both HUD

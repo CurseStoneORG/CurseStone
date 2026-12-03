@@ -2,7 +2,7 @@
 // BlockGrowEvent — a crop/sapling growth hook. The current build has no
 // live growth mechanic, so nothing in the core fires it yet; plugins may
 // define, fire and listen to it through the same bus (custom event
-// contract, see docs/plugin-api/events.md).
+// contract,
 #pragma once
 #include "cursestone/CsExport.h"
 #include "BlockEvent.h"

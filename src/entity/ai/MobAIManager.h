@@ -21,7 +21,7 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// MobAIManager — the per-world driver of the mob AI pass (docs/MOB_AI.md).
+// MobAIManager — the per-world driver of the mob AI pass.
 // Owned by its World and drained from World::tick(), it runs entirely on
 // the main thread inside a wall-clock budget. The pass is tiered: mobs
 // near players run the full era pipeline every tick (MobBrain::

@@ -387,7 +387,7 @@ class CS_API World : public std::enable_shared_from_this<World> {
     void onChunkAdded(int32_t cx, int32_t cz, bool full = true);
 
     // Thin main-thread accessors over the light queue, used by the
-    // /status diagnostics and the perf tools (tools/light_bench.cpp):
+    // /status diagnostics and the perf tools:
     // same contract as LightEngine::processPending / hasPending.
     size_t drainLightPending(int32_t budget, int32_t max_ms = 0) {
         return light_.processPending(budget, max_ms);
@@ -405,7 +405,7 @@ class CS_API World : public std::enable_shared_from_this<World> {
         return light_.flushPending(cx, cz);
     }
 
-    // Direct engine access for the tools: tools/light_oracle.cpp drives
+    // Direct engine access for diagnostics and external checks that drive
     // the ground-truth relightBoxExact through it. Not for gameplay code
     // — use the queue accessors above.
     LightEngine& light() {
@@ -821,7 +821,7 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // APIs. The record stays a lightweight value: the AI layer in
     // entity/ai/ owns the per-mob behavior state and drives records
     // through moveMob on the main thread (budgeted pass per tick, gated
-    // on player presence — docs/MOB_AI.md). Clients get one
+    // on player presence). Clients get one
     // AddEntityPacket on spawn, MoveEntityPacket per applied move, one
     // RemoveEntityPacket on removal. Server records are lightweight, so
     // mobs survive chunk unload; a viewer that streams their chunk later
@@ -992,7 +992,7 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // Sends one or more BYTE entity-data entries for one mob to its chunk
     // viewers in a single SetEntityDataPacket — the channel the 0.15.10
     // client reads mob poses from (the skeleton bow-draw charging flag is
-    // key 5, the creeper swell keys are 16/17/18; see docs/MOB_AI.md for
+    // key 5, the creeper swell keys are 16/17/18; for
     // the binary mapping). No-op for unknown mobs.
     bool setMobDataBytes(int64_t id, int32_t cx, int32_t cz,
                          std::initializer_list<std::pair<uint8_t, int8_t>>

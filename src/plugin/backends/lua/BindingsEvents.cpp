@@ -635,7 +635,7 @@ int events_on(lua_State* L) {
     } else if (name == "PlayerCreation") {
         // Fired right before a Player object is built for a fresh session.
         // Observational from Lua; custom player classes are a C++-side
-        // factory (see docs/EVENTS.md). Not cancellable.
+        // factory Not cancellable.
         auto f = [](lua_State* L, int eIdx, event::player::PlayerCreationEvent& ev) {
             lua_pushstring(L, "");
             lua_setfield(L, eIdx, "player");
@@ -793,7 +793,7 @@ int events_fire(lua_State* L) {
 namespace {
 
 // events.CAUSE — the DamageCause constant table. STAYS HAND-WRITTEN
-// (justified in docs/plugin-api/): constants, not callables — the
+// (constants, not callables — the
 // descriptor describes method surfaces. Stamped onto the descriptor-
 // created `events` global after bindGenerated runs.
 void bindEventsCause(lua_State* L) {

@@ -323,8 +323,7 @@ bool SdkPlugin::load() {
                               " CRT (MSVC _DEBUG/_ITERATOR_DEBUG_LEVEL flip the STL "
                               "layout shared across the DLL boundary).");
             d.help.push_back("Rebuild the plugin in Release against this server's SDK "
-                             "— Windows plugins must be built in Release (see "
-                             "docs/plugin-api/native-sdk.md).");
+                             "— Windows plugins must be built in Release.");
             diagnostics::DiagEngine::emit(d);
             return false;
         }

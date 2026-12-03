@@ -33,8 +33,7 @@
 // never shows it. Every mutation costs exactly one packet: a re-text is
 // one metadata resync, a move one MovePlayerPacket. The first line is
 // the title, the '\n'-separated rest is the body the client stacks below
-// it. A ttlTicks > 0 spawn schedules its own removal. The full protocol
-// analysis lives in docs/plugin-api/floating-text.md.
+// it. A ttlTicks > 0 spawn schedules its own removal.
 #include "cursestone/Plugin.h"
 #include "cursestone/core/world/World.h"
 

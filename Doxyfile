@@ -31,14 +31,10 @@ STRIP_FROM_PATH        = .
 # Project-owned C/C++ sources plus the top-level Markdown documents. The
 # public plugin-SDK headers (include/cursestone/) are the plugin-facing API
 # and are always read. third_party/ (bundled Lua 5.4), generated/build
-# directories and docs/experimental/ are excluded: the experimental
-# documentation must never appear as official production API documentation.
-# To build a SEPARATE experimental doc set, copy this Doxyfile, point INPUT
-# at docs/experimental and OUTPUT_DIRECTORY at build/docs-experimental.
+# directories are excluded.
 INPUT                   = README.md \
                           CONTRIBUTING.md \
                           include \
-                          docs \
                           src
 FILE_PATTERNS           = *.c \
                           *.cc \
@@ -52,8 +48,7 @@ RECURSIVE               = YES
 EXCLUDE                 = third_party
 EXCLUDE_PATTERNS        = build/* \
                           */__pycache__/* \
-                          src/legacy/* \
-                          docs/experimental/*
+                          src/legacy/*
 EXCLUDE_SYMBOLS         =
 INPUT_ENCODING          = UTF-8
 
@@ -122,4 +117,3 @@ REPEAT_BRIEF            = YES
 ALWAYS_DETAILED_SEC     = NO
 INLINE_INHERITED_MEMB   = NO
 # Doxygen shorthand (@brief, @param, ...) and backslash forms are both accepted.
-# See docs/STYLE_COMMENTS.md for the project convention.

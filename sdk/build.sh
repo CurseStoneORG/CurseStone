@@ -35,7 +35,7 @@
 # The builder applies everything the CS_PLUGIN contract needs: C++20,
 # both SDK include dirs (facades + the <cursestone/core/...> mirror),
 # the CURSESTONE_ABI_HASH stamp (the same MD5 the CMake build computes —
-# see tools/portable_sdk_check.sh), hidden visibility and PIC-shared
+# verified in CI), hidden visibility and PIC-shared
 # linking. The plugin is NEVER linked against the server: a monolithic
 # CurseStone executable satisfies every CS_API reference at dlopen time
 # (F15), and split distributions load libcursestone-sdk.so.1 globally

@@ -599,7 +599,7 @@ bool MobAIManager::actuateOne(world::MobEntity& m, MobBrain& brain,
 
     // Pose keys: the 0.15.10 client models read per-mob-class entity data
     // (the skeleton bow-draw flag and the creeper swell triple; the binary
-    // mapping lives in docs/MOB_AI.md). The brain stamps the authoritative
+    // mapping follows the vanilla 0.15.10 layout). The brain stamps the authoritative
     // values during the AI pass; only actual changes hit the wire — one
     // SetEntityDataPacket per changed tick, the era dirty-sync shape.
     MobBrain::PoseSync& pose = brain.poseSync();

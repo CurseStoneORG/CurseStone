@@ -15,7 +15,7 @@
 //     world answers nil/false, never an error); generated handles keep
 //     the generation contract (stale = clean error).
 //   - Hot paths do no string lookups and no allocations beyond the Lua
-//     values they return (docs/THREADING.md: main thread only).
+//     values they return (main thread only).
 #pragma once
 #include <lua.hpp>
 

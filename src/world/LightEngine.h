@@ -125,7 +125,7 @@ class CS_API LightEngine {
     // One exact clearing re-flood over the whole box: clear + reseed +
     // flood, no queueing, no home chunk, no neighbour re-queues. This is
     // the ground-truth fixed point the convergence judge
-    // (tools/light_oracle.cpp) compares the FULL and BORDER drains
+    // compares the FULL and BORDER drains
     // against.
     void relightBoxExact(int32_t x0, int32_t y0, int32_t z0, int32_t x1, int32_t y1,
                          int32_t z1) {

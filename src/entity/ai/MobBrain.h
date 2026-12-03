@@ -103,7 +103,7 @@ class CS_API MobBrain {
 
     // ---- Pose-sync channel (what the actuation sends as entity data) ----
     // The 0.15.10 client reads mob poses from SynchedEntityData keys. The
-    // binary ties each pose to a key (see docs/MOB_AI.md):
+    // binary ties each pose to a key:
     //   key 5  (byte)   skeleton "charging" — the bow-draw arm pose; the
     //                   era Skeleton::normalTick writes it server-side as
     //                   (getTarget() != null) every tick;

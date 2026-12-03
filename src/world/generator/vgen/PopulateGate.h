@@ -29,7 +29,7 @@
 // mutate during postProcess (lazy ground height, consumed pieces), so
 // the windows of one structure depend on which windows ran before them.
 // With N pool workers the completion order races, and measured digests
-// change run to run (tools/gen_equiv_matrix caught it: 47 of 49 chunks
+// change run to run (an equivalence check caught it: 47 of 49 chunks
 // differed from the sequential pass, threads=4, every run a different
 // digest).
 //

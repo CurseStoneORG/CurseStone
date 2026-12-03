@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ApiDescriptor — the SINGLE export surface both the C++ SDK and Lua
 // read (F11/F13). Every entry is one X-macro line; the build-time
-// generator (Python stdlib only, tools/gen_lua_bindings.py) turns the
+// generator (Python stdlib only, cmake/gen_lua_bindings.py) turns the
 // sections into the Lua trampolines / bridge tables, the LuaLS stubs
 // and the API docs — all into the build directory, nothing generated
 // is committed.

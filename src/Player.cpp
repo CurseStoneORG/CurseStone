@@ -386,7 +386,7 @@ std::string clientLostStamp(uint64_t wall_ms) {
 // shows its own generic crash screen. This is the server's answer: classify
 // the loss, print ONE self-sufficient console line, and drop a self-contained
 // report under crashdumps/ carrying this client's exact wire tail (with hex
-// previews) plus the global server context. See docs/CRASH_DIAGNOSTICS.md.
+// previews) plus the global server context.
 // ---------------------------------------------------------------------------
 void Player::handleClientLost(const std::string& reason) {
     diagnostics::Diagnostics& diags = diagnostics::Diagnostics::get();

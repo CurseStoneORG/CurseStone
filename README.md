@@ -78,7 +78,6 @@ It is a single native program: no extra runtime to install and nothing to set up
 
 ## Learn more
 
-- **Plugins (Lua + native C++):** [docs/PLUGINS.md](docs/PLUGINS.md)
 - **Release notes:** [changelogs](changelogs/README.md)
 - **Online documentation:** https://cursestoneorg.github.io/docs/
 - **Website:** https://cursestoneorg.github.io/

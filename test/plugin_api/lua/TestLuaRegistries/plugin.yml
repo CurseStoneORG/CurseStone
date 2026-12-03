@@ -1,7 +1,0 @@
-name: TestLuaRegistries
-main: src/main.lua
-api: 2.0.0
-version: 1.0.0
-author: CurseStoneCI
-trusted: true
-depend: [TestBase]

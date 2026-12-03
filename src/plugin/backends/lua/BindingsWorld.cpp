@@ -78,8 +78,7 @@
 //                                      particle; type is a name ("flame",
 //                                      "heart", "terrain", ...) or a raw
 //                                      id 1..32; data is the particle
-//                                      payload (scale/color/packing, see
-//                                      docs/PLUGINS.md). true = sent.
+//                                      payload (scale/color/packing). true = sent.
 //   world.spawnBlockParticles(x, y, z, id, [meta])  the break burst + dig
 //                                      sound at a block (event 2001,
 //                                      id low byte, meta in bits 12+).
