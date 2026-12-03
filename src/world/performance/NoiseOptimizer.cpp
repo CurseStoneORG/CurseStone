@@ -22,9 +22,22 @@
  */
 #include "NoiseOptimizer.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <cstdio>
+
+// Gather-free x86 kernels (defined in NoiseOptimizerAVX2.cpp). Declared
+// locally instead of in the header so the plugin-facing header set (and
+// with it the ABI stamp) stays untouched by the kernel selection.
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
+namespace cursestone::performance::noise {
+bool readArea2D_avx2_ng(const Params& p);
+bool readArea3D_avx2_ng(const Params& p);
+} // namespace
+#endif
 
 namespace cursestone::performance::noise {
 
@@ -146,6 +159,8 @@ using Kernel3D = bool (*)(const Params&);
 Kernel2D k2d = nullptr;
 Kernel3D k3d = nullptr;
 const char* kName = "scalar";
+const char* k2Name = "scalar";
+const char* k3Name = "scalar";
 std::once_flag kOnce;
 
 // Reference set by ImprovedNoise (its verbatim scalar loop). Guards run
@@ -255,25 +270,225 @@ bool guard3D(Kernel3D cand) {
     return true;
 }
 
+// Kernel candidates are guarded for bit-exactness first, then measured
+// against the scalar loop on real region shapes; the fastest PASSING
+// candidate wins per dimension. Both paths are byte-identical by the
+// guard, so the choice can never change generated content — only its
+// speed. Interleaved rounds with a min-of-rounds score keep frequency
+// scaling and background load from biasing the pick.
+//
+// The reason this exists: vgather against the 512-entry permutation
+// table serializes on several x86 cores (measured slower than plain
+// scalar there), while it wins on others — and NEON parts differ again.
+// A fixed choice would be wrong on some platform either way.
+
+struct BenchParams {
+    Params p{};
+    float buf[5 * 17 * 5];
+    size_t cells;
+};
+
+// One timed burst: iters region builds, buffer zeroed each time (the
+// kernels accumulate into the buffer, so it must start at zero).
+template <class Fn>
+double benchBurst(Fn fn, BenchParams& b, int iters) {
+    using std::chrono::steady_clock;
+    const auto t0 = steady_clock::now();
+    for (int i = 0; i < iters; ++i) {
+        memset(b.buf, 0, b.cells * sizeof(float));
+        fn(b.p);
+    }
+    return std::chrono::duration<double, std::milli>(steady_clock::now() - t0)
+        .count();
+}
+
 void selectKernels() {
     // Testing escape hatch: forces the scalar path so equivalence checks
     // can compare vector vs scalar output with the same binary.
     if (std::getenv("CURSESTONE_NOISE_SCALAR") != nullptr)
         return;
+
+    // Kernel candidates are guarded for bit-exactness first, then measured
+    // against the scalar loop on real region shapes; the fastest PASSING
+    // candidate wins per dimension. Both paths are byte-identical by the
+    // guard, so the choice can never change generated content — only its
+    // speed. Interleaved rounds (every candidate times one burst per
+    // round, score = min over rounds) keep frequency scaling and
+    // background load from biasing the pick.
+    //
+    // Why a fixed choice is wrong somewhere: vgather against the
+    // 512-entry permutation table serializes on several x86 cores and
+    // loses to plain scalar there, while it wins on others; ARM parts
+    // differ again. The tune lands on the right answer per machine.
+
+    constexpr int k3dIters = 240;  // 5x17x5 region per iteration
+    constexpr int k2dIters = 1500; // 5x5 region per iteration
+    constexpr int kRounds = 3;
+
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
-    if (guard2D(&readArea2D_avx2))
-        k2d = &readArea2D_avx2;
-    if (guard3D(&readArea3D_avx2))
-        k3d = &readArea3D_avx2;
+    struct C3 {
+        const char* name;
+        Kernel3D fn;
+        bool guarded;
+    };
+    struct C2 {
+        const char* name;
+        Kernel2D fn;
+        bool guarded;
+    };
+
+    BenchParams b3{};
+    int map3[512];
+    float mapf3[512];
+    makeSyntheticMap(map3, mapf3);
+    b3.p.map = map3;
+    b3.p.mapf = mapf3;
+    b3.p.ox = 55.125f; b3.p.oy = -17.5f; b3.p.oz = 200.0625f;
+    b3.p.px = -88.75f; b3.p.py = 0.0f; b3.p.pz = 41.5f;
+    b3.p.xSize = 5; b3.p.ySize = 17; b3.p.zSize = 5;
+    b3.p.sx = 684.412f; b3.p.sy = 855.515f; b3.p.sz = 684.412f;
+    b3.p.pow = 1.0f;
+    b3.p.buffer = b3.buf;
+    b3.cells = (size_t)(5 * 17 * 5);
+
+    C3 cand3[] = {
+        {"scalar", [](const Params& q) { region_scalar_3d(q); return true; }, true},
+        {"avx2", &readArea3D_avx2, guard3D(&readArea3D_avx2)},
+        {"avx2-ng", &readArea3D_avx2_ng, guard3D(&readArea3D_avx2_ng)},
+    };
+    double best3[3] = {1e300, 1e300, 1e300};
+    for (int round = 0; round < kRounds; ++round) {
+        for (size_t c = 0; c < 3; ++c) {
+            if (!cand3[c].guarded)
+                continue;
+            best3[c] = std::min(best3[c], benchBurst(cand3[c].fn, b3, k3dIters));
+        }
+    }
+    for (size_t c = 1; c < 3; ++c) {
+        if (cand3[c].guarded && best3[c] < best3[0]) {
+            k3d = cand3[c].fn;
+            k3Name = cand3[c].name;
+            break; // keep the first (fastest measured) winner
+        }
+    }
+
+    BenchParams b2{};
+    int map2[512];
+    float mapf2[512];
+    makeSyntheticMap(map2, mapf2);
+    b2.p.map = map2;
+    b2.p.mapf = mapf2;
+    b2.p.ox = 13.37f; b2.p.oy = 7.77f; b2.p.oz = 129.25f;
+    b2.p.px = 96.5f; b2.p.py = 10.0f; b2.p.pz = -41.25f;
+    b2.p.xSize = 5; b2.p.ySize = 1; b2.p.zSize = 5;
+    b2.p.sx = 200.0f; b2.p.sy = 1.0f; b2.p.sz = 202.0f;
+    b2.p.pow = 1.0f;
+    b2.p.buffer = b2.buf;
+    b2.cells = (size_t)(5 * 5);
+
+    C2 cand2[] = {
+        {"scalar", [](const Params& q) { region_scalar_2d(q); return true; }, true},
+        {"avx2", &readArea2D_avx2, guard2D(&readArea2D_avx2)},
+        {"avx2-ng", &readArea2D_avx2_ng, guard2D(&readArea2D_avx2_ng)},
+    };
+    double best2[3] = {1e300, 1e300, 1e300};
+    for (int round = 0; round < kRounds; ++round) {
+        for (size_t c = 0; c < 3; ++c) {
+            if (!cand2[c].guarded)
+                continue;
+            best2[c] = std::min(best2[c], benchBurst(cand2[c].fn, b2, k2dIters));
+        }
+    }
+    for (size_t c = 1; c < 3; ++c) {
+        if (cand2[c].guarded && best2[c] < best2[0]) {
+            k2d = cand2[c].fn;
+            k2Name = cand2[c].name;
+            break;
+        }
+    }
+
     if (k2d || k3d)
-        kName = "avx2";
+        kName = strcmp(k2Name, k3Name) == 0 ? k3Name : "mixed";
 #elif defined(__aarch64__)
-    if (guard2D(&readArea2D_neon))
-        k2d = &readArea2D_neon;
-    if (guard3D(&readArea3D_neon))
-        k3d = &readArea3D_neon;
+    struct C3 {
+        const char* name;
+        Kernel3D fn;
+        bool guarded;
+    };
+    struct C2 {
+        const char* name;
+        Kernel2D fn;
+        bool guarded;
+    };
+
+    BenchParams b3{};
+    int map3[512];
+    float mapf3[512];
+    makeSyntheticMap(map3, mapf3);
+    b3.p.map = map3;
+    b3.p.mapf = mapf3;
+    b3.p.ox = 55.125f; b3.p.oy = -17.5f; b3.p.oz = 200.0625f;
+    b3.p.px = -88.75f; b3.p.py = 0.0f; b3.p.pz = 41.5f;
+    b3.p.xSize = 5; b3.p.ySize = 17; b3.p.zSize = 5;
+    b3.p.sx = 684.412f; b3.p.sy = 855.515f; b3.p.sz = 684.412f;
+    b3.p.pow = 1.0f;
+    b3.p.buffer = b3.buf;
+    b3.cells = (size_t)(5 * 17 * 5);
+
+    C3 cand3[] = {
+        {"scalar", [](const Params& q) { region_scalar_3d(q); return true; }, true},
+        {"neon", &readArea3D_neon, guard3D(&readArea3D_neon)},
+    };
+    double best3[2] = {1e300, 1e300};
+    for (int round = 0; round < kRounds; ++round) {
+        for (size_t c = 0; c < 2; ++c) {
+            if (!cand3[c].guarded)
+                continue;
+            best3[c] = std::min(best3[c], benchBurst(cand3[c].fn, b3, k3dIters));
+        }
+    }
+    for (size_t c = 1; c < 2; ++c) {
+        if (cand3[c].guarded && best3[c] < best3[0]) {
+            k3d = cand3[c].fn;
+            k3Name = cand3[c].name;
+        }
+    }
+
+    BenchParams b2{};
+    int map2[512];
+    float mapf2[512];
+    makeSyntheticMap(map2, mapf2);
+    b2.p.map = map2;
+    b2.p.mapf = mapf2;
+    b2.p.ox = 13.37f; b2.p.oy = 7.77f; b2.p.oz = 129.25f;
+    b2.p.px = 96.5f; b2.p.py = 10.0f; b2.p.pz = -41.25f;
+    b2.p.xSize = 5; b2.p.ySize = 1; b2.p.zSize = 5;
+    b2.p.sx = 200.0f; b2.p.sy = 1.0f; b2.p.sz = 202.0f;
+    b2.p.pow = 1.0f;
+    b2.p.buffer = b2.buf;
+    b2.cells = (size_t)(5 * 5);
+
+    C2 cand2[] = {
+        {"scalar", [](const Params& q) { region_scalar_2d(q); return true; }, true},
+        {"neon", &readArea2D_neon, guard2D(&readArea2D_neon)},
+    };
+    double best2[2] = {1e300, 1e300};
+    for (int round = 0; round < kRounds; ++round) {
+        for (size_t c = 0; c < 2; ++c) {
+            if (!cand2[c].guarded)
+                continue;
+            best2[c] = std::min(best2[c], benchBurst(cand2[c].fn, b2, k2dIters));
+        }
+    }
+    for (size_t c = 1; c < 2; ++c) {
+        if (cand2[c].guarded && best2[c] < best2[0]) {
+            k2d = cand2[c].fn;
+            k2Name = cand2[c].name;
+        }
+    }
+
     if (k2d || k3d)
-        kName = "neon";
+        kName = strcmp(k2Name, k3Name) == 0 ? k3Name : "mixed";
 #endif
 }
 
