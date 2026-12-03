@@ -1,0 +1,153 @@
+# Chunk Pipeline Benchmark — before/after gate for chunk optimization work.
+#
+# Builds the branch's baseline commit (the workbench commit, before any
+# optimization) and the pushed HEAD with the same build script, then runs
+# the chunk-pipeline workbench on both and compares:
+#
+#   1. Digest gate: the candidate must reproduce the baseline's world and
+#      wire digests byte-for-byte (single-worker runs, where the pipeline
+#      is deterministic) and be self-deterministic across two runs.
+#   2. Performance passes: wall/CPU/RSS deltas at 4 and 8 pool workers,
+#      three repetitions each, compared on per-metric medians.
+#
+# The job never touches release artifacts and only triggers on the
+# optimization branch, so the release pipeline stays untouched.
+
+name: Chunk Pipeline Benchmark
+
+on:
+  push:
+    branches: [optimice-resources-use]
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "Baseline commit SHA (defaults to the workbench commit)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: Before/after chunk pipeline benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev python3
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: the baseline commit lives below HEAD
+
+      - name: Locate baseline commit
+        id: base
+        run: |
+          SHA="${{ inputs.baseline }}"
+          if [ -z "$SHA" ]; then
+            SHA=$(git log --format='%H %s' | \
+                  awk '/^feat-experimental: Add chunk pipeline benchmark workbench/{print $1; exit}')
+          fi
+          if [ -z "$SHA" ]; then
+            echo "::error::baseline commit not found (pass it as a workflow input)"
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Baseline commit: $SHA"
+
+      # Both builds use the project's own build script so the harness
+      # links the exact objects each commit's server links.
+      - name: Build baseline binary
+        run: |
+          git worktree add /tmp/base "${{ steps.base.outputs.sha }}"
+          cd /tmp/base
+          OUT=/tmp/base-build WITH_WORKBENCH=1 ./build_local.sh
+
+      - name: Build candidate binary
+        run: OUT=/tmp/head-build WITH_WORKBENCH=1 ./build_local.sh
+
+      - name: Digest gate (single worker, deterministic)
+        run: |
+          set -e
+          /tmp/base-build/CurseStoneWorkbench --chunks 100 --workers 1 \
+            --label baseline --json /tmp/base_digest.json
+          /tmp/head-build/CurseStoneWorkbench --chunks 100 --workers 1 \
+            --label candidate --json /tmp/head_digest.json
+          /tmp/head-build/CurseStoneWorkbench --chunks 100 --workers 1 \
+            --label candidate-repeat --json /tmp/head_digest2.json
+          echo "### Determinism (candidate twice)" >> "$GITHUB_STEP_SUMMARY"
+          python3 tests/workbench/compare.py /tmp/head_digest.json /tmp/head_digest2.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "### Digest gate (baseline vs candidate)" >> "$GITHUB_STEP_SUMMARY"
+          python3 tests/workbench/compare.py /tmp/base_digest.json /tmp/head_digest.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Performance passes (4 and 8 workers, 3 reps each)
+        run: |
+          set -e
+          for W in 4 8; do
+            for i in 1 2 3; do
+              /tmp/base-build/CurseStoneWorkbench --chunks 100 --workers $W \
+                --label base-w$W-r$i --json /tmp/base_w${W}_r$i.json
+              /tmp/head-build/CurseStoneWorkbench --chunks 100 --workers $W \
+                --label head-w$W-r$i --json /tmp/head_w${W}_r$i.json
+            done
+          done
+
+      - name: Summarize medians
+        run: |
+          set -e
+          python3 - <<'EOF'
+          import json, statistics, subprocess
+
+          KEYS = ("gen_wall_ms", "gen_per_chunk_ms", "chunks_per_s",
+                  "encode_per_chunk_ms", "light_per_chunk_ms",
+                  "cpu_user_ms", "cpu_sys_ms", "cpu_total_ms", "rss_kb")
+
+          def median_json(paths):
+              runs = [json.load(open(p)) for p in paths]
+              out = dict(runs[0])
+              for k in KEYS:
+                  vals = [r.get(k) for r in runs if r.get(k) is not None]
+                  if vals:
+                      out[k] = statistics.median(vals)
+              return out
+
+          summary = []
+          for W in (4, 8):
+              base = median_json([f"/tmp/base_w{W}_r{i}.json" for i in (1, 2, 3)])
+              head = median_json([f"/tmp/head_w{W}_r{i}.json" for i in (1, 2, 3)])
+              for p in (("/tmp/base_med.json", base), ("/tmp/head_med.json", head)):
+                  json.dump(p[1], open(p[0], "w"))
+              summary.append((W, base, head))
+              r = subprocess.run(
+                  ["python3", "tests/workbench/compare.py",
+                   "/tmp/base_med.json", "/tmp/head_med.json", "--perf-only"],
+                  capture_output=True, text=True)
+              with open("/tmp/summary_w%d.txt" % W, "w") as f:
+                  f.write("## %d pool workers (median of 3)\n\n```\n" % W)
+                  f.write(r.stdout + r.stderr)
+                  f.write("```\n")
+          # Stage breakdown of one candidate run for the report body.
+          head = json.load(open("/tmp/head_w4_r1.json"))
+          lines = ["## Generator stages (candidate, 4 workers)\n\n```\n"]
+          for k, v in sorted(head.get("stages_ms", {}).items(), key=lambda kv: -kv[1]):
+              lines.append("%-16s %10.1f ms\n" % (k, v))
+          lines.append("```\n")
+          open("/tmp/summary_stages.txt", "w").write("".join(lines))
+          EOF
+          cat /tmp/summary_w4.txt /tmp/summary_w8.txt /tmp/summary_stages.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 tests/workbench/compare.py /tmp/base_med.json /tmp/head_med.json --perf-only --fail-regression
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: |
+            /tmp/base_digest.json
+            /tmp/head_digest.json
+            /tmp/head_digest2.json
+            /tmp/base_med.json
+            /tmp/head_med.json
+          if-no-files-found: error
+          retention-days: 7
