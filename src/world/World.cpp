@@ -441,7 +441,23 @@ void World::setBlock(int32_t x, int32_t y, int32_t z, uint8_t id, uint8_t data,
     }
 }
 
+// File-scope install-storm detector for the adaptive light drain (see
+// World::tick). Chunk installs arrive from the generation/disk worker
+// threads via the on_chunk_added_ hook, so the counter is a plain
+// relaxed atomic; only the tick thread reads and resets it. Kept here
+// instead of a World member so the header set (and the plugin ABI
+// stamp it feeds) stays untouched.
+std::atomic<uint32_t> g_recentChunkInstalls{0};
+
+// Entries the light drain may process per tick while an install storm
+// is running. The drain's wall-clock cap still bounds every tick; this
+// only widens how much work fits under the cap before the queue
+// empties.
+constexpr int32_t kLightStormBudget = 8;
+constexpr uint32_t kLightStormInstalls = 4;
+
 void World::onChunkAdded(int32_t cx, int32_t cz, bool full) {
+    g_recentChunkInstalls.fetch_add(1, std::memory_order_relaxed);
     light_.onChunkAdded(cx, cz, full);
     // Residency notice (F4): every install — disk load or generation —
     // reports itself once the chunk is live in this world.
@@ -618,7 +634,21 @@ void World::tick(uint64_t current_tick) {
     }
     {
         const auto light0 = std::chrono::steady_clock::now();
-        light_.processPending(LightEngine::kPendingBudget, LightEngine::kTickBudgetMs);
+        // Adaptive drain width: the steady budget of 2 entries/tick keeps
+        // light work bounded on an idle server, but during a view fill the
+        // border queue grows faster than that, so freshly installed chunks
+        // wait many ticks for their border pass while the send loop keeps
+        // re-requesting them (and paying for the same work inline through
+        // flushPending). When installs are streaming in and the EMA shows
+        // the drain running far under its wall cap, widen the entry budget
+        // for this tick; the cap still bounds the worst-case tick cost.
+        const uint32_t installs =
+            g_recentChunkInstalls.exchange(0, std::memory_order_relaxed);
+        int32_t budget = LightEngine::kPendingBudget;
+        if (installs >= kLightStormInstalls &&
+            avgLightMs_ < (double)LightEngine::kTickBudgetMs * 0.5)
+            budget = kLightStormBudget;
+        light_.processPending(budget, LightEngine::kTickBudgetMs);
         const double lightMs = std::chrono::duration<double, std::milli>(
                                    std::chrono::steady_clock::now() - light0)
                                    .count();

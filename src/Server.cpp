@@ -243,6 +243,16 @@ bool Server::loadConfig() {
 
     // Load cursestone.yml settings.
     async_workers_ = (int)adv.getInt("settings.async-workers", 8);
+    // 0 = auto-size: one worker per hardware thread. Low-core hosts
+    // (Android phones, 2-vCPU panels) otherwise oversubscribe the
+    // default 8 and pay extra context switches for it; explicit values
+    // keep their exact behavior and the default stays 8.
+    if (async_workers_ == 0) {
+        const unsigned hw = std::thread::hardware_concurrency();
+        async_workers_ = hw ? (int)hw : 1;
+    }
+    if (async_workers_ < 1)
+        async_workers_ = 1;
     // Boot-time spawn pre-generation: -1 follows view-distance, 0 disables,
     // explicit values clamp into 1..16 — big enough to cover any sane first
     // view, small enough that the background square never dominates boot.

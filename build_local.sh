@@ -101,3 +101,18 @@ if [ -f "$OUT/.fail" ]; then
   exit 1
 fi
 echo "built $OUT/CurseStone ($(ls -la "$OUT/CurseStone" | awk '{print $5}') bytes)"
+
+# Optional chunk-pipeline benchmark harness (tests/workbench). Opt-in via
+# WITH_WORKBENCH=1 because it is a development tool: the release build and
+# the default script run stay server-only. The harness links the SAME
+# objects the server links, so it always benchmarks the exact production
+# pipeline; its object lives outside obj/ so the server link never sees it.
+if [ "${WITH_WORKBENCH:-0}" = "1" ]; then
+  g++ $CXXFLAGS -c tests/workbench/workbench.cpp -o "$OUT/workbench.cpp.o"
+  # src/CurseStone.cpp carries the server's main(); the harness provides
+  # its own, so that object is excluded from this link only.
+  bench_objs=$(ls "$OUT"/obj/*.o | grep -v 'obj/src_CurseStone.cpp.o')
+  g++ -rdynamic -pthread -o "$OUT/CurseStoneWorkbench" \
+      "$OUT/workbench.cpp.o" $bench_objs -lz -ldl
+  echo "built $OUT/CurseStoneWorkbench ($(ls -la "$OUT/CurseStoneWorkbench" | awk '{print $5}') bytes)"
+fi

@@ -64,6 +64,8 @@ const char* const kDefaultCursestoneYml =
     "  async-workers: 8       # Async task pool threads (chunk generation,\n"
     "                         # encoding, compression and saves share them —\n"
     "                         # more threads = faster cold-area generation).\n"
+    "                         # 0 = auto: one thread per CPU core (good for\n"
+    "                         # phones and small panels that oversubscribe 8).\n"
     "  autosave-ticks: 6000   # 6000 ticks = 5 minutes at 20 TPS.\n"
     "  debug-mode: false      # true = show ALL debug in the console: packet\n"
     "                         # traces ([PKT]), RakNet diagnostics ([NET], ACK\n"
