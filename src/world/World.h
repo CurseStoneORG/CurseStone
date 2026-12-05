@@ -1081,6 +1081,14 @@ class CS_API World : public std::enable_shared_from_this<World> {
     ///        broadcast and detonation. Driven from tick().
     void tickPrimedTnts(uint64_t current_tick);
 
+    /// @brief Overwrites the motion of every dropped item, falling block
+    ///        and primed TNT inside the blast radius with the reference
+    ///        setMotion shove (direction from the source, scaled by the
+    ///        impact share). Their own tick passes broadcast the change.
+    /// @param x, y, z The blast center.
+    /// @param blastSize Twice the blast power, the reference shove radius.
+    void blastPushRecords(double x, double y, double z, double blastSize);
+
     /// @brief The vanilla ignition of one TNT block: swaps the block to
     ///        air, spawns the primed body with the reference toss motion
     ///        and 80-tick fuse, and plays the fuse hiss. No-op for a cell

@@ -195,6 +195,10 @@ int Explosion::explode() {
             m->kbz = (float)(dz / len * impact);
             m->kb_tick = srv.getCurrentTick();
         }
+        // The non-living records (dropped items, falling blocks, other
+        // primed TNT bodies) take the same reference setMotion shove; the
+        // chain throw-off of neighboring primed bodies rides it too.
+        world->blastPushRecords(pos_.x, pos_.y, pos_.z, blastSize);
     }
 
     // ---- Block removal and drops (the reference explodeB tail): every

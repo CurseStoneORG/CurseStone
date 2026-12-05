@@ -5845,6 +5845,52 @@ void World::tickPrimedTnts(uint64_t) {
     }
 }
 
+void World::blastPushRecords(double x, double y, double z, double blast_size) {
+    if (blast_size <= 0.0)
+        return;
+    // The reference setMotion shove: each record's motion is overwritten
+    // with the (source -> record) direction scaled by the impact share, so
+    // the blast throws items, falling blocks and other primed bodies away
+    // from the crater. No packets here: the item, falling-block and TNT
+    // passes broadcast the changed motion on their own cadence.
+    const auto shove = [x, y, z, blast_size](double ex, double ey, double ez, double& vx,
+                                             double& vy, double& vz) {
+        const double dx = ex - x, dy = ey - y, dz = ez - z;
+        const double distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance > blast_size)
+            return;
+        const double impact = 1.0 - distance / blast_size;
+        const double len = distance > 1e-6 ? distance : 1.0;
+        vx = dx / len * impact;
+        vy = dy / len * impact;
+        vz = dz / len * impact;
+    };
+    {
+        std::lock_guard<std::mutex> lk(dropped_items_mtx_);
+        for (auto& [_, di] : dropped_items_) {
+            if (!di || di->taken)
+                continue;
+            shove(di->x, di->y, di->z, di->vx, di->vy, di->vz);
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(falling_blocks_mtx_);
+        for (auto& [_, fb] : falling_blocks_) {
+            if (!fb || fb->taken)
+                continue;
+            shove(fb->x, fb->y, fb->z, fb->vx, fb->vy, fb->vz);
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+        for (auto& [_, t] : primed_tnts_) {
+            if (!t || t->taken)
+                continue;
+            shove(t->x, t->y, t->z, t->vx, t->vy, t->vz);
+        }
+    }
+}
+
 size_t World::tickTiles(uint64_t current_tick) {
     std::vector<std::shared_ptr<cursestone::tile::Tile>> snapshot;
     {
