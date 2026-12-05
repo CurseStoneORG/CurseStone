@@ -643,16 +643,21 @@ void Player::tickHungerAndDamage(uint64_t current_tick) {
         extinguishFire();
 
     // ---------- 2. Fall damage ----------
-    // Apply damage once on landing after a fall of at least three blocks.
-    if (!creative && difficulty > 0 && fall_distance_ >= 3.0 && on_ground_fall_check_ &&
-        !in_water) {
-        damage((float)(fall_distance_ - 3.0), event::entity::DamageCause::FALL);
-        fall_distance_ = 0.0f; // Reset fall distance after landing.
-    } else if (on_ground_fall_check_ && fall_distance_ > 0.0f) {
-        // Vanilla clears the fall distance on every landing; the branch
-        // above handled the damaging cases, this one the rest — creative
-        // landings, peaceful difficulty, short drops — so the distance
-        // never leaks into a later fall (stale landing dust or damage).
+    // The reference Entity::fall: damage = floor(distance - 3 - jump boost
+    // reduction) with no difficulty gate, water already cleared the pending
+    // distance above, and a slime block directly beneath the feet absorbs
+    // all of it. The distance clears on every landing, damaging or not.
+    if (on_ground_fall_check_ && fall_distance_ > 0.0f) {
+        if (!creative && !in_water) {
+            float dmg = std::floor(fall_distance_ - 3.0f -
+                                   (hasEffect(entity::EFF_JUMP)
+                                        ? (float)(getEffect(entity::EFF_JUMP)->amplifier() + 1)
+                                        : 0.0f));
+            if (feet == block::SLIME_BLOCK)
+                dmg = 0.0f;
+            if (dmg > 0.0f)
+                damage(dmg, event::entity::DamageCause::FALL);
+        }
         fall_distance_ = 0.0f;
     }
     // Stop processing if fall damage killed the player.
