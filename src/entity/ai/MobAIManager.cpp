@@ -62,7 +62,6 @@ constexpr float kDrag = 0.98f;
 constexpr float kJumpVelocity = 0.42f;
 constexpr float kMaxFallSpeed = -3.92f;
 constexpr int kJumpCooldownTicks = 10;
-constexpr double kJumpProbe = 0.7; ///< Horizontal probe distance for steps.
 
 // Water physics (the era travel model): gravity drops to a quarter, the
 // vertical motion shrinks to 80% per tick, and the FloatGoal paddle
@@ -608,8 +607,16 @@ bool MobAIManager::actuateOne(world::MobEntity& m, MobBrain& brain,
         } else if (res.on_ground) {
             double dir_x = 0.0, dir_z = 0.0;
             math::yawDirection(move_yaw, dir_x, dir_z);
-            const int bx = (int)std::floor(m.x + dir_x * kJumpProbe);
-            const int bz = (int)std::floor(m.z + dir_z * kJumpProbe);
+            // The probe reads the box's leading cell along the move
+            // direction: the support point the sweep actually clipped. A
+            // fixed probe distance from the center samples the wrong
+            // column on diagonal approaches (past the wall corner or
+            // inside the body's own cell), which left bodies pushing
+            // against a one-block step without ever jumping.
+            const double probe =
+                half_w * (std::fabs(dir_x) + std::fabs(dir_z)) + 0.05;
+            const int bx = (int)std::floor(nx + dir_x * probe);
+            const int bz = (int)std::floor(nz + dir_z * probe);
             const int feetY = (int)std::floor(m.y);
             const bool chestSolid =
                 World::entityCollidable(world_->getBlockId(bx, feetY + 1, bz));
