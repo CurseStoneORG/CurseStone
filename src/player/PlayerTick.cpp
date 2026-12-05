@@ -22,10 +22,13 @@
  */
 #include "Player.h"
 #include "player/PlayerInternal.h"
+#include "event/entity/EntityDamageByEntityEvent.h"
+#include "event/entity/EntityCombustByEntityEvent.h"
 #include "world/World.h"
 #include "entity/EntityTypes.h"
 #include "item/ItemIds.h"
 #include "item/Item.h"
+#include "item/ItemTool.h"
 #include "world/format/Chunk.h"
 #include "utils/CRaii.h"
 #include "network/protocol/MovePlayerPacket.h"
@@ -34,7 +37,6 @@
 #include "network/protocol/PlayerActionPacket.h"
 #include "network/protocol/InteractPacket.h"
 #include "network/protocol/SetEntityDataPacket.h"
-#include "network/protocol/SetEntityMotionPacket.h"
 #include "network/protocol/TakeItemEntityPacket.h"
 #include "event/EventManager.h"
 #include "event/inventory/InventoryPickupItemEvent.h"
@@ -61,6 +63,32 @@
 #include <vector>
 
 namespace cursestone {
+
+// Wears the held tool after a landed melee hit, following the reference
+// Tool::useOn entity branch: one durability point for swords and hoes,
+// two for pickaxes, axes and shovels, gated by the Unbreaking roll, and
+// a depleted tool breaks. Non-tools keep no wear from punching.
+void applyMeleeToolWear(Player& attacker, const item::ItemStack& held, item::Item* heldDef) {
+    if (!attacker.getInventory())
+        return;
+    auto* tool = heldDef ? dynamic_cast<item::ItemTool*>(heldDef) : nullptr;
+    if (!tool)
+        return;
+    // The reference Unbreaking roll caps the level at 3 and only lets a
+    // 1-in-(level+1) roll wear the tool.
+    int unbreaking = held.enchantmentLevel(item::enchantment::ENCH_UNBREAKING);
+    if (unbreaking > 3)
+        unbreaking = 3;
+    if (std::rand() % (unbreaking + 1) != 0)
+        return;
+    const item::ToolType type = tool->type();
+    const int wear = (type == item::ToolType::SWORD || type == item::ToolType::HOE) ? 1 : 2;
+    item::ItemStack next = held;
+    next.meta = (uint8_t)(held.meta + wear);
+    if (next.meta >= tool->maxDurability())
+        next = item::ItemStack::EMPTY(); // A depleted tool breaks.
+    attacker.getInventory()->setItemInHand(next);
+}
 
 // Broadcasts the pose flags byte (sneak/sprint/bow/on-fire/invisible) to
 // every viewer and to the player itself. The flags byte is cached, so a
@@ -505,9 +533,15 @@ void Player::handlePlayerAction(int action, int x, int y, int z, int face) {
     }
 }
 
-// Handles melee attacks against player entities and world mobs. Mob AI
-// goal damage, item-specific damage bonuses, and reach checks are not
-// implemented (the punch carries the flat base attack).
+// Handles melee attacks against player entities and world mobs following
+// the reference attack path: the held item sources the base damage
+// (per-type tool table plus Sharpness / Smite / Bane), the Knockback
+// level scales the shove, the reach and peaceful-difficulty guards
+// cancel out-of-range or forbidden hits before the event fires, and a
+// landed hit pays the tool durability, the victim's armor wear, the
+// thorns retaliation, the Fire Aspect combustion and the attack
+// exhaustion. Mob AI goal damage and projectile damage use the victim
+// pipeline directly.
 void Player::handleInteract(int action, int64_t targetEid) {
     if (!spawned_.load(std::memory_order_relaxed))
         return;
@@ -597,13 +631,6 @@ void Player::handleInteract(int action, int64_t targetEid) {
         }
     }
 
-    // Apply a server-side attack spam cooldown.
-    uint64_t now_ms = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::system_clock::now().time_since_epoch())
-                          .count();
-    if (now_ms - last_attack_ms_ < ATTACK_COOLDOWN_MS)
-        return;
-
     // Resolve the target runtime ID: connected players first, then the
     // world's mob records (spawn eggs / plugin spawns share the id space).
     std::shared_ptr<Player> target;
@@ -628,105 +655,120 @@ void Player::handleInteract(int action, int64_t targetEid) {
     if (!target && !mobTarget)
         return;
 
-    last_attack_ms_ = now_ms;
+    // The held item sources the base damage: getModifyAttackDamage covers
+    // the per-type tool table, the fist default of 1 for everything else,
+    // and the Sharpness / Smite / Bane victim bonuses. The Knockback
+    // level scales the shove (0.4 base + 0.15 per level).
+    item::ItemStack held{};
+    item::Item* heldDef = nullptr;
+    if (inv_) {
+        held = inv_->getHeldItem();
+        heldDef = item::Item::get(held.id);
+    }
+    const float base = heldDef
+                           ? heldDef->getModifyAttackDamage(
+                                 target ? 0 : (mobTarget ? mobTarget->type : 0), held.ench)
+                           : BASE_ATTACK_DAMAGE; // Empty hand: the fist default.
+    const float knockback = 0.4f + (float)held.ench.level(item::enchantment::ENCH_KNOCKBACK) * 0.15f;
 
-    // Melee damage with Strength (+3 per level) and Weakness (-4 per
-    // level) applied, clamped at zero (vanilla).
-    float melee = BASE_ATTACK_DAMAGE;
-    if (const entity::Effect* str = getEffect(entity::EFF_STRENGTH))
-        melee += 3.0f * (str->amplifier() + 1);
-    if (const entity::Effect* weak = getEffect(entity::EFF_WEAKNESS))
-        melee -= 4.0f * (weak->amplifier() + 1);
-    if (melee < 0.0f)
-        melee = 0.0f;
+    if (target) {
+        // Spectator attackers cannot attack; creative victims are immune
+        // without firing an event (their client would desync on hurt
+        // feedback).
+        if (isSpectator())
+            return;
+        if (target->isCreative())
+            return;
+        // Out-of-reach hits and peaceful-difficulty PvP cancel the event
+        // before it fires, exactly like the reference. The era `pvp`
+        // server.properties key does not exist here, so only the
+        // difficulty guard applies.
+        const bool forbidden =
+            !canInteract(target->position(), 8.0, 0.5) || srv_->difficulty() == 0;
 
-    // Apply damage and allow the damage event to modify or cancel it.
-    // A mob hit runs the world's own damage pipeline — same strength/
-    // weakness math, same event surface (plugins can cancel mob damage
-    // exactly like player damage), era knockback, death when it lands.
-    if (!target) {
-        auto applied = lvl->damageMob(targetEid, melee, this);
+        event::entity::EntityDamageByEntityEvent ev(
+            target.get(), base, this, event::entity::DamageCause::ENTITY_ATTACK);
+        ev.setKnockBack(knockback);
+        ev.applyReferenceModifiers();
+        ev.addAttackerModifiers();
+        if (forbidden)
+            ev.setCancelled();
+
+        // The victim pipeline fires the event, enforces the 10-tick
+        // damage-immunity window, applies the rounded final damage, and
+        // shoves the victim away with the event's knockback.
+        const entity::DamageApply applied = target->attack(ev.getFinalDamage(), ev);
+        if (applied != entity::DamageApply::CANCELLED) {
+            // Fire Aspect combusts the victim for four seconds per level.
+            const int fireLevel = held.ench.level(item::enchantment::ENCH_FIRE_ASPECT);
+            if (fireLevel > 0) {
+                event::entity::EntityCombustByEntityEvent combust(
+                    this, target.get(), fireLevel * 4, ev.getFireProtectLevel());
+                event::EventManager::get().call(combust);
+                if (!combust.isCancelled())
+                    target->setOnFire(combust.getDuration());
+            }
+            // Thorns retaliation (survival attackers): the victim's armor
+            // strikes back through the attacker's own attack pipeline.
+            if (isSurvival()) {
+                ev.createThornsDamage();
+                if (ev.getThornsDamage() > 0.0f) {
+                    event::entity::EntityDamageByEntityEvent thorns(
+                        this, ev.getThornsDamage(), target.get(),
+                        event::entity::DamageCause::ENTITY_ATTACK);
+                    thorns.setKnockBack(0.0f);
+                    thorns.applyReferenceModifiers();
+                    thorns.addAttackerModifiers();
+                    if (attack(thorns.getFinalDamage(), thorns) != entity::DamageApply::CANCELLED) {
+                        thorns.useArmors();
+                        ev.setThornsArmorUse();
+                    }
+                }
+            }
+            // The victim's used armors wear.
+            ev.useArmors();
+        }
+        if (!ev.isCancelled() && isSurvival()) {
+            // A landed hit wears the tool (one point for swords and hoes,
+            // two for the rest) and costs 0.3 exhaustion.
+            applyMeleeToolWear(*this, held, heldDef);
+            addExhaustion(0.3f, event::player::PlayerExhaustEvent::CAUSE_ATTACK);
+        }
+
         if (srv_->debugMode()) {
-            const char* mobName = entity::mobTypeName(mobTarget->type);
             utils::MainLogger::get().info(
-                "[COMBAT] " + cfg_.username + " hit " + (mobName ? mobName : "mob") + " #" +
-                std::to_string(targetEid) + " for " + std::to_string(melee) + " (health now " +
-                std::to_string((int)mobTarget->health) + ")" +
+                "[COMBAT] " + cfg_.username + " hit " + target->getName() + " for " +
+                std::to_string(base) + " (health now " + std::to_string((int)target->health()) + ")" +
                 (applied == entity::DamageApply::KILLED ? " — killed"
                                                         : (applied == entity::DamageApply::CANCELLED
-                                                               ? " — CANCELLED (plugin)"
-                                                               : " knockback=0.4")));
+                                                               ? " — CANCELLED (plugin, immunity or reach)"
+                                                               : "")));
         }
         return;
     }
 
-    auto applied = target->damageByEntity(melee, this);
-    bool died = (applied == entity::DamageApply::KILLED);
-    bool hurt = (applied == entity::DamageApply::HURT);
-
-    // Apply survival exhaustion after a successful hit.
-    if (hurt && !isCreative())
+    // World mob record victim: the record pipeline fires the event with
+    // the same melee damage and knockback, enforces the same immunity
+    // window, and runs the era death sequence on lethal hits. Mob records
+    // carry no fire state, so Fire Aspect has no effect on them.
+    const entity::DamageApply applied =
+        lvl->damageMob(targetEid, base, this, event::entity::DamageCause::ENTITY_ATTACK,
+                       knockback);
+    if (applied != entity::DamageApply::CANCELLED && isSurvival()) {
+        applyMeleeToolWear(*this, held, heldDef);
         addExhaustion(0.3f, event::player::PlayerExhaustEvent::CAUSE_ATTACK);
-
-    // The full hurt feedback (EntityEvent(HURT, real eid) to every viewer
-    // plus the victim's own SetHealth vignette) already went out from the
-    // victim's onHealthChanged — nothing extra to send here.
-
-    // Death handling already sends the required packets; avoid duplicates.
-    // Cancelled attacks produce no damage or knockback.
-
-    // Apply the default the era reference knockback to successful, non-cancelled hits.
-    // The attacker's gamemode does not matter, only the victim's immunity.
-    if (applied != entity::DamageApply::CANCELLED) {
-        const double dx = target->position().x - pos_.x;
-        const double dz = target->position().z - pos_.z;
-        double f = std::sqrt(dx * dx + dz * dz);
-        if (f > 1e-6) {
-            f = 1.0 / f;
-            constexpr double kBase = 0.4; // Default the era reference knockback strength.
-
-            // Halve the victim's current motion before applying knockback.
-            double mx = target->motion().x * 0.5;
-            double my = target->motion().y * 0.5;
-            double mz = target->motion().z * 0.5;
-            mx += dx * f * kBase;
-            my += kBase;
-            mz += dz * f * kBase;
-            if (my > kBase)
-                my = kBase; // Clamp vertical motion.
-
-            target->setMotion(math::Vector3{mx, my, mz});
-
-            // Send knockback to viewers who can see the victim's chunk.
-            auto motion = std::make_shared<network::protocol::SetEntityMotionPacket>();
-            motion->entities.push_back({target->runtimeId(), (float)mx, (float)my, (float)mz});
-            int32_t tcx = (int32_t)std::floor(target->position().x) >> 4;
-            int32_t tcz = (int32_t)std::floor(target->position().z) >> 4;
-            for (auto& other : srv_->playersSnapshotRef()) {
-                if (!other)
-                    continue;
-                if (other->isPendingRemoval())
-                    continue;
-                if (!other->spawned())
-                    continue;
-                if (other->getWorld() != target->getWorld())
-                    continue; // The victim's world owns the motion packet.
-                if (!other->canSeeBlock(tcx, tcz))
-                    continue;
-                other->sendPacket(motion);
-            }
-            // Include the victim so its client receives the knockback.
-        }
     }
 
     if (srv_->debugMode()) {
-        utils::MainLogger::get().info("[COMBAT] " + cfg_.username + " hit " + target->getName() +
-                                      " for " + std::to_string(melee) +
-                                      " (health now " + std::to_string((int)target->health()) +
-                                      ")" + (died ? " — killed" : "") +
-                                      (applied == entity::DamageApply::CANCELLED
-                                           ? " — CANCELLED (plugin or creative immunity)"
-                                           : " knockback=0.4"));
+        const char* mobName = entity::mobTypeName(mobTarget->type);
+        utils::MainLogger::get().info(
+            "[COMBAT] " + cfg_.username + " hit " + (mobName ? mobName : "mob") + " #" +
+            std::to_string(targetEid) + " for " + std::to_string(base) + " (health now " +
+            std::to_string((int)mobTarget->health) + ")" +
+            (applied == entity::DamageApply::KILLED ? " — killed"
+                                                    : (applied == entity::DamageApply::CANCELLED
+                                                           ? " — CANCELLED (plugin or immunity)"
+                                                           : "")));
     }
 }
 

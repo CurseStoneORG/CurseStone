@@ -311,6 +311,34 @@ bool isValidMobType(int32_t id) {
     return registry::PluginRegistries::get().findEntityType(id) != nullptr;
 }
 
+bool isUndeadMob(int32_t id) {
+    switch (id) {
+    case EntityTypeId::ZOMBIE:
+    case EntityTypeId::ZOMBIE_VILLAGER:
+    case EntityTypeId::ZOMBIE_PIGMAN:
+    case EntityTypeId::ZOMBIE_HORSE:
+    case EntityTypeId::HUSK:
+    case EntityTypeId::SKELETON:
+    case EntityTypeId::STRAY:
+    case EntityTypeId::WITHER_SKELETON:
+    case EntityTypeId::SKELETON_HORSE:
+    case EntityTypeId::WITCH:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool isArthropodMob(int32_t id) {
+    switch (id) {
+    case EntityTypeId::SPIDER:
+    case EntityTypeId::SILVERFISH:
+        return true;
+    default:
+        return false;
+    }
+}
+
 const char* mobTypeName(int32_t id) {
     const int8_t slot = rowSlot(id);
     if (slot >= 0)

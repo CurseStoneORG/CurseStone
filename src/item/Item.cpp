@@ -21,6 +21,8 @@
  *
  */
 #include "Item.h"
+#include "entity/Entity.h"
+#include "entity/EntityTypes.h"
 #include <vector>
 namespace cursestone::item {
 // NON-OWNING storage, deliberately (same contract as Block::registry()):
@@ -42,5 +44,27 @@ Item* Item::get(uint16_t id) {
     if (id >= r.size())
         return nullptr;
     return r[id];
+}
+
+// Reference Item::getModifyAttackDamage: the base damage modified by the
+// weapon enchantments. Sharpness adds 0.5 per level plus one, Smite adds
+// 2.5 per level against undead victims, and Bane of Arthropods adds 2.5
+// per level against arthropod victims.
+float Item::getModifyAttackDamage(int32_t victimNetworkId,
+                                  const enchantment::EnchantmentList& ench) const {
+    float rec = getAttackDamage();
+    const int sharpLevel = ench.level(enchantment::ENCH_SHARPNESS);
+    if (sharpLevel > 0)
+        rec += 0.5f * (sharpLevel + 1);
+    if (entity::isUndeadMob(victimNetworkId))
+        rec += 2.5f * (float)ench.level(enchantment::ENCH_SMITE);
+    else if (entity::isArthropodMob(victimNetworkId))
+        rec += 2.5f * (float)ench.level(enchantment::ENCH_BANE_OF_ARTHROPODS);
+    return rec;
+}
+
+float Item::getModifyAttackDamage(const cursestone::entity::Entity* target,
+                                  const enchantment::EnchantmentList& ench) const {
+    return getModifyAttackDamage(target ? target->networkId() : 0, ench);
 }
 } // namespace

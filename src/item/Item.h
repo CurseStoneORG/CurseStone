@@ -25,6 +25,7 @@
 // retrieved through Item::get(id).
 #pragma once
 #include "cursestone/CsExport.h"
+#include "item/enchantment/EnchantmentList.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -32,6 +33,9 @@
 
 namespace cursestone {
 class CS_API Player; // Provides the hunger and eating effect hooks.
+namespace entity {
+class CS_API Entity;
+}
 }
 
 namespace cursestone::item {
@@ -62,10 +66,43 @@ class CS_API Item {
     virtual int maxStackSize() const {
         return 64;
     }
-    // Return the item's attack damage.
-    virtual int attackDamage() const {
-        return 0;
+    /**
+     * @brief Returns the attack damage this item deals as the melee base.
+     *
+     * The default of 1 is the fist damage every non-tool item shares;
+     * tools override it with the per-type material table.
+     *
+     * @return The base attack damage.
+     */
+    virtual float getAttackDamage() const {
+        return 1.0f;
     }
+    /**
+     * @brief Returns the melee damage this item deals to a specific victim
+     *        including its weapon enchantments.
+     *
+     * Mirrors the reference Item::getModifyAttackDamage: Sharpness adds
+     * 0.5 per level plus one, Smite adds 2.5 per level against undead
+     * victims and Bane of Arthropods adds 2.5 per level against arthropod
+     * victims. The enchantment levels come from the held stack, not from
+     * the registered item flyweight.
+     *
+     * @param victimNetworkId Protocol-84 network id of the victim (0 for
+     *                        players and unknown bodies).
+     * @param ench Enchantment list of the held stack.
+     * @return The modified attack damage.
+     */
+    virtual float getModifyAttackDamage(int32_t victimNetworkId,
+                                        const enchantment::EnchantmentList& ench) const;
+    /**
+     * @brief Entity overload of getModifyAttackDamage.
+     *
+     * @param target The victim entity.
+     * @param ench Enchantment list of the held stack.
+     * @return The modified attack damage.
+     */
+    float getModifyAttackDamage(const cursestone::entity::Entity* target,
+                                const enchantment::EnchantmentList& ench) const;
     // Check whether the item is a tool with durability.
     virtual bool isTool() const {
         return false;

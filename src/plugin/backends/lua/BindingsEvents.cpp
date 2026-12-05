@@ -32,6 +32,7 @@
 // events.on("BlockPlace", function(e) ... end)
 // events.on("EntityDamage", function(e) ... end)
 // events.on("EntityDamageByEntity", function(e) ... end)
+// events.on("EntityCombustByEntity", function(e) ... end)
 // events.on("PlayerDeath", function(e) ... end)
 // events.on("PlayerRespawn", function(e) ... end)
 // events.on("PlayerBedEnter", function(e) ... end)
@@ -50,8 +51,13 @@
 // - PlayerMove: e.player and fromX/fromY/fromZ/toX/toY/toZ.
 // - Item events: e.item_id, e.item_meta, and e.item_count.
 // - Block events: e.player, e.x, e.y, e.z, and e.block_id.
-// - Damage events: e.entity, writable e.amount, and e.cause.
-// - EntityDamageByEntity also provides e.damager.
+// - Damage events: e.entity, writable e.amount, e.cause, e.finalDamage,
+//   and the writable modifier rates in e.modifiers (base mirrors
+//   e.amount; resistance/armor/protection/strength/weakness are the
+//   multiplicative factors).
+// - EntityDamageByEntity also provides e.damager and the writable
+//   e.knockback. EntityCombustByEntity provides e.damager, e.entity and
+//   the writable e.duration.
 // - Inventory events: e.player and e.inventory; InventoryClick also
 //   provides e.slot with e.item_id/e.item_meta/e.item_count.
 // - Call e.cancel() to cancel cancellable events.
@@ -88,6 +94,7 @@
 #include "event/block/DoorToggleEvent.h"
 #include "event/entity/EntityDamageEvent.h"
 #include "event/entity/EntityDamageByEntityEvent.h"
+#include "event/entity/EntityCombustByEntityEvent.h"
 #include "event/entity/EntityDeathEvent.h"
 #include "entity/EntityTypes.h"
 #include "event/inventory/InventoryCloseEvent.h"
@@ -275,9 +282,9 @@ const char* damageCauseName(event::entity::DamageCause c) {
     return "custom";
 }
 
-// Adds the victim, damage amount, and cause to the event table.
-// Mob victims (entity == nullptr, victimEid != 0) resolve to the
-// "eid:N" identity plus the mob name/type extras.
+// Adds the victim, damage amount, cause, modifier rates, and finalized
+// damage to the event table. Mob victims (entity == nullptr, victimEid !=
+// 0) resolve to the "eid:N" identity plus the mob name/type extras.
 void fillDamage(lua_State* L, int eIdx, event::entity::EntityDamageEvent& ev) {
     if (ev.entity)
         fillEntityField(L, eIdx, "entity", ev.entity);
@@ -291,22 +298,78 @@ void fillDamage(lua_State* L, int eIdx, event::entity::EntityDamageEvent& ev) {
     lua_setfield(L, eIdx, "amount");
     lua_pushstring(L, damageCauseName(ev.cause));
     lua_setfield(L, eIdx, "cause");
+    // Modifier rates of the reference damage model. Only MODIFIER_BASE is
+    // additive and mirrors e.amount; the rest are multiplicative factors.
+    using event::entity::DamageModifier;
+    lua_newtable(L);
+    lua_pushnumber(L, (lua_Number)ev.getDamage(DamageModifier::MODIFIER_BASE));
+    lua_setfield(L, -2, "base");
+    lua_pushnumber(L, (lua_Number)ev.getRateDamage(DamageModifier::MODIFIER_RESISTANCE));
+    lua_setfield(L, -2, "resistance");
+    lua_pushnumber(L, (lua_Number)ev.getRateDamage(DamageModifier::MODIFIER_ARMOR));
+    lua_setfield(L, -2, "armor");
+    lua_pushnumber(L, (lua_Number)ev.getRateDamage(DamageModifier::MODIFIER_PROTECTION));
+    lua_setfield(L, -2, "protection");
+    lua_pushnumber(L, (lua_Number)ev.getRateDamage(DamageModifier::MODIFIER_STRENGTH));
+    lua_setfield(L, -2, "strength");
+    lua_pushnumber(L, (lua_Number)ev.getRateDamage(DamageModifier::MODIFIER_WEAKNESS));
+    lua_setfield(L, -2, "weakness");
+    lua_setfield(L, eIdx, "modifiers");
+    lua_pushnumber(L, (lua_Number)ev.getFinalDamage());
+    lua_setfield(L, eIdx, "finalDamage");
 }
 
-// Applies the modified damage amount, clamped to zero or greater.
-void readBackAmount(lua_State* L, int eIdx, event::entity::EntityDamageEvent& ev) {
+// Applies the writable damage fields from the event table: the base
+// amount (clamped at zero) and the modifier rates (clamped at zero).
+void readBackDamage(lua_State* L, int eIdx, event::entity::EntityDamageEvent& ev) {
     lua_getfield(L, eIdx, "amount");
     if (lua_isnumber(L, -1)) {
         lua_Number a = lua_tonumber(L, -1);
         ev.amount = (float)(a > 0 ? a : 0);
     }
     lua_pop(L, 1);
+    lua_getfield(L, eIdx, "modifiers");
+    if (lua_istable(L, -1)) {
+        using event::entity::DamageModifier;
+        struct RateField {
+            const char* name;
+            DamageModifier modifier;
+        };
+        static constexpr RateField kRateFields[] = {
+            {"resistance", DamageModifier::MODIFIER_RESISTANCE},
+            {"armor", DamageModifier::MODIFIER_ARMOR},
+            {"protection", DamageModifier::MODIFIER_PROTECTION},
+            {"strength", DamageModifier::MODIFIER_STRENGTH},
+            {"weakness", DamageModifier::MODIFIER_WEAKNESS},
+        };
+        for (const RateField& field : kRateFields) {
+            lua_getfield(L, -1, field.name);
+            if (lua_isnumber(L, -1)) {
+                lua_Number r = lua_tonumber(L, -1);
+                ev.setRateDamage((float)(r > 0 ? r : 0), field.modifier);
+            }
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
 }
 
-// Adds the attacker to the damage event table.
+// Adds the attacker and the knockback strength to the damage event table.
 void fillDamageByEntity(lua_State* L, int eIdx, event::entity::EntityDamageByEntityEvent& ev) {
     fillDamage(L, eIdx, ev);
     fillEntityField(L, eIdx, "damager", ev.damager);
+    lua_pushnumber(L, (lua_Number)ev.getKnockBack());
+    lua_setfield(L, eIdx, "knockback");
+}
+
+// Applies the modified knockback strength, clamped at zero or greater.
+void readBackKnockBack(lua_State* L, int eIdx, event::entity::EntityDamageByEntityEvent& ev) {
+    lua_getfield(L, eIdx, "knockback");
+    if (lua_isnumber(L, -1)) {
+        lua_Number k = lua_tonumber(L, -1);
+        ev.setKnockBack((float)(k > 0 ? k : 0));
+    }
+    lua_pop(L, 1);
 }
 
 // Parses events.on's optional arguments: priority name (arg 3) and
@@ -372,18 +435,35 @@ int events_on(lua_State* L) {
         auto f = [](lua_State* L, int eIdx, event::entity::EntityDamageEvent& ev) {
             fillDamage(L, eIdx, ev);
         };
-        hook<event::entity::EntityDamageEvent>(pl, ref, f, readBackAmount);
+        hook<event::entity::EntityDamageEvent>(pl, ref, f, readBackDamage);
     } else if (name == "EntityDamageByEntity") {
         auto f = [](lua_State* L, int eIdx, event::entity::EntityDamageByEntityEvent& ev) {
             fillDamageByEntity(L, eIdx, ev);
         };
-        // Applies writable damage and cancellation changes.
+        // Applies writable damage, modifier rate and knockback changes.
         hook<event::entity::EntityDamageByEntityEvent>(
             pl, ref, f,
             std::function<void(lua_State*, int, event::entity::EntityDamageByEntityEvent&)>(
                 [](lua_State* L, int eIdx, event::entity::EntityDamageByEntityEvent& ev) {
-                    readBackAmount(L, eIdx, ev);
+                    readBackDamage(L, eIdx, ev);
+                    readBackKnockBack(L, eIdx, ev);
                 }));
+    } else if (name == "EntityCombustByEntity") {
+        // Fired when Fire Aspect sets a victim on fire; e.duration is
+        // writable and the event is cancellable.
+        auto f = [](lua_State* L, int eIdx, event::entity::EntityCombustByEntityEvent& ev) {
+            fillEntityField(L, eIdx, "entity", ev.combustee);
+            fillEntityField(L, eIdx, "damager", ev.combuster);
+            lua_pushinteger(L, (lua_Integer)ev.getDuration());
+            lua_setfield(L, eIdx, "duration");
+        };
+        auto rb = [](lua_State* L, int eIdx, event::entity::EntityCombustByEntityEvent& ev) {
+            lua_getfield(L, eIdx, "duration");
+            if (lua_isnumber(L, -1))
+                ev.setDuration((int)lua_tointeger(L, -1));
+            lua_pop(L, 1);
+        };
+        hook<event::entity::EntityCombustByEntityEvent>(pl, ref, f, rb);
     } else if (name == "EntityDeath") {
         // Fired when a world mob's health reaches zero (after the lethal
         // damage — not cancellable; cancel EntityDamage instead).

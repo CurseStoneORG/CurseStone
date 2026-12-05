@@ -58,6 +58,24 @@ class CS_API ItemArmor : public Item {
     int defensePoints() const {
         return defense_;
     }
+    /**
+     * @brief Returns the durability of this armor piece.
+     *
+     * The table follows the era reference durability values per material
+     * and slot (helmet, chestplate, leggings, boots).
+     *
+     * @return Durability points before the piece breaks.
+     */
+    int maxDurability() const {
+        static constexpr int kDurability[5][4] = {
+            {55, 80, 75, 65},   // Leather.
+            {165, 240, 225, 195}, // Chain.
+            {165, 240, 225, 195}, // Iron.
+            {77, 112, 105, 91},  // Gold.
+            {363, 528, 495, 429}, // Diamond.
+        };
+        return kDurability[mat_][slot_];
+    }
 
   private:
     ArmorMaterial mat_;

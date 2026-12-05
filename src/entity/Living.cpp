@@ -25,12 +25,14 @@
 #include "event/EventManager.h"
 #include "event/entity/EntityEffectEvent.h"
 #include "event/entity/EntityRegainHealthEvent.h"
+#include "event/entity/EntityDamageByEntityEvent.h"
 #include "Player.h"
 #include "Server.h"
 #include "event/EventManager.h"
 #include "event/entity/EntityDamageEvent.h"
-#include "event/entity/EntityDamageByEntityEvent.h"
 #include "network/protocol/EntityEventPacket.h"
+#include "network/protocol/SetEntityMotionPacket.h"
+#include <cmath>
 
 namespace cursestone::entity {
 
@@ -110,35 +112,98 @@ void Living::broadcastHurtFlash(World* world_override) {
     }
 }
 
-DamageApply Living::damage(float amount) {
+// The reference Living::attackTime window: 10 ticks (0.5 s at 20 TPS).
+static constexpr uint64_t kAttackTimeTicks = 10;
+
+DamageApply Living::attack(float amount, event::entity::EntityDamageEvent& source) {
     if (isDead())
-        return DamageApply::CANCELLED; // Prevent damage processing for dead entities.
-    auto ev = event::EventManager::get().fire<event::entity::EntityDamageEvent>(
-        this, amount, event::entity::DamageCause::CUSTOM);
-    if (ev.isCancelled())
         return DamageApply::CANCELLED;
-    return applyDamage(ev.amount) ? DamageApply::KILLED : DamageApply::HURT;
+    // The reference Entity::attack cancels fire-family causes for victims
+    // with Fire Resistance before the event fires.
+    if (hasEffect(EFF_FIRE_RESISTANCE) &&
+        (source.cause == event::entity::DamageCause::FIRE ||
+         source.cause == event::entity::DamageCause::FIRE_TICK ||
+         source.cause == event::entity::DamageCause::LAVA)) {
+        source.setCancelled();
+    }
+    // The reference Living::attack damage immunity: inside the 10-tick
+    // window a hit lands only when its damage exceeds the last accepted
+    // event's, so a stronger hit still breaks through.
+    const uint64_t now = Server::getInstance().getCurrentTick();
+    if (now < attack_time_until_tick_ && last_damage_amount_ >= amount)
+        source.setCancelled();
+
+    event::EventManager::get().call(source);
+    if (source.isCancelled())
+        return DamageApply::CANCELLED;
+
+    // The reference rounds the finalized damage before it touches health.
+    const float final = std::round(source.getFinalDamage());
+    const bool died = applyDamage(final);
+
+    // Re-arm the immunity window with the post-listener base damage.
+    attack_time_until_tick_ = now + kAttackTimeTicks;
+    last_damage_amount_ = source.getDamage(event::entity::MODIFIER_BASE);
+
+    // The reference Living::attack shoves the victim away from the damager
+    // with the event's knockback. Projectile hits are excluded: their
+    // shove comes from the projectile's own position at the call site.
+    if (source.cause != event::entity::DamageCause::PROJECTILE) {
+        if (auto* by = dynamic_cast<event::entity::EntityDamageByEntityEvent*>(&source)) {
+            if (by->damager)
+                applyKnockbackFrom(by->damager->position().x, by->damager->position().z,
+                                   by->getKnockBack());
+        }
+    }
+    return died ? DamageApply::KILLED : DamageApply::HURT;
+}
+
+// The reference knockback: halve the current motion, add the horizontal
+// shove scaled by the base plus the vertical pop, and clamp the vertical
+// at the base. Generic living bodies stream the new motion to the
+// same-world viewers themselves; players override this with their
+// client-actuated velocity estimate.
+void Living::applyKnockbackFrom(double source_x, double source_z, double base) {
+    const double dx = position().x - source_x;
+    const double dz = position().z - source_z;
+    double f = std::sqrt(dx * dx + dz * dz);
+    if (f <= 1e-6)
+        return;
+    f = 1.0 / f;
+    double mx = motion().x * 0.5 + dx * f * base;
+    double my = motion().y * 0.5 + base;
+    double mz = motion().z * 0.5 + dz * f * base;
+    if (my > base)
+        my = base;
+    setMotion(math::Vector3{mx, my, mz});
+
+    auto packet = std::make_shared<network::protocol::SetEntityMotionPacket>();
+    packet->entities.push_back({runtimeId(), (float)mx, (float)my, (float)mz});
+    const auto& players = Server::getInstance().playersSnapshotRef();
+    for (const auto& p : players) {
+        if (p && p->spawned() && !p->isPendingRemoval() && p->getWorld() == world_.get())
+            p->sendPacket(packet);
+    }
+}
+
+DamageApply Living::damage(float amount) {
+    event::entity::EntityDamageEvent ev(this, amount, event::entity::DamageCause::CUSTOM);
+    ev.applyReferenceModifiers();
+    return attack(ev.getFinalDamage(), ev);
 }
 
 DamageApply Living::damage(float amount, event::entity::DamageCause cause) {
-    if (isDead())
-        return DamageApply::CANCELLED;
-    auto ev =
-        event::EventManager::get().fire<event::entity::EntityDamageEvent>(this, amount, cause);
-    if (ev.isCancelled())
-        return DamageApply::CANCELLED;
-    return applyDamage(ev.amount) ? DamageApply::KILLED : DamageApply::HURT;
+    event::entity::EntityDamageEvent ev(this, amount, cause);
+    ev.applyReferenceModifiers();
+    return attack(ev.getFinalDamage(), ev);
 }
 
 DamageApply Living::damageByEntity(float amount, Entity* damager,
                                    event::entity::DamageCause cause) {
-    if (isDead())
-        return DamageApply::CANCELLED;
-    auto ev = event::EventManager::get().fire<event::entity::EntityDamageByEntityEvent>(
-        this, amount, damager, cause);
-    if (ev.isCancelled())
-        return DamageApply::CANCELLED;
-    return applyDamage(ev.amount) ? DamageApply::KILLED : DamageApply::HURT;
+    event::entity::EntityDamageByEntityEvent ev(this, amount, damager, cause);
+    ev.applyReferenceModifiers();
+    ev.addAttackerModifiers();
+    return attack(ev.getFinalDamage(), ev);
 }
 
 void Living::heal(float amount, const char* regainCause) {

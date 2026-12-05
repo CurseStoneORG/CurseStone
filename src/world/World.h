@@ -207,6 +207,9 @@ struct CS_API FallingBlockEntity {
 // AI actuation passes a real head yaw; plugins keep their old behavior.
 constexpr float kHeadYawFollowBody = -1000.0f;
 
+// Reference default knockback strength of a by-entity hit.
+constexpr float kMobKnockbackBase = 0.4f;
+
 // Combat state lives here (not in the brain): damage can arrive from any
 // thread through the plugin APIs, while brains are main-thread-only.
 struct CS_API MobEntity {
@@ -252,6 +255,10 @@ struct CS_API MobEntity {
     // server tick the record must be removed at (death animation plays
     // for ~one second first). Zero means alive.
     uint64_t death_tick = 0;
+    // Damage immunity window bookkeeping (the reference attackTime): the
+    // base damage of the last accepted hit; a hit inside the window only
+    // lands when it exceeds this. Transient combat state, never persisted.
+    float last_damage = 0.0f;
     // F10: plugin-owned object body (a registry factory built this
     // record). Transient records are never persisted and never
     // resurrected from disk — the object layer below owns their life,
@@ -934,18 +941,22 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // The vanilla-shaped damage pipeline for world mobs (records, not
     // entity::Living objects). Fires the cancellable EntityDamage
     // (ByEntity)Event with the mob victim identity (entity == nullptr,
-    // victimEid/victimType set), applies the (possibly modified) amount,
-    // broadcasts the hurt flash to the chunk viewers, and on lethal hits
-    // runs the death sequence: EntityDeathEvent, the vanilla drop table,
-    // the death animation, and a ~1s window before tickMobDeaths removes
-    // the record. A damager adds era knockback (client motion packet plus
-    // an AI carry-over the next actuation pass integrates).
+    // victimEid/victimType set) and the reference modifier rates, applies
+    // the rounded final damage, enforces the reference 10-tick damage
+    // immunity window against the last accepted hit, broadcasts the hurt
+    // flash to the chunk viewers, and on lethal hits runs the death
+    // sequence: EntityDeathEvent, the vanilla drop table, the death
+    // animation, and a ~1s window before tickMobDeaths removes the
+    // record. A damager adds knockback with the event's knockback base
+    // (client motion packet plus an AI carry-over the next actuation pass
+    // integrates).
     //
     // Returns Hurt/Killed/Cancelled following entity::DamageApply.
     entity::DamageApply damageMob(int64_t eid, float amount,
                                   entity::Entity* damager = nullptr,
                                   event::entity::DamageCause cause =
-                                      event::entity::DamageCause::ENTITY_ATTACK);
+                                      event::entity::DamageCause::ENTITY_ATTACK,
+                                  float knockback = kMobKnockbackBase);
 
     // Direct health write, clamped into [0, maxHealth]. No damage event
     // fires (this is not vanilla damage); reaching zero runs the same
