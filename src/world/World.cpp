@@ -424,10 +424,18 @@ void World::setBlock(int32_t x, int32_t y, int32_t z, uint8_t id, uint8_t data,
                      bool notifyLiquid) {
     int32_t cx = x >> 4, cz = z >> 4;
     if (mcp_chunk_t* c = chunks_.getChunkIfLoaded(cx, cz)) {
+        const uint8_t oldId = getBlockId(x, y, z);
         mcp_chunk_set_block_full(c, x & 15, y, z & 15, id, data);
         mcp_chunk_recalculate_height_map_column(c, x & 15, z & 15);
         c->dirty = true;
-        light_.relightAround(x, y, z, LightEngine::kRelightRadius);
+        // The reference updateBlockLight gate: the relight sweep carries
+        // information only when the write changes the cell's light
+        // emission. A write between two non-emitting blocks re-derives the
+        // same block light the box already holds, and running the sweep on
+        // every liquid cell of a spread wave is what blew the tick budget.
+        if (block::Block::lightEmission(oldId) != 0 ||
+            block::Block::lightEmission(id) != 0)
+            light_.relightAround(x, y, z, LightEngine::kRelightRadius);
 
         if (y >= 0 && y < 256) {
             if (id == block::AIR) {
@@ -622,6 +630,50 @@ size_t World::unsavedChunkCount() const {
     return chunks_.dirtyCount();
 }
 
+// Pending block updates of one tick (main thread only). The liquid
+// spread, falling blocks and snow pops write several cells per tick and
+// each write used to hand every viewer its own UpdateBlockPacket — a
+// flood wave then crossed dozens of packets per tick. The queue dedups
+// by cell (the reference Level::changedBlocks shape: the last write to a
+// cell wins) and the tick flush below sends one packet per distinct
+// changed cell when the world tick closes.
+struct PendingBlockUpdate {
+    World* world = nullptr;
+    int32_t x = 0, y = 0, z = 0;
+    uint8_t id = 0, data = 0;
+};
+std::vector<PendingBlockUpdate> g_pendingBlockUpdates;
+
+void flushPendingBlockUpdates(World* world) {
+    if (g_pendingBlockUpdates.empty())
+        return;
+    std::vector<PendingBlockUpdate> remaining;
+    for (const PendingBlockUpdate& u : g_pendingBlockUpdates) {
+        if (u.world != world) {
+            remaining.push_back(u);
+            continue;
+        }
+        auto pk = std::make_shared<network::protocol::UpdateBlockPacket>();
+        pk->x = u.x;
+        pk->z = u.z;
+        pk->y = (uint8_t)u.y;
+        pk->blockId = u.id;
+        pk->blockData = u.data;
+        pk->flags = network::protocol::UpdateBlockPacket::FLAG_ALL_PRIORITY;
+        const int32_t cx = u.x >> 4, cz = u.z >> 4;
+        for (auto& p : cursestone::Server::getInstance().playersSnapshotRef()) {
+            if (!p || !p->spawned())
+                continue;
+            if (p->getWorld() != world)
+                continue;
+            if (!p->canSeeBlock(cx, cz))
+                continue;
+            p->sendPacket(pk);
+        }
+    }
+    g_pendingBlockUpdates.swap(remaining);
+}
+
 void World::tick(uint64_t current_tick) {
     advanceTime(1);
     // Periodic time re-anchor (see TIME_RESYNC_INTERVAL for why the
@@ -684,6 +736,9 @@ void World::tick(uint64_t current_tick) {
     // movement threshold.
     tickFloatingTexts(current_tick);
     tickFollowTexts(current_tick);
+    // The queued block updates close the tick: one packet per distinct
+    // changed cell (see sendUpdateBlock).
+    flushPendingBlockUpdates(this);
 }
 
 void World::broadcastTimeSync() {
@@ -1225,23 +1280,17 @@ void anvilLandingEffects(World* w, int32_t bx, int32_t by, int32_t bz, float fal
 } // namespace
 
 void sendUpdateBlock(World* w, int32_t x, int32_t y, int32_t z, uint8_t id, uint8_t data) {
-    auto pk = std::make_shared<network::protocol::UpdateBlockPacket>();
-    pk->x = x;
-    pk->z = z;
-    pk->y = (uint8_t)y;
-    pk->blockId = id;
-    pk->blockData = data;
-    pk->flags = network::protocol::UpdateBlockPacket::FLAG_ALL_PRIORITY;
-    int32_t cx = x >> 4, cz = z >> 4;
-    for (auto& p : cursestone::Server::getInstance().playersSnapshotRef()) {
-        if (!p || !p->spawned())
-            continue;
-        if (p->getWorld() != w)
-            continue; // Same world.
-        if (!p->canSeeBlock(cx, cz))
-            continue;
-        p->sendPacket(pk);
+    // Queue for the end-of-tick flush instead of sending per write: the
+    // last write to a cell wins (the reference Level::changedBlocks
+    // dedup), and World::tick sends one packet per distinct changed cell.
+    for (PendingBlockUpdate& u : g_pendingBlockUpdates) {
+        if (u.world == w && u.x == x && u.y == y && u.z == z) {
+            u.id = id;
+            u.data = data;
+            return;
+        }
     }
+    g_pendingBlockUpdates.push_back({w, x, y, z, id, data});
 }
 
 void World::tickDroppedItems(uint64_t current_tick) {
