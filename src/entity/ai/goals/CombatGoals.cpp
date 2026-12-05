@@ -180,16 +180,17 @@ void SwellGoal::stop(Mob&) {
 
 void SwellGoal::tick(Mob&) {
     holder_.resolve(target_);
-    // Era tick(): swell while the target cannot be reached or seen,
-    // calm down while it can.
+    // The fuse arms while the target stands inside the 7-block ring with
+    // line of sight and defuses once the target escapes it or is lost;
+    // the goal itself starts at three blocks. The fuse therefore runs
+    // exactly while a survival player is close, the vanilla swell window.
     int32_t dir = -1;
     if (target_) {
-        if (holder_.distanceToSqr(target_.x, target_.y, target_.z) > 49.0 ||
-            !holder_.getSensing()->canSee(target_.eid, target_.x,
-                                          target_.y + target_.eyeHeight,
-                                          target_.z)) {
+        const bool seen = holder_.getSensing()->canSee(target_.eid, target_.x,
+                                                        target_.y + target_.eyeHeight,
+                                                        target_.z);
+        if (holder_.distanceToSqr(target_.x, target_.y, target_.z) <= 49.0 && seen)
             dir = 1;
-        }
     }
     holder_.setSwellDir(dir);
 }
