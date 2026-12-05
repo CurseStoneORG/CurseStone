@@ -83,6 +83,25 @@ class CS_API Living : public Entity {
         damage(amount);
     }
 
+    /**
+     * @brief Applies a prepared damage event following the reference
+     *        attack pipeline.
+     *
+     * The caller constructs the event (with its modifier rates filled and
+     * the knockback set) and passes the projected final damage. The victim
+     * cancels fire-family causes for Fire Resistance, enforces the 10-tick
+     * damage immunity window, fires the event, applies the rounded final
+     * damage, re-arms the window, and shoves by-entity attackers away with
+     * the event's knockback (projectile hits keep the call-site shove
+     * because the reference projectile pipeline knocks the victim away
+     * from the projectile's own position, which is not carried here).
+     *
+     * @param amount The projected final damage used by the immunity window.
+     * @param source The prepared damage event to fire.
+     * @return CANCELLED when the event was cancelled, otherwise HURT/KILLED.
+     */
+    virtual DamageApply attack(float amount, event::entity::EntityDamageEvent& source);
+
     // Apply damage with an explicit cause and fire EntityDamageEvent.
     // Allows listeners to cancel or reduce damage based on its cause.
     // Used for fall damage, lava, fire, cactus, drowning, and starvation.
@@ -165,6 +184,19 @@ class CS_API Living : public Entity {
     virtual void onDeath() {
     }
 
+    /**
+     * @brief Shoves this living body away from a source point.
+     *
+     * The reference knockback halves the current motion, then adds the
+     * horizontal shove scaled by the base and a vertical pop clamped at
+     * the base, and streams the new motion to the same-world viewers.
+     *
+     * @param source_x Source point X the shove pushes away from.
+     * @param source_z Source point Z the shove pushes away from.
+     * @param base Knockback strength (the reference default is 0.4).
+     */
+    virtual void applyKnockbackFrom(double source_x, double source_z, double base = 0.4);
+
     // Apply damage, clamp health to zero, and call onDeath() when lethal.
     // Shared by damage() and damageByEntity() to avoid duplicated logic.
     bool applyDamage(float amount);
@@ -197,6 +229,12 @@ class CS_API Living : public Entity {
 
         float health_ = 20.0f;
     float max_health_ = 20.0f;
+    // Server tick the 10-tick damage immunity window closes at (the
+    // reference attackTime: 0.5 s at 20 TPS, re-armed on every applied hit).
+    uint64_t attack_time_until_tick_ = 0;
+    // Base damage of the last event accepted inside the window; the window
+    // only rejects a new hit whose projected final damage does not exceed it.
+    float last_damage_amount_ = 0.0f;
     // Vanilla generic.absorption pool: golden apples and the Absorption
     // effect fill it, damage drains it before touching health.
     float absorption_ = 0.0f;

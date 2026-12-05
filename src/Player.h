@@ -804,6 +804,20 @@ class CS_API Player : public IPlayer,
 
     // --- Interaction ---
     bool canInteract(math::Vector3 pos, double maxDistance) const;
+    /**
+     * @brief Returns whether a position is within the interaction reach.
+     *
+     * Mirrors the reference check: the distance from the attacker's eye
+     * line stays inside the range, and the position lies roughly ahead of
+     * the attacker's facing direction (within the tolerance on the
+     * direction-plane dot difference).
+     *
+     * @param pos The target position.
+     * @param maxDistance The maximum reach.
+     * @param maxDiff Tolerance of the direction-plane dot difference.
+     * @return True when the position is reachable.
+     */
+    bool canInteract(math::Vector3 pos, double maxDistance, double maxDiff) const;
     bool canCollideWith(Entity* /*e*/) const {
         return false;
     }
@@ -915,10 +929,10 @@ class CS_API Player : public IPlayer,
         return nullptr;
     }
 
-    // Base damage dealt by an unarmed attack.
+    // Fist damage of an unarmed attack, kept for plugin compatibility:
+    // the melee base now comes from Item::getAttackDamage(), whose default
+    // matches this constant.
     static constexpr float BASE_ATTACK_DAMAGE = 1.0f;
-    // Minimum server-side interval between melee attacks.
-    static constexpr uint64_t ATTACK_COOLDOWN_MS = 250;
 
     // Returns the current container window ID.
     uint8_t containerWindowId() const {
@@ -974,6 +988,22 @@ class CS_API Player : public IPlayer,
     static std::vector<std::pair<int32_t, int32_t>> buildChunkSpiral(int vd);
 
     // --- Damage pipeline ---
+    /**
+     * @brief Applies a prepared damage event following the reference
+     *        attack pipeline.
+     *
+     * Players keep their creative immunity rules (creative victims only
+     * take void and custom damage), stamp the death-message source before
+     * the pipeline runs, and pay the damage exhaustion after a hit lands.
+     *
+     * @param amount The projected final damage used by the immunity window.
+     * @param source The prepared damage event to fire.
+     * @return CANCELLED when the event was cancelled, otherwise HURT/KILLED.
+     */
+    entity::DamageApply attack(float amount, event::entity::EntityDamageEvent& source) override;
+    // Keeps the single-argument attack entry visible alongside the
+    // two-argument overload above.
+    using entity::Living::attack;
     // Creative players ignore ordinary damage, except void and custom causes.
     entity::DamageApply damage(float amount) override;
     entity::DamageApply damage(float amount, event::entity::DamageCause cause) override;
@@ -982,11 +1012,11 @@ class CS_API Player : public IPlayer,
         event::entity::DamageCause cause = event::entity::DamageCause::ENTITY_ATTACK) override;
     /// @brief The era Mob::knockback applied to this player as the
     ///        victim: halves the current motion and shoves it away from
-    ///        the horizontal source point at the era 0.4 strength, then
+    ///        the horizontal source point at the given strength, then
     ///        streams the SetEntityMotion to the victim's own client and
     ///        the chunk viewers. The hit feedback a mob melee or a
     ///        projectile owes its victim beyond the red flash.
-    void applyKnockbackFrom(double source_x, double source_z);
+    void applyKnockbackFrom(double source_x, double source_z, double base = 0.4) override;
     // Updates the burn timer and broadcasts the fire metadata flag.
     void setOnFire(int seconds) override;
     // Clears the burn timer and drops the on-fire overlay flag from every
@@ -1024,7 +1054,6 @@ class CS_API Player : public IPlayer,
     uint64_t last_save_tick_ = 0;
     uint64_t start_time_ms_ = 0;    // Session start time.
     uint64_t last_activity_ms_ = 0; // Last packet timestamp.
-    uint64_t last_attack_ms_ = 0;   // Last accepted melee attack.
     // --- Nametag and display name ---
     std::string nametag_;      // Empty means username.
     std::string display_name_; // Empty means username.

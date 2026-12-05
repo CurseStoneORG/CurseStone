@@ -3430,10 +3430,9 @@ constexpr MobDropRow kMobDrops[] = {
     {entity::EntityTypeId::CREEPER, item::ITEM_GUNPOWDER, 0, 0, 2},
 };
 
-// Era knockback constants — the numbers the player-vs-player melee path
-// applies (Player::handleInteract): direction from the attacker, one base
-// impulse horizontally plus the vertical pop the clients animate.
-constexpr double kKnockbackBase = 0.4;
+// Reference attackTime damage-immunity window: 10 ticks (0.5 s at 20 TPS),
+// the same window Living::attack enforces for body victims.
+constexpr uint64_t kAttackTimeTicks = 10;
 
 // Ticks a killed mob's body stays for the death animation before
 // tickMobDeaths removes the record (the vanilla death time).
@@ -3477,14 +3476,18 @@ void runMobDeathEffects(World* w, int64_t eid, int32_t type,
 } // namespace
 
 entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* damager,
-                                     event::entity::DamageCause cause) {
+                                     event::entity::DamageCause cause, float knockback) {
     if (amount <= 0.0f)
         return entity::DamageApply::CANCELLED;
 
     // Phase 1 — validate under the lock. Events must not fire with
     // mobs_mtx_ held: a listener that touches world APIs would re-enter
-    // the same mutex.
+    // the same mutex. The reference damage-immunity window state is read
+    // here too; the cancellation itself happens in phase 2 once the
+    // projected final damage is known.
     int32_t type = 0;
+    bool in_window = false;
+    float window_last_damage = 0.0f;
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(eid);
@@ -3494,22 +3497,43 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
         if (m.death_tick != 0 || m.health <= 0.0f)
             return entity::DamageApply::CANCELLED; // Dying bodies take no more damage.
         type = m.type;
+        if (damager && m.last_hurt_tick != 0) {
+            const uint64_t now_tick = Server::getInstance().getCurrentTick();
+            if (now_tick - m.last_hurt_tick < kAttackTimeTicks) {
+                in_window = true;
+                window_last_damage = m.last_damage;
+            }
+        }
     }
 
-    // Phase 2 — the cancellable damage event. Mob victims have no C++
-    // Entity object: listeners identify them through (victimEid, victimType).
+    // Phase 2 — the cancellable damage event with the reference modifier
+    // rates. Mob victims have no C++ Entity object: listeners identify
+    // them through (victimEid, victimType).
+    float kb_base = knockback;
+    float accepted_base = amount;
     if (damager) {
-        auto ev = event::EventManager::get().fire<event::entity::EntityDamageByEntityEvent>(
-            nullptr, amount, damager, cause, eid, type);
+        event::entity::EntityDamageByEntityEvent ev(nullptr, amount, damager, cause, eid, type);
+        ev.applyReferenceModifiers();
+        ev.addAttackerModifiers();
+        ev.setKnockBack(kb_base);
+        // The reference immunity: inside the 10-tick window a hit lands
+        // only when its projected final damage exceeds the last accepted
+        // hit's base damage, so a stronger hit still breaks through.
+        if (in_window && window_last_damage >= ev.getFinalDamage())
+            ev.setCancelled();
+        event::EventManager::get().call(ev);
         if (ev.isCancelled())
             return entity::DamageApply::CANCELLED;
-        amount = ev.amount;
+        accepted_base = ev.getDamage(event::entity::MODIFIER_BASE);
+        amount = std::round(ev.getFinalDamage());
+        kb_base = ev.getKnockBack();
     } else {
-        auto ev = event::EventManager::get().fire<event::entity::EntityDamageEvent>(
-            nullptr, amount, cause, eid, type);
+        event::entity::EntityDamageEvent ev(nullptr, amount, cause, eid, type);
+        ev.applyReferenceModifiers();
+        event::EventManager::get().call(ev);
         if (ev.isCancelled())
             return entity::DamageApply::CANCELLED;
-        amount = ev.amount;
+        amount = std::round(ev.getFinalDamage());
     }
     if (amount <= 0.0f)
         return entity::DamageApply::CANCELLED;
@@ -3541,24 +3565,22 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
         mz = m.z;
         cx = m.cx;
         cz = m.cz;
-        // Health is persisted state: the chunk's roster must be rewritten
-        // at the next save point or a restart would heal the wound.
-        markMobsDirtyLocked(cx, cz);
+        markMobsDirtyLocked(cx, cz); // Persisted state changed (see damageMob).
         if (killed) {
             m.death_tick = Server::getInstance().getCurrentTick() + kMobDeathWindow;
             ++dying_mobs_;
         } else if (damager) {
-            // Era knockback: same impulse the player-vs-player melee
-            // applies. The clients get the full 3D shove; the server
-            // record follows through the AI carry-over consumed by the
-            // next actuation pass.
+            // Era knockback with the event's knockback base: same impulse
+            // shape the player-vs-player melee applies. The clients get
+            // the full 3D shove; the server record follows through the AI
+            // carry-over consumed by the next actuation pass.
             const double dx = mx - damager->position().x;
             const double dz = mz - damager->position().z;
             double f = std::sqrt(dx * dx + dz * dz);
             if (f > 1e-6) {
                 f = 1.0 / f;
-                kbx = (float)(dx * f * kKnockbackBase);
-                kbz = (float)(dz * f * kKnockbackBase);
+                kbx = (float)(dx * f * kb_base);
+                kbz = (float)(dz * f * kb_base);
                 m.kbx = kbx;
                 m.kbz = kbz;
                 m.kb_tick = Server::getInstance().getCurrentTick();
@@ -3580,16 +3602,14 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
                 m.panic_dir_z = std::cos((double)m.yaw * 3.14159265358979323846 / 180.0);
             }
             m.panic_tick = Server::getInstance().getCurrentTick();
-            // Last-attacker stamp: the 0.8.1-era target goals read it.
-            // The damager carries the attacker's runtime id; a mob
-            // damager (the AI proxy) passes the attacking mob's eid, a
-            // player damager its runtime id.
-            if (damager) {
-                m.last_hurt_by_eid = damager->runtimeId();
-                m.last_hurt_by_player =
-                    dynamic_cast<Player*>(damager) != nullptr;
-                m.last_hurt_tick = m.panic_tick;
-            }
+            // Last-attacker stamp plus the reference damage-immunity
+            // window bookkeeping: the 0.8.1-era target goals read the
+            // attacker fields, the next in-window hit comparison reads
+            // the accepted base damage.
+            m.last_hurt_by_eid = damager->runtimeId();
+            m.last_hurt_by_player = dynamic_cast<Player*>(damager) != nullptr;
+            m.last_hurt_tick = m.panic_tick;
+            m.last_damage = accepted_base;
         }
     }
 
@@ -3618,7 +3638,7 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
     sendMobEntityEvent(this, eid, cx, cz, network::protocol::EntityEventPacket::HURT_ANIMATION);
     if (kbx != 0.0f || kbz != 0.0f) {
         auto motion = std::make_shared<network::protocol::SetEntityMotionPacket>();
-        motion->entities.push_back({eid, kbx, (float)kKnockbackBase, kbz});
+        motion->entities.push_back({eid, kbx, kb_base, kbz});
         sendToChunkViewers(this, cx, cz, motion);
     }
     for (auto& p : Server::getInstance().playersSnapshotRef()) {

@@ -23,6 +23,7 @@
 #include "Player.h"
 #include "event/EventManager.h"
 #include "event/entity/ProjectileLaunchEvent.h"
+#include "event/entity/EntityDamageByEntityEvent.h"
 #include "PlayerInternal.h"
 #include "Server.h"
 #include "world/World.h"
@@ -72,77 +73,66 @@ void Player::stampLastDamage(event::entity::DamageCause cause, entity::Entity* d
     }
 }
 
+entity::DamageApply Player::attack(float amount, event::entity::EntityDamageEvent& source) {
+    // Creative players only take void and custom damage; the check runs
+    // before the pipeline so no event fires for immune victims.
+    if (isCreative() && source.cause != event::entity::DamageCause::VOID &&
+        source.cause != event::entity::DamageCause::CUSTOM) {
+        return entity::DamageApply::CANCELLED;
+    }
+    // Stamps the death-message source BEFORE the pipeline runs: a lethal
+    // hit fires onDeath() synchronously inside it, so the stamp set by the
+    // very killing hit is the one the death message sees.
+    if (auto* by = dynamic_cast<event::entity::EntityDamageByEntityEvent*>(&source))
+        stampLastDamage(source.cause, by->damager);
+    else
+        stampLastDamage(source.cause, nullptr);
+    auto applied = entity::Living::attack(amount, source);
+    // Taking damage adds 0.3 exhaustion.
+    if (applied != entity::DamageApply::CANCELLED && !isCreative())
+        addExhaustion(0.3f, event::player::PlayerExhaustEvent::CAUSE_DAMAGE);
+    return applied;
+}
+
 entity::DamageApply Player::damage(float amount) {
     // Custom damage from server-side operations remains allowed in creative.
-    stampLastDamage(event::entity::DamageCause::CUSTOM, nullptr);
-    return entity::Living::damage(amount);
+    event::entity::EntityDamageEvent ev(this, amount, event::entity::DamageCause::CUSTOM);
+    ev.applyReferenceModifiers();
+    return attack(ev.getFinalDamage(), ev);
 }
 
 entity::DamageApply Player::damage(float amount, event::entity::DamageCause cause) {
-    // Creative players ignore all damage except void and custom damage.
-    if (isCreative() && cause != event::entity::DamageCause::VOID &&
-        cause != event::entity::DamageCause::CUSTOM) {
-        return entity::DamageApply::CANCELLED;
-    }
-    // Fire Resistance blocks all fire-related damage.
-    if (hasEffect(entity::EFF_FIRE_RESISTANCE) &&
-        (cause == event::entity::DamageCause::FIRE ||
-         cause == event::entity::DamageCause::FIRE_TICK ||
-         cause == event::entity::DamageCause::LAVA)) {
-        return entity::DamageApply::CANCELLED;
-    }
-    // Resistance reduces damage by 20% per level, except void and starvation.
-    // Clamped at zero: an amplifier high enough to invert the factor would
-    // turn the damage negative (Genisys clamped the same way).
-    if (const entity::Effect* res = getEffect(entity::EFF_RESISTANCE)) {
-        if (cause != event::entity::DamageCause::VOID &&
-            cause != event::entity::DamageCause::STARVATION) {
-            amount *= std::max(0.0f, 1.0f - 0.2f * (res->amplifier() + 1));
-        }
-    }
-    stampLastDamage(cause, nullptr);
-    auto applied = entity::Living::damage(amount, cause);
-    // Taking damage adds 0.3 exhaustion.
-    if (applied != entity::DamageApply::CANCELLED)
-        addExhaustion(0.3f, event::player::PlayerExhaustEvent::CAUSE_DAMAGE);
-    return applied;
+    event::entity::EntityDamageEvent ev(this, amount, cause);
+    ev.applyReferenceModifiers();
+    return attack(ev.getFinalDamage(), ev);
 }
 
 entity::DamageApply Player::damageByEntity(float amount, entity::Entity* damager,
                                            event::entity::DamageCause cause) {
-    // Creative players are immune to entity attacks and projectiles.
-    if (isCreative())
-        return entity::DamageApply::CANCELLED;
-    // Resistance reduces damage by 20% per level (clamped at zero).
-    if (const entity::Effect* res = getEffect(entity::EFF_RESISTANCE))
-        amount *= std::max(0.0f, 1.0f - 0.2f * (res->amplifier() + 1));
-    stampLastDamage(cause, damager);
-    auto applied = entity::Living::damageByEntity(amount, damager, cause);
-    // Taking damage adds 0.3 exhaustion.
-    if (applied != entity::DamageApply::CANCELLED)
-        addExhaustion(0.3f, event::player::PlayerExhaustEvent::CAUSE_DAMAGE);
-    return applied;
+    event::entity::EntityDamageByEntityEvent ev(this, amount, damager, cause);
+    ev.applyReferenceModifiers();
+    ev.addAttackerModifiers();
+    return attack(ev.getFinalDamage(), ev);
 }
 
 // The era Mob::knockback from the victim's side (0.8.1 Mob.cpp): halve
-// the current motion, then push it away from the attacker at the era
-// 0.4 strength with the 0.4 vertical pop clamped at 0.4. The shove goes
+// the current motion, then push it away from the attacker at the given
+// strength with the vertical pop clamped at that strength. The shove goes
 // through SetEntityMotion because the player body is client-actuated —
 // the victim's own client integrates the motion, and every other viewer
 // of the chunk sees the same lurch on the victim's body.
-void Player::applyKnockbackFrom(double source_x, double source_z) {
+void Player::applyKnockbackFrom(double source_x, double source_z, double base) {
     const double dx = pos_.x - source_x;
     const double dz = pos_.z - source_z;
     double f = std::sqrt(dx * dx + dz * dz);
     if (f <= 1e-6)
         return; // Zero-length shove: the era random-yaw branch is mob-only.
     f = 1.0 / f;
-    constexpr double kBase = 0.4; // The era Mob::knockback strength.
-    double mx = velocityEstX() * 0.5 + dx * f * kBase;
-    double my = velocityEstY() * 0.5 + kBase;
-    double mz = velocityEstZ() * 0.5 + dz * f * kBase;
-    if (my > kBase)
-        my = kBase; // Clamp vertical motion.
+    double mx = velocityEstX() * 0.5 + dx * f * base;
+    double my = velocityEstY() * 0.5 + base;
+    double mz = velocityEstZ() * 0.5 + dz * f * base;
+    if (my > base)
+        my = base; // Clamp vertical motion.
     setMotion(math::Vector3{mx, my, mz});
 
     auto motion = std::make_shared<network::protocol::SetEntityMotionPacket>();

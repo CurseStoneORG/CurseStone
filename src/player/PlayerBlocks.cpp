@@ -1735,6 +1735,29 @@ bool Player::canInteract(math::Vector3 pos, double maxDistance) const {
     double dz = pos.z - pos_.z;
     return (dx * dx + dy * dy + dz * dz) <= maxDistance * maxDistance;
 }
+
+// Reference Player::canInteract: the reach measures from the attacker's
+// eye line (1.62 above the feet) and the target must lie roughly ahead of
+// the facing direction (the direction-plane dot difference tolerates up
+// to maxDiff behind the eye line).
+bool Player::canInteract(math::Vector3 pos, double maxDistance, double maxDiff) const {
+    constexpr double kEyeHeight = 1.62;
+    const double dx = pos.x - pos_.x;
+    const double dy = pos.y - (pos_.y + kEyeHeight);
+    const double dz = pos.z - pos_.z;
+    if (dx * dx + dy * dy + dz * dz > maxDistance * maxDistance)
+        return false;
+    // The reference direction plane is the normalized horizontal facing.
+    math::Vector3 dir = getDirectionVector();
+    const double len = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+    if (len <= 1e-9)
+        return true; // Degenerate straight-down facing: only the range applies.
+    const double fx = dir.x / len;
+    const double fz = dir.z / len;
+    const double dot = fx * pos_.x + fz * pos_.z;
+    const double dotTarget = fx * pos.x + fz * pos.z;
+    return (dotTarget - dot) >= -maxDiff;
+}
 std::vector<item::ItemStack> Player::getDrops() const {
     std::vector<item::ItemStack> drops;
     if (inv_) {

@@ -336,17 +336,13 @@ bool Mob::doHurtTarget(const TargetRef& victim) {
     if (victim.player) {
         for (auto& p : Server::getInstance().playersSnapshotRef()) {
             if (p && p->runtimeId() == victim.eid) {
+                // The victim pipeline applies the era knockback itself
+                // (the reference Living::attack shoves the victim away
+                // from the damager right after the damage lands), next
+                // to the red flash the damage pipeline already broadcast.
                 const entity::DamageApply applied = p->damageByEntity(
                     kMobMeleeDamage, proxy_);
-                if (applied == entity::DamageApply::CANCELLED)
-                    return false;
-                // The era hurt() chain applies the knockback to the
-                // victim right after the damage lands (Mob::hurt ->
-                // knockback, 0.8.1 Mob.cpp): the shove is the hit
-                // feedback the client body integrates, next to the red
-                // flash the damage pipeline already broadcast.
-                p->applyKnockbackFrom(rec_->x, rec_->z);
-                return true;
+                return applied != entity::DamageApply::CANCELLED;
             }
         }
         return false;
