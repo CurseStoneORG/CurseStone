@@ -1958,7 +1958,9 @@ std::shared_ptr<network::protocol::AddEntityPacket> buildMobAddPacket(
     // SetEntityData update lands on an existing DataItem (the client's
     // SynchedEntityData::getInt8 answers 0 for a missing key, so these
     // also pin the resting pose). Skeleton key 5 = bow-draw charging,
-    // creeper keys 16/17/18 = the swell triple the fuse animates.
+    // creeper key 16 = the vanilla DATA_SWELL_DIR define, at the vanilla
+    // -1 default: the client steps its own swell progress by this
+    // direction byte, and a defuse direction lets the progress drain.
     if (type == entity::EntityTypeId::SKELETON ||
         type == entity::EntityTypeId::STRAY) {
         Meta::Entry charging;
@@ -1967,14 +1969,11 @@ std::shared_ptr<network::protocol::AddEntityPacket> buildMobAddPacket(
         charging.ival = 0;
         add->metadata.push_back(charging);
     } else if (type == entity::EntityTypeId::CREEPER) {
-        for (const uint8_t index :
-             {Meta::PROP_SWELL_DIR, Meta::PROP_SWELL, Meta::PROP_SWELL_OLD}) {
-            Meta::Entry swell;
-            swell.index = index;
-            swell.type = Meta::TYPE_BYTE;
-            swell.ival = 0;
-            add->metadata.push_back(swell);
-        }
+        Meta::Entry swell;
+        swell.index = Meta::PROP_SWELL_DIR;
+        swell.type = Meta::TYPE_BYTE;
+        swell.ival = -1;
+        add->metadata.push_back(swell);
     }
     return add;
 }
@@ -3518,22 +3517,21 @@ void runMobDeathEffects(World* w, int64_t eid, int32_t type,
     // event carrying the lethal hit instead).
     event::EventManager::get().fire<event::entity::EntityDeathEvent>(eid, type, cause, damager);
 
-    // A dying creeper keeps its last swell data on the client for the whole
-    // death window (setMobDataBytes skips dying bodies), and the swell color
-    // blend covers the death animation — the reset drops the blend so the
-    // body rotation renders.
+    // A dying creeper keeps its last swell data on the client for the
+    // whole death window (setMobDataBytes skips dying bodies). The client
+    // steps its own swell progress by the direction byte, so the reset
+    // carries the vanilla defuse direction (-1) — a 0 would freeze the
+    // client's swell at whatever the fuse reached, and the stuck swell
+    // blend is what drowned the death animation.
     if (type == entity::EntityTypeId::CREEPER) {
         using Meta = network::protocol::SetEntityDataPacket;
         auto reset = std::make_shared<Meta>();
         reset->eid = eid;
-        for (const uint8_t index :
-             {Meta::PROP_SWELL_DIR, Meta::PROP_SWELL, Meta::PROP_SWELL_OLD}) {
-            Meta::Entry entry;
-            entry.index = index;
-            entry.type = Meta::TYPE_BYTE;
-            entry.ival = 0;
-            reset->entries.push_back(entry);
-        }
+        Meta::Entry entry;
+        entry.index = Meta::PROP_SWELL_DIR;
+        entry.type = Meta::TYPE_BYTE;
+        entry.ival = -1;
+        reset->entries.push_back(entry);
         sendToChunkViewers(w, cx, cz, reset);
     }
 

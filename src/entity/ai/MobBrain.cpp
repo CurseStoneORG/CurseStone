@@ -107,9 +107,8 @@ void MobBrain::newServerAiStep(World* world, world::MobEntity& record,
 void MobBrain::creeperServerStep() {
     // Era Creeper swell: the direction arms the fuse, 30 ticks
     // detonates. The actuation performs the explosion + removal when the
-    // flag lands, and broadcasts the swell data keys the client model
-    // scales/flash-renders from (keys 16 dir / 17 swell / 18 previous).
-    host_.prevSwellTime = host_.swellTime;
+    // flag lands, and broadcasts the swell direction byte the client
+    // steps its own swell progress by.
     if (host_.getSwellDir() > 0) {
         if (host_.swellTime == 0) {
             // (the era played random.fuse here; the server has no mob

@@ -667,19 +667,20 @@ bool MobAIManager::actuateOne(world::MobEntity& m, MobBrain& brain,
             m.eid, m.cx, m.cz,
             {{Meta::PROP_MOB_CHARGING, pose.charging ? 1 : 0}});
     }
-    if (m.type == mobs::Creeper::kId &&
-        (pose.swellDir != host.getSwellDir() ||
-         pose.swell != host.swellTime ||
-         pose.swellOld != host.prevSwellTime)) {
+    // TODO: Fix this nga (Creeper Dont send Red Hurt when you atack):
+    // the 0.15.10 client still skips the creeper's red hurt tint and
+    // death animation where every other mob class renders them. The wire
+    // now carries the vanilla DATA_SWELL_DIR byte alone (the client
+    // derives its swell progress locally, and only the direction -1
+    // drains it), which keeps the swell blend out of the hurt and death
+    // windows; the remaining divergence, if any, lives in the client
+    // renderer.
+    if (m.type == mobs::Creeper::kId && pose.swellDir != host.getSwellDir()) {
         pose.swellDir = host.getSwellDir();
-        pose.swell = host.swellTime;
-        pose.swellOld = host.prevSwellTime;
         using Meta = network::protocol::SetEntityDataPacket;
         world_->setMobDataBytes(
             m.eid, m.cx, m.cz,
-            {{Meta::PROP_SWELL_DIR, (int8_t)pose.swellDir},
-             {Meta::PROP_SWELL, (int8_t)pose.swell},
-             {Meta::PROP_SWELL_OLD, (int8_t)pose.swellOld}});
+            {{Meta::PROP_SWELL_DIR, (int8_t)pose.swellDir}});
     }
 
     // Broadcast only what changed since the last packet. Body yaw rides
