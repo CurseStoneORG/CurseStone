@@ -55,20 +55,44 @@ class CS_API ItemTool : public Item {
     ToolMaterial material() const {
         return material_;
     }
-    int attackDamage() const override {
-        switch (material_) {
-        case TOOL_WOOD:
-            return 2;
-        case TOOL_GOLD:
-            return 2;
-        case TOOL_STONE:
-            return 4;
-        case TOOL_IRON:
-            return 6;
-        case TOOL_DIAMOND:
-            return 8;
+    /**
+     * @brief Returns the melee base damage of this tool.
+     *
+     * The table follows the reference per-type material values: swords
+     * 5/5/6/7/8, axes 4/4/5/6/7, pickaxes 3/3/4/5/6 and shovels 2/2/3/4/5
+     * (wooden, golden, stone, iron, diamond); hoes keep the fist default.
+     *
+     * @return The base attack damage.
+     */
+    float getAttackDamage() const override {
+        static constexpr int kSwordDamage[5] = {5, 5, 6, 7, 8};
+        static constexpr int kAxeDamage[5] = {4, 4, 5, 6, 7};
+        static constexpr int kPickaxeDamage[5] = {3, 3, 4, 5, 6};
+        static constexpr int kShovelDamage[5] = {2, 2, 3, 4, 5};
+        switch (type_) {
+        case ToolType::SWORD:
+            return (float)kSwordDamage[material_];
+        case ToolType::AXE:
+            return (float)kAxeDamage[material_];
+        case ToolType::PICKAXE:
+            return (float)kPickaxeDamage[material_];
+        case ToolType::SHOVEL:
+            return (float)kShovelDamage[material_];
+        default:
+            return Item::getAttackDamage();
         }
-        return 1;
+    }
+    /**
+     * @brief Returns the durability of this tool.
+     *
+     * The table follows the reference tier values (golden, wooden, stone,
+     * iron, diamond).
+     *
+     * @return Durability points before the tool breaks.
+     */
+    int maxDurability() const {
+        static constexpr int kDurability[5] = {60, 33, 132, 251, 1562};
+        return kDurability[material_];
     }
 
   private:

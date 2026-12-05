@@ -105,6 +105,16 @@ CS_API bool builtinMobTypeFromName(const std::string& name, int32_t* outId);
 /// O(1): the registry ids are direct-indexed, not scanned.
 CS_API const char* mobTypeName(int32_t id);
 
+/// @brief Whether a registry id belongs to the undead family the Smite
+///        enchantment strikes (the reference Skeleton / Zombie / Witch /
+///        ZombiePigman set plus the protocol-84 undead variants this
+///        server registers).
+CS_API bool isUndeadMob(int32_t id);
+
+/// @brief Whether a registry id belongs to the arthropod family the Bane
+///        of Arthropods enchantment strikes (Spider and Silverfish).
+CS_API bool isArthropodMob(int32_t id);
+
 /// @brief Resolves a mob type by name, case-insensitively. Accepts the canonical
 ///        lowercase names plus the common aliases ("mushroom_cow", "pigman",
 ///        "magma", "lava_cube", "cat"). Returns false and leaves @p outId
