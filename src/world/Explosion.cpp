@@ -24,7 +24,6 @@
 #include "Explosion.h"
 #include "Server.h"
 #include "Player.h"
-#include "block/Block.h"
 #include "block/BlockIds.h"
 #include "block/BlockMining.h"
 #include "event/EventManager.h"
@@ -122,8 +121,7 @@ int Explosion::explode() {
                             break;
                         const uint8_t id = world->getBlockId(fx, fy, fz);
                         if (id != 0) {
-                            block::Block* def = block::Block::get(id);
-                            const double resistance = def ? (double)def->getResistance() : 10.0;
+                            const double resistance = (double)block::blastResistance(id);
                             force -= (resistance / 5.0 + 0.3) * kStepLen;
                             if (force > 0.0 &&
                                 seen.insert(blastCellKey(fx, fy, fz)).second)

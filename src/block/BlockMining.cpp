@@ -316,4 +316,16 @@ std::pair<uint16_t, uint16_t> blockDropFor(uint8_t blockId, uint8_t blockData) {
     }
 }
 
+float blastResistance(uint8_t blockId) {
+    // The reference Block::getResistance default: hardness * 5, read from
+    // the same vanilla rule table the mining queries use, so the blast ray
+    // budget tracks the values the client renders with. Negative hardness
+    // rows are the unbreakable family (bedrock, liquids, portals) — they
+    // answer the bedrock-scale value and absorb every ray.
+    const float hardness = ruleFor(blockId).hardness;
+    if (hardness < 0.0f)
+        return 1800000.0f;
+    return hardness * 5.0f;
+}
+
 } // namespace cursestone::block

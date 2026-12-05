@@ -69,4 +69,12 @@ float breakSeconds(uint8_t blockId, const item::ItemStack& held);
 /// @return The (item id, metadata) pair; item id 0 = nothing spills.
 std::pair<uint16_t, uint16_t> blockDropFor(uint8_t blockId, uint8_t blockData);
 
+/// @brief The block's blast resistance, in the reference Block::getResistance
+///        scale (mining hardness * 5), consumed by the explosion ray march.
+///        Unbreakable rule rows (negative hardness: bedrock, liquids,
+///        portals) answer the bedrock-scale value so they absorb every ray.
+/// @param blockId The blasted block id.
+/// @return The blast resistance value.
+float blastResistance(uint8_t blockId);
+
 } // namespace cursestone::block
