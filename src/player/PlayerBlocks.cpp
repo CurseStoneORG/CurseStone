@@ -30,6 +30,7 @@
 #include "network/protocol/LevelEventPacket.h"
 #include "redstone/RedstoneManager.h"
 #include "world/Explosion.h"
+#include "Server.h"
 #include "item/ItemConstants.h"
 #include "item/ItemFlintSteel.h"
 #include "block/BlockIds.h"
@@ -121,9 +122,6 @@ static void sendSelfBlockUpdate(Player* p, int32_t x, int32_t y, int32_t z,
     ubp->flags = network::protocol::UpdateBlockPacket::FLAG_ALL_PRIORITY;
     p->sendPacket(ubp);
 }
-
-// Defined below handlePlayerAction.
-static std::pair<uint16_t, uint16_t> lookupBlockDrop(uint8_t blockId, uint8_t blockData);
 
 static void resyncUseTarget(Player* self, world::World* lvl, int32_t x, int32_t y, int32_t z,
                             uint8_t face) {
@@ -593,7 +591,7 @@ void Player::handleBlockBreak(int x, int y, int z) {
         } else {
             // Use the item ID for doors and beds.
             auto drop = (forcedDropId != 0) ? std::make_pair(forcedDropId, forcedDropMeta)
-                                            : lookupBlockDrop(blockId, blockData);
+                                            : block::blockDropFor(blockId, blockData);
             // Vanilla harvest rule: tool-gated blocks only yield their
             // drop when the held tool reaches the required tier.
             if (drop.first != 0 && block::canHarvest((uint8_t)blockId, held)) {
@@ -963,7 +961,10 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
     if (!sneakLocked && targetId == block::BED_BLOCK) {
         // Beds explode when used in the Nether.
         if (lvl->dimension() == 1) {
-            world::Explosion boom(world::Position((double)x, (double)y, (double)z), 6.0f);
+            world::Explosion boom(world::Position((double)x, (double)y, (double)z,
+                                                  Server::getInstance().getWorldShared(
+                                                      lvl->name())),
+                                  6.0f, true, false);
             boom.explode();
             return;
         }
@@ -1669,63 +1670,6 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
         utils::MainLogger::get().info(
             "[BLOCK-SYNC] place at chunk " + std::to_string(pk_cx) + "," + std::to_string(pk_cz) +
             " -> in_view=" + std::to_string(placeInView) + " sent=" + std::to_string(placeSent));
-    }
-}
-
-// Returns the item dropped by a block; {0, 0} means no drop.
-static std::pair<uint16_t, uint16_t> lookupBlockDrop(uint8_t blockId, uint8_t blockData) {
-    switch (blockId) {
-    case 1:
-        return {4, blockData & 0x07}; // Stone drops cobblestone.
-    case 2:
-        return {3, 0}; // Grass drops dirt.
-    case 16:
-        return {263, 0}; // Coal ore drops coal.
-    case 21:
-        return {351, 4}; // Lapis ore drops lapis lazuli.
-    case 56:
-        return {264, 0}; // Diamond ore drops diamonds.
-    case 73:
-        return {331, 0}; // Redstone ore drops redstone.
-    case 55:
-        return {331, 0}; // Redstone wire drops redstone dust.
-    case 76:
-        return {75, 0}; // Lit redstone torch drops an unlit torch.
-    case 124:
-        return {123, 0}; // Lit redstone lamp drops an unlit lamp.
-    case 20:
-        return {0, 0}; // Glass drops nothing.
-    case 79:
-        return {0, 0}; // Ice drops nothing.
-    case 89:
-        return {348, 0}; // Glowstone drops glowstone dust.
-    case 18:
-        return {0, 0}; // Leaves use chance-based drops.
-    case 7:
-        return {0, 0}; // Bedrock is unbreakable.
-    case 46:
-        return {0, 0}; // TNT drops nothing.
-    case 51:
-        return {0, 0}; // Fire drops nothing.
-    case 54:
-        return {54, 0}; // Chest drops a chest item.
-    case 61:
-        return {61, 0}; // Furnace drops a furnace item.
-    case 62:
-        return {61, 0}; // Lit furnace drops a furnace item.
-    case 63:
-        return {323, 0}; // Standing sign drops a sign item.
-    case 68:
-        return {323, 0}; // Wall sign drops a sign item.
-    // Two-part blocks drop their corresponding inventory items.
-    case 64:
-        return {324, 0}; // Wooden door.
-    case 71:
-        return {330, 0}; // Iron door.
-    case 26:
-        return {355, 0}; // Bed.
-    default:
-        return {blockId, blockData}; // Drop the block itself.
     }
 }
 

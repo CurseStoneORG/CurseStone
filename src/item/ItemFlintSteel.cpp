@@ -254,11 +254,22 @@ bool ItemFlintSteel::onActivate(world::World* world, Player* player, int32_t bx,
                                 int32_t bz, int32_t tx, int32_t ty, int32_t tz, uint8_t /*face*/) {
     if (!world || !player)
         return false;
+
+    const uint8_t targetId = world->getBlockId(tx, ty, tz);
+
+    // TNT ignition: the vanilla prime — block to air, primed body with
+    // the reference toss and fuse, and the fuse hiss. Nether-gate
+    // independent: the gate below only guards the portal lighting.
+    if (targetId == TNT) {
+        world->primeTntBlock(tx, ty, tz);
+        applyDurability(player);
+        return true;
+    }
+
     if (!player->server() || !player->server()->netherEnabled())
         return false;
 
-    uint8_t targetId = world->getBlockId(tx, ty, tz);
-    uint8_t airId = world->getBlockId(bx, by, bz);
+    const uint8_t airId = world->getBlockId(bx, by, bz);
 
     // Portal: the click landed on obsidian. The detection is anchored on
     // the TARGET obsidian (the reference server 0.15 semantics), X plane first, then Z

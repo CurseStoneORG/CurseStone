@@ -62,6 +62,7 @@
 #include "network/protocol/LevelEventPacket.h"
 #include "world/sound/Sound.h"
 #include "world/sound/SoundCatalog.h"
+#include "world/sound/TNTPrimeSound.h"
 #include "network/protocol/UpdateBlockPacket.h"
 #include "network/protocol/AddEntityPacket.h"
 #include "item/ItemPotion.h"
@@ -101,6 +102,7 @@
 #include "event/world/ChunkLoadEvent.h"
 #include "event/world/ChunkUnloadEvent.h"
 #include "network/protocol/EntityEventPacket.h"
+#include "world/Explosion.h"
 #include "item/ItemIds.h"
 #include "network/protocol/SetTimePacket.h"
 #include "network/protocol/UpdateBlockPacket.h"
@@ -661,6 +663,7 @@ void World::tick(uint64_t current_tick) {
     tickExperienceBottles(current_tick);
     tickExperienceOrbs(current_tick);
     tickFallingBlocks(current_tick);
+    tickPrimedTnts(current_tick);
     // Death windows close before the AI pass reads the records (dying
     // mobs are skipped there); an empty window costs one counter read.
     tickMobDeaths(current_tick);
@@ -5661,6 +5664,153 @@ void World::tickFallingBlocks(uint64_t current_tick) {
         for (auto it = falling_blocks_.begin(); it != falling_blocks_.end();) {
             if (it->second && it->second->taken)
                 it = falling_blocks_.erase(it);
+            else
+                ++it;
+        }
+    }
+}
+
+void World::primeTntBlock(int32_t x, int32_t y, int32_t z) {
+    if (getBlockId(x, y, z) != block::TNT)
+        return;
+    setBlock(x, y, z, block::AIR, 0);
+    broadcastBlockUpdate(x, y, z);
+    // The reference toss: a small random horizontal drift plus the 0.2
+    // vertical pop off the block.
+    const double angle = ((double)std::rand() / ((double)RAND_MAX + 1.0) * 2.0 - 1.0) *
+                         6.28318530717958647692;
+    spawnPrimedTnt(x + 0.5, y, z + 0.5, 80, -std::sin(angle) * 0.02, 0.2,
+                   -std::cos(angle) * 0.02);
+    addSound(sound::TNTPrimeSound(Position((double)x + 0.5, (double)y, (double)z + 0.5)));
+}
+
+int World::createExplosion(double x, double y, double z, float power, bool breaksBlocks) {
+    Explosion boom(world::Position(x, y, z, shared_from_this()), power, breaksBlocks);
+    return boom.explode();
+}
+
+int64_t World::spawnPrimedTnt(double x, double y, double z, int fuseTicks, double vx,
+                              double vy, double vz) {
+    if (y < 0.0 || y > 255.0)
+        return -1;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        if (mobs_.size() >= cfg_.max_mobs)
+            return -1;
+    }
+    const int64_t eid = cursestone::Server::getInstance().allocateEid();
+
+    auto pk = std::make_shared<network::protocol::AddEntityPacket>();
+    pk->eid = eid;
+    pk->type = network::protocol::AddEntityPacket::TYPE_PRIMED_TNT;
+    pk->x = (float)x;
+    pk->y = (float)y;
+    pk->z = (float)z;
+    pk->speedX = (float)vx;
+    pk->speedY = (float)vy;
+    pk->speedZ = (float)vz;
+    pk->yaw = 0.0f;
+    pk->pitch = 0.0f;
+    sendToChunkViewers(this, (int32_t)std::floor(x) >> 4, (int32_t)std::floor(z) >> 4, pk);
+
+    auto body = std::make_unique<PrimedTntEntity>();
+    body->eid = eid;
+    body->x = x;
+    body->y = y;
+    body->z = z;
+    body->vx = vx;
+    body->vy = vy;
+    body->vz = vz;
+    body->lx = x;
+    body->ly = y;
+    body->lz = z;
+    body->fuse = fuseTicks;
+    std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+    primed_tnts_.emplace(eid, std::move(body));
+    return eid;
+}
+
+void World::tickPrimedTnts(uint64_t) {
+    std::vector<PrimedTntEntity*> snapshot;
+    {
+        std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+        snapshot.reserve(primed_tnts_.size());
+        for (auto& [_, t] : primed_tnts_) {
+            if (t && !t->taken)
+                snapshot.push_back(t.get());
+        }
+    }
+    if (snapshot.empty())
+        return;
+
+    for (PrimedTntEntity* t : snapshot) {
+        const int fcx = (int)std::floor(t->x) >> 4;
+        const int fcz = (int)std::floor(t->z) >> 4;
+        if (chunks_.getChunkIfLoaded(fcx, fcz) == nullptr)
+            continue; // Frozen while the chunk is away (the falling-block rule).
+
+        // Detonation: the body leaves the wire and the power-4 blast runs
+        // at the feet position, exactly like the reference PrimedTNT.
+        if (--t->fuse <= 0) {
+            t->taken = true;
+            sendRemoveEntity(this, t->eid);
+            world::Explosion boom(
+                world::Position(t->x, t->y, t->z, shared_from_this()), 4.0f);
+            boom.explode();
+            continue;
+        }
+
+        // Physics of the reference PrimedTNT: gravity 0.04, drag 0.02,
+        // ground bounce -0.5 vertical and 0.7 horizontal.
+        t->vy -= 0.04;
+
+        mcp_aabb_t bb = mcp_aabb_make(t->x - 0.49, t->y, t->z - 0.49, t->x + 0.49,
+                                      t->y + 0.98, t->z + 0.49);
+        mcp_aabb_t lookup = mcp_aabb_clone_move(bb, t->vx, t->vy, t->vz);
+        const std::vector<physics::BlockBox> boxes = collisionBoxes(lookup);
+
+        physics::MotionResult res = physics::sweep(bb, mcp_v3(t->vx, t->vy, t->vz), boxes);
+        t->x += res.motion.x;
+        t->y += res.motion.y;
+        t->z += res.motion.z;
+
+        if (res.clipped_x)
+            t->vx = 0.0;
+        if (res.clipped_z)
+            t->vz = 0.0;
+
+        t->vx *= 0.98;
+        t->vy *= 0.98;
+        t->vz *= 0.98;
+        if (res.on_ground) {
+            t->vy *= -0.5;
+            t->vx *= 0.7;
+            t->vz *= 0.7;
+        }
+
+        // One move packet per changed position (the falling-block shape;
+        // sub-threshold drift sends nothing so a resting body stays quiet).
+        const double dx = t->x - t->lx, dy = t->y - t->ly, dz = t->z - t->lz;
+        if (std::fabs(dx) < 0.0005 && std::fabs(dy) < 0.0005 && std::fabs(dz) < 0.0005)
+            continue;
+        t->lx = t->x;
+        t->ly = t->y;
+        t->lz = t->z;
+
+        auto mv = std::make_shared<network::protocol::MoveEntityPacket>();
+        mv->eid = t->eid;
+        mv->x = (float)t->x;
+        mv->y = (float)t->y;
+        mv->z = (float)t->z;
+        sendToChunkViewers(this, (int32_t)std::floor(t->x) >> 4,
+                           (int32_t)std::floor(t->z) >> 4, mv);
+    }
+
+    {
+        std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+        for (auto it = primed_tnts_.begin(); it != primed_tnts_.end();) {
+            if (it->second && it->second->taken)
+                it = primed_tnts_.erase(it);
             else
                 ++it;
         }

@@ -33,6 +33,7 @@
 #pragma once
 #include "cursestone/CsExport.h"
 #include <cstdint>
+#include <utility>
 
 namespace cursestone::item {
 struct CS_API ItemStack;
@@ -59,5 +60,13 @@ bool canHarvest(uint8_t blockId, const item::ItemStack& held);
 // Vanilla break time in seconds for the held stack: 0 = instant,
 // -1 = unbreakable (the caller keeps its existing behavior for those).
 float breakSeconds(uint8_t blockId, const item::ItemStack& held);
+
+/// @brief The item a broken block spills, following the vanilla drop
+///        table (stone -> cobblestone, ores -> their resource, two-part
+///        blocks -> their inventory item).
+/// @param blockId The broken block id.
+/// @param blockData The broken block metadata.
+/// @return The (item id, metadata) pair; item id 0 = nothing spills.
+std::pair<uint16_t, uint16_t> blockDropFor(uint8_t blockId, uint8_t blockData);
 
 } // namespace cursestone::block

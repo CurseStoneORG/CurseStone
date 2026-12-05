@@ -27,7 +27,12 @@
 // ExplodePacket):
 //   [Float BE] x, y, z
 //   [Float BE] radius
-//   [Int   BE] records count (we send 0 records)
+//   [Int   BE] records count
+//   [Int   BE] record x, y, z   — per record, the destroyed block offset
+//                                from the blast source cell
+// The client renders the whole blast from this one packet (the shockwave
+// plus the per-record destruction effects), so a blast costs one packet
+// regardless of how many blocks it removed.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -43,8 +48,14 @@ class CS_API ExplodePacket : public DataPacket {
         return EXPLODE_PACKET;
     }
 
+    /// @brief One destroyed-block offset carried in the record list.
+    struct Record {
+        int32_t x = 0, y = 0, z = 0;
+    };
+
     float x = 0, y = 0, z = 0;
     float radius = 0;
+    std::vector<Record> records;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

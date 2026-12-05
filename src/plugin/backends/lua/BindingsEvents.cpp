@@ -276,6 +276,10 @@ const char* damageCauseName(event::entity::DamageCause c) {
         return "projectile";
     case DamageCause::MAGIC:
         return "magic";
+    case DamageCause::ENTITY_EXPLOSION:
+        return "entity_explosion";
+    case DamageCause::BLOCK_EXPLOSION:
+        return "block_explosion";
     case DamageCause::CUSTOM:
         return "custom";
     }

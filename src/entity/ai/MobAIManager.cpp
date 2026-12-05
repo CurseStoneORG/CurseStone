@@ -409,7 +409,10 @@ void MobAIManager::tick(uint64_t current_tick) {
                 const int64_t eid = m->eid;
                 const double ex = m->x, ey = m->y + 0.5, ez = m->z;
                 const int32_t cx = m->cx, cz = m->cz;
-                world::Explosion explosion(world::Position{ex, ey, ez}, 3.0f);
+                world::Explosion explosion(
+                    world::Position(ex, ey, ez,
+                                    Server::getInstance().getWorldShared(world_->name())),
+                    3.0f);
                 explosion.explode();
                 world_->removeMob(eid);
                 (void)cx;

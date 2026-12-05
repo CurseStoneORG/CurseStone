@@ -20,10 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// Explosion — block-tnt/creeper blast. Damages nearby entities and
-// destroys blocks in a sphere of `size` blocks. Implements the same
-// block-impact pattern as the reference server (sphere raymarch + finite block
-// resistance). TNT damage = 4f * power (capped by maxResistance).
+// SPDX-License-Identifier: LGPL-3.0-or-later
 #pragma once
 #include "cursestone/CsExport.h"
 #include "math/Vector3.h"
@@ -31,12 +28,28 @@
 #include <vector>
 #include <cstdint>
 namespace cursestone::world {
+
+/// @brief The reference-shaped blast (world/Explosion of the era server):
+///        rays over the source cube shell collect the affected blocks by
+///        blast resistance, then the blast removes them, spills a yield
+///        share as items, damages and shoves nearby players and mob
+///        records, and streams the client blast as one ExplodePacket.
 class CS_API Explosion {
   public:
-    Explosion(Position pos, float power) : pos_(pos), power_(power) {
+    /// @param pos The blast center (the detonating body's position).
+    /// @param power The blast radius in blocks (vanilla TNT = 4, creeper = 3).
+    /// @param breaksBlocks False keeps the damage, knockback and client
+    ///        blast while leaving every block intact (the reference
+    ///        ExplosionPrimeEvent block-breaking gate).
+    /// @param fromEntity True damages with the ENTITY_EXPLOSION cause
+    ///        (TNT, creeper); false uses BLOCK_EXPLOSION (bed in the Nether).
+    Explosion(Position pos, float power, bool breaksBlocks = true,
+              bool fromEntity = true)
+        : pos_(pos), power_(power), breaks_blocks_(breaksBlocks),
+          from_entity_(fromEntity) {
     }
-    // Computes the affected blocks and removes them. Returns the
-    // count of blocks destroyed.
+    /// @brief Computes and applies the whole blast.
+    /// @return The count of blocks destroyed.
     int explode();
     float power() const {
         return power_;
@@ -48,5 +61,7 @@ class CS_API Explosion {
   private:
     Position pos_;
     float power_;
+    bool breaks_blocks_;
+    bool from_entity_;
 };
 } // namespace

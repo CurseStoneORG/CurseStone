@@ -1163,6 +1163,8 @@ bool resolveDamageCause(lua_State* L, int idx, event::entity::DamageCause* out) 
         {"void", event::entity::DamageCause::VOID},
         {"projectile", event::entity::DamageCause::PROJECTILE},
         {"magic", event::entity::DamageCause::MAGIC},
+        {"entity_explosion", event::entity::DamageCause::ENTITY_EXPLOSION},
+        {"block_explosion", event::entity::DamageCause::BLOCK_EXPLOSION},
     };
     const std::string key = utils::toLower(s);
     for (const auto& c : kCauses) {

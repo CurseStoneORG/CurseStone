@@ -317,6 +317,8 @@ static void updateWireInternal(World* world, cursestone::Server* server, int32_t
             updateDoorAt(world, server, nx, ny, nz);
         } else if (nid == block::PISTON_ID || nid == block::STICKY_PISTON) {
             updatePistonAt(world, server, nx, ny, nz);
+        } else if (nid == block::TNT) {
+            updateTntAt(world, server, nx, ny, nz);
         } else if ((nid == block::REDSTONE_TORCH_ON || nid == block::REDSTONE_TORCH_OFF) &&
                    nx == x && nz == z && ny == y + 1) {
             // Same rule as notifyNeighbors: only if this wire IS the
@@ -350,6 +352,20 @@ void updateLampAt(World* world, cursestone::Server* server, int32_t x, int32_t y
 
     world->setBlock(x, y, z, wantId, 0);
     broadcastBlock(world, server, x, y, z, wantId, 0);
+}
+
+// updateTntAt — TNT primes when the cell currently receives redstone
+// power, the same isPowered() gate the lamps and pistons re-evaluate on.
+void updateTntAt(World* world, cursestone::Server* server, int32_t x, int32_t y,
+                 int32_t z) {
+    (void)server;
+    if (!world || y < 0 || y >= 256 || !world->isChunkLoaded(x, z))
+        return;
+    if (world->getBlockId(x, y, z) != block::TNT)
+        return;
+    if (!isPowered(world, x, y, z))
+        return;
+    world->primeTntBlock(x, y, z);
 }
 
 // updateRedstoneTorchAt — the redstone torch is an inverter: off when
@@ -601,6 +617,8 @@ void notifyNeighbors(World* world, cursestone::Server* server, int32_t x, int32_
             updateDoorAt(world, server, x, y, z);
         } else if (selfId == block::PISTON_ID || selfId == block::STICKY_PISTON) {
             updatePistonAt(world, server, x, y, z);
+        } else if (selfId == block::TNT) {
+            updateTntAt(world, server, x, y, z);
         }
     }
 
@@ -629,6 +647,8 @@ void notifyNeighbors(World* world, cursestone::Server* server, int32_t x, int32_
             updateDoorAt(world, server, nx, ny, nz);
         } else if (nid == block::PISTON_ID || nid == block::STICKY_PISTON) {
             updatePistonAt(world, server, nx, ny, nz);
+        } else if (nid == block::TNT) {
+            updateTntAt(world, server, nx, ny, nz);
         }
         // Levers, buttons and pressure plates never recompute from
         // neighbor changes — player interaction drives their state.
