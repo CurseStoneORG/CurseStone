@@ -204,6 +204,9 @@ struct CS_API PrimedTntEntity {
     double vx = 0.0, vy = 0.0, vz = 0.0;
     // Last position broadcast to clients.
     double lx = 0.0, ly = 0.0, lz = 0.0;
+    // Last motion broadcast to clients, so SetEntityMotionPacket only
+    // goes out when the velocity actually drifted (the DroppedItem shape).
+    double lmx = 0.0, lmy = 0.0, lmz = 0.0;
     int fuse = 80;      ///< Ticks left before the detonation.
     bool taken = false; ///< Removed on the next cleanup pass.
 };

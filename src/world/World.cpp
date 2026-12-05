@@ -5724,6 +5724,11 @@ int64_t World::spawnPrimedTnt(double x, double y, double z, int fuseTicks, doubl
     body->lx = x;
     body->ly = y;
     body->lz = z;
+    // The AddEntityPacket already carries the spawn motion, so the first
+    // diff compares against it (not against zero).
+    body->lmx = vx;
+    body->lmy = vy;
+    body->lmz = vz;
     body->fuse = fuseTicks;
     std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
     primed_tnts_.emplace(eid, std::move(body));
@@ -5788,22 +5793,45 @@ void World::tickPrimedTnts(uint64_t) {
             t->vz *= 0.7;
         }
 
-        // One move packet per changed position (the falling-block shape;
-        // sub-threshold drift sends nothing so a resting body stays quiet).
+        // The reference Entity::updateMovement cadence: the clients
+        // dead-reckon the body from the last SetEntityMotionPacket, so the
+        // motion rides the wire whenever it drifted past 0.05 (with one
+        // settle edge that lands the final near-zero velocity), and the
+        // absolute position corrects that dead reckoning whenever it
+        // drifted past 0.2 blocks. Without the motion sync the client copy
+        // keeps integrating the stale spawn velocity and sinks into the
+        // floor until the position corrections catch up.
         const double dx = t->x - t->lx, dy = t->y - t->ly, dz = t->z - t->lz;
-        if (std::fabs(dx) < 0.0005 && std::fabs(dy) < 0.0005 && std::fabs(dz) < 0.0005)
-            continue;
-        t->lx = t->x;
-        t->ly = t->y;
-        t->lz = t->z;
+        const bool moved = dx * dx + dy * dy + dz * dz > 0.04; // 0.2^2.
 
-        auto mv = std::make_shared<network::protocol::MoveEntityPacket>();
-        mv->eid = t->eid;
-        mv->x = (float)t->x;
-        mv->y = (float)t->y;
-        mv->z = (float)t->z;
-        sendToChunkViewers(this, (int32_t)std::floor(t->x) >> 4,
-                           (int32_t)std::floor(t->z) >> 4, mv);
+        const double mdx = t->vx - t->lmx, mdy = t->vy - t->lmy, mdz = t->vz - t->lmz;
+        const double diff_motion = mdx * mdx + mdy * mdy + mdz * mdz;
+        const double motion_sq = t->vx * t->vx + t->vy * t->vy + t->vz * t->vz;
+        const bool motion_changed =
+            diff_motion > 0.0025 || // 0.05^2.
+            (diff_motion > 0.0001 && motion_sq <= 0.0001);
+
+        if (moved) {
+            t->lx = t->x;
+            t->ly = t->y;
+            t->lz = t->z;
+            auto mv = std::make_shared<network::protocol::MoveEntityPacket>();
+            mv->eid = t->eid;
+            mv->x = (float)t->x;
+            mv->y = (float)t->y;
+            mv->z = (float)t->z;
+            sendToChunkViewers(this, (int32_t)std::floor(t->x) >> 4,
+                               (int32_t)std::floor(t->z) >> 4, mv);
+        }
+        if (motion_changed) {
+            t->lmx = t->vx;
+            t->lmy = t->vy;
+            t->lmz = t->vz;
+            auto mt = std::make_shared<network::protocol::SetEntityMotionPacket>();
+            mt->entities.push_back({t->eid, (float)t->vx, (float)t->vy, (float)t->vz});
+            sendToChunkViewers(this, (int32_t)std::floor(t->x) >> 4,
+                               (int32_t)std::floor(t->z) >> 4, mt);
+        }
     }
 
     {
