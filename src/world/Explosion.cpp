@@ -158,8 +158,10 @@ int Explosion::explode() {
             const double impact = 1.0 - distance / blastSize;
             const int damage =
                 (int)(((impact * impact + impact) / 2.0) * 8.0 * blastSize + 1.0);
-            if (p->damage((float)damage, cause) == entity::DamageApply::CANCELLED)
-                continue;
+            p->damage((float)damage, cause);
+            // The reference explodeB applies the shove after the damage
+            // attempt unconditionally: an immune or cancelled victim (the
+            // creative gate) still takes the blast push.
             const double len = distance > 1e-6 ? distance : 1.0;
             const double vx = dx / len * impact;
             const double vy = dy / len * impact;
@@ -184,11 +186,10 @@ int Explosion::explode() {
             const double impact = 1.0 - distance / blastSize;
             const int damage =
                 (int)(((impact * impact + impact) / 2.0) * 8.0 * blastSize + 1.0);
-            if (world->damageMob(m->eid, (float)damage, nullptr, cause) ==
-                entity::DamageApply::CANCELLED)
-                continue;
-            // The record shove is horizontal only: the AI actuation owns
-            // the vertical channel (the jump/fall integration).
+            world->damageMob(m->eid, (float)damage, nullptr, cause);
+            // The record shove is horizontal only (the AI actuation owns
+            // the vertical channel) and applies after the damage attempt
+            // unconditionally: an immune mob still takes the blast push.
             const double len = distance > 1e-6 ? distance : 1.0;
             std::lock_guard<std::mutex> lk(world->mobMutex());
             m->kbx = (float)(dx / len * impact);
