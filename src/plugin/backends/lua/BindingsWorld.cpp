@@ -1236,6 +1236,37 @@ int world_damageentity(lua_State* L) {
     return 1;
 }
 
+int world_createexplosion(lua_State* L) {
+    WORLD_OR_NIL();
+    const lua_Number x = luaL_checknumber(L, 2);
+    const lua_Number y = luaL_checknumber(L, 3);
+    const lua_Number z = luaL_checknumber(L, 4);
+    const lua_Number power = luaL_checknumber(L, 5);
+    if (power < 0.0)
+        return luaL_error(L, "explosion power must be >= 0");
+    const bool breaks = lua_isnoneornil(L, 6) ? true : lua_toboolean(L, 6) != 0;
+    lua_pushinteger(L, w->createExplosion((double)x, (double)y, (double)z,
+                                          (float)power, breaks));
+    return 1;
+}
+
+int world_spawnprimedtnt(lua_State* L) {
+    WORLD_OR_NIL();
+    const lua_Number x = luaL_checknumber(L, 2);
+    const lua_Number y = luaL_checknumber(L, 3);
+    const lua_Number z = luaL_checknumber(L, 4);
+    const lua_Integer fuse = lua_isnoneornil(L, 5) ? 80 : luaL_checkinteger(L, 5);
+    const lua_Number vx = lua_isnoneornil(L, 6) ? 0 : luaL_checknumber(L, 6);
+    const lua_Number vy = lua_isnoneornil(L, 7) ? 0 : luaL_checknumber(L, 7);
+    const lua_Number vz = lua_isnoneornil(L, 8) ? 0 : luaL_checknumber(L, 8);
+    if (fuse <= 0)
+        return luaL_error(L, "fuse must be > 0");
+    lua_pushinteger(
+        L, w->spawnPrimedTnt((double)x, (double)y, (double)z, (int)fuse, (double)vx,
+                             (double)vy, (double)vz));
+    return 1;
+}
+
 #undef WORLD_OR_NIL
 
 // ---------- functions of server.* ----------
