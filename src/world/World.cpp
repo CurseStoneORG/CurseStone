@@ -3473,6 +3473,25 @@ void runMobDeathEffects(World* w, int64_t eid, int32_t type,
     // event carrying the lethal hit instead).
     event::EventManager::get().fire<event::entity::EntityDeathEvent>(eid, type, cause, damager);
 
+    // A dying creeper keeps its last swell data on the client for the whole
+    // death window (setMobDataBytes skips dying bodies), and the swell color
+    // blend covers the death animation — the reset drops the blend so the
+    // body rotation renders.
+    if (type == entity::EntityTypeId::CREEPER) {
+        using Meta = network::protocol::SetEntityDataPacket;
+        auto reset = std::make_shared<Meta>();
+        reset->eid = eid;
+        for (const uint8_t index :
+             {Meta::PROP_SWELL_DIR, Meta::PROP_SWELL, Meta::PROP_SWELL_OLD}) {
+            Meta::Entry entry;
+            entry.index = index;
+            entry.type = Meta::TYPE_BYTE;
+            entry.ival = 0;
+            reset->entries.push_back(entry);
+        }
+        sendToChunkViewers(w, cx, cz, reset);
+    }
+
     for (const MobDropRow& d : kMobDrops) {
         if (d.type != type)
             continue;

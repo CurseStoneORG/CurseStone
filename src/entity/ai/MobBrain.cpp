@@ -83,8 +83,15 @@ void MobBrain::newServerAiStep(World* world, world::MobEntity& record,
         pose_sync_.charging = host_.targetEid() != 0;
     goals_.tick(host_);
     navigation_.tick();
-    if (type_ == mobs::Creeper::kId)
+    if (type_ == mobs::Creeper::kId) {
+        // A fresh hit drops the swell direction for the damage-immunity
+        // window: the client model blends the swell color over the body
+        // while the swell data rides high, and that blend covers the hurt
+        // tint — defusing here lets the EntityEvent hurt flash render.
+        if (tick - record.last_hurt_tick < 10)
+            host_.setSwellDir(-1);
         creeperServerStep();
+    }
     host_.setMoveTick(false);
     move_control_.tick();
     look_control_.tick();
