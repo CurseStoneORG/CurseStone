@@ -161,6 +161,16 @@ class CS_API PlayerInventory : public BaseInventory {
     std::array<item::ItemStack, 4> getArmorContents();
     void setArmorContents(const std::array<item::ItemStack, 4>& items);
 
+    /**
+     * @brief Wears one armor slot by the given cost after the Unbreaking
+     *        roll, and breaks the armor when its damage reaches the
+     *        material durability.
+     *
+     * @param index Armor slot index (0 = helmet .. 3 = boots).
+     * @param cost Durability damage the slot takes on a successful roll.
+     */
+    void damageArmor(int index, int cost);
+
     // ---- the era reference overrides ----
     // getSize() returns the MAIN inventory size (36), NOT including armor.
     // The underlying storage has 40 slots (36 + 4 armor).

@@ -51,5 +51,33 @@ class CS_API EntityDamageByEntityEvent : public EntityDamageEvent {
         static std::string n = "EntityDamageByEntityEvent";
         return n;
     }
+
+    /**
+     * @brief Returns the knockback strength this hit applies to the victim.
+     *
+     * @return The knockback base (0.4 unless the attacker overrode it).
+     */
+    float getKnockBack() const {
+        return knock_back_;
+    }
+
+    /**
+     * @brief Overrides the knockback strength this hit applies to the victim.
+     *
+     * @param knockBack The new knockback base.
+     */
+    void setKnockBack(float knockBack) {
+        knock_back_ = knockBack;
+    }
+
+    /**
+     * @brief Fills the attacker-side rate modifiers of the reference damage
+     *        model: Strength raises the final damage by 30% per level and
+     *        Weakness lowers it by 20% per level (clamped at zero).
+     */
+    void addAttackerModifiers();
+
+  private:
+    float knock_back_ = 0.4f;
 };
 } // namespace

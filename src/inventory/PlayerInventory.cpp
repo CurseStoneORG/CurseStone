@@ -24,6 +24,8 @@
 // PlayerInventory.cpp — ported from the reference server API
 #include "PlayerInventory.h"
 #include "../Player.h"
+#include "../item/ItemArmor.h"
+#include "../item/enchantment/Enchantment.h"
 #include "../network/protocol/ContainerSetContentPacket.h"
 #include "../network/protocol/ContainerSetSlotPacket.h"
 #include "../network/protocol/MobEquipmentPacket.h"
@@ -125,6 +127,35 @@ void PlayerInventory::setArmorContents(const std::array<item::ItemStack, 4>& ite
             setItem(SIZE + i, items[i]);
         }
     }
+}
+
+// Reference PlayerInventory::damageArmor: the Unbreaking roll decides
+// whether the hit lands on the armor at all, and a depleted armor breaks.
+void PlayerInventory::damageArmor(int index, int cost) {
+    if (index < 0 || index >= PLAYER_INV_ARMOR_COUNT || cost <= 0)
+        return;
+    const int slot = SIZE + index;
+    item::ItemStack armor = getItem(slot);
+    if (armor.isEmpty())
+        return;
+    item::Item* def = item::Item::get(armor.id);
+    auto* armorDef = def ? dynamic_cast<item::ItemArmor*>(def) : nullptr;
+    if (!armorDef)
+        return;
+    // Reference Armor::useOn Unbreaking survival table (level 0..3):
+    // 100/80/73/70 percent chance the armor takes the wear.
+    int unbreaking = armor.enchantmentLevel(item::enchantment::ENCH_UNBREAKING);
+    if (unbreaking > 3)
+        unbreaking = 3;
+    static constexpr int kUnbreakingSurvival[4] = {100, 80, 73, 70};
+    if (std::rand() % 100 >= kUnbreakingSurvival[unbreaking])
+        return;
+    armor.meta = (uint8_t)(armor.meta + cost);
+    if (armor.meta >= armorDef->maxDurability()) {
+        clear(slot);
+        return;
+    }
+    setItem(slot, armor);
 }
 
 // ---- onSlotChange (THE KEY FIX FOR CREATIVE INVENTORY) ----
