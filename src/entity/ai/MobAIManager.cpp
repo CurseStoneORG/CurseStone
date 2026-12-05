@@ -27,6 +27,8 @@
 #include "block/BlockIds.h"
 #include "entity/EntityTypes.h"
 #include "entity/ai/AiMath.h"
+#include "event/EventManager.h"
+#include "event/entity/MobAIEvent.h"
 #include "math/AxisAlignedBB.h"
 #include "math/Vector3.h"
 #include "physics/Physics.h"
@@ -400,6 +402,27 @@ void MobAIManager::tick(uint64_t current_tick) {
             if (ctx.inWater)
                 ctx.waterSurface = waterSurfaceY(m->x, m->y, m->z);
             ctx.panicActive = panicActive;
+            // The cancellable AI gate: a listener that cancels the event
+            // parks the body for this tick — no goals, no navigation and
+            // no actuated movement, while the death window and the chunk
+            // residency keep owning the record itself.
+            if (goal_tick) {
+                event::entity::MobAIEvent ai_ev(m->eid, m->type, m->x, m->y, m->z);
+                event::EventManager::get().call(ai_ev);
+                if (ai_ev.isCancelled()) {
+                    ++stat_actuated_;
+                    const double elapsed =
+                        std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - pass_start)
+                            .count();
+                    if (elapsed >= budget_ms) {
+                        ++stat_budget_stops_;
+                        log_stats(current_tick);
+                        return;
+                    }
+                    continue;
+                }
+            }
             if (goal_tick)
                 brain.newServerAiStep(world_, *m, current_tick);
 

@@ -33,6 +33,9 @@
 // events.on("EntityDamage", function(e) ... end)
 // events.on("EntityDamageByEntity", function(e) ... end)
 // events.on("EntityCombustByEntity", function(e) ... end)
+// events.on("MobAI", function(e) ... end) -- cancellable: e.entity /
+//     e.entityName / e.entityType / e.x / e.y / e.z; cancelling parks the
+//     mob for the tick (no goals, no movement)
 // events.on("PlayerDeath", function(e) ... end)
 // events.on("PlayerRespawn", function(e) ... end)
 // events.on("PlayerBedEnter", function(e) ... end)
@@ -96,6 +99,7 @@
 #include "event/entity/EntityDamageByEntityEvent.h"
 #include "event/entity/EntityCombustByEntityEvent.h"
 #include "event/entity/EntityDeathEvent.h"
+#include "event/entity/MobAIEvent.h"
 #include "entity/EntityTypes.h"
 #include "event/inventory/InventoryCloseEvent.h"
 #include "event/inventory/InventoryClickEvent.h"
@@ -478,6 +482,19 @@ int events_on(lua_State* L) {
             fillEntityField(L, eIdx, "damager", ev.damager);
         };
         hook<event::entity::EntityDeathEvent>(pl, ref, f, {});
+    } else if (name == "MobAI") {
+        // Fired right before one mob's AI pass; e.cancel() parks the
+        // body for the tick (no goals, no actuated movement).
+        auto f = [](lua_State* L, int eIdx, event::entity::MobAIEvent& ev) {
+            pushMobVictimFields(L, eIdx, ev.eid, ev.type);
+            lua_pushnumber(L, (lua_Number)ev.x);
+            lua_setfield(L, eIdx, "x");
+            lua_pushnumber(L, (lua_Number)ev.y);
+            lua_setfield(L, eIdx, "y");
+            lua_pushnumber(L, (lua_Number)ev.z);
+            lua_setfield(L, eIdx, "z");
+        };
+        hook<event::entity::MobAIEvent>(pl, ref, f, {});
     } else if (name == "PlayerDeath") {
         auto f = [](lua_State* L, int eIdx, event::player::PlayerDeathEvent& ev) {
             fillPlayer<event::player::PlayerDeathEvent>(L, eIdx, ev);
