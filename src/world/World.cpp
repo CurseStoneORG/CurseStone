@@ -1274,10 +1274,11 @@ void World::tickDroppedItems(uint64_t current_tick) {
 
         di->vy -= kItemGravity;
 
-        // The water current: an item inside water sinks slowly (damped
-        // gravity toward a small terminal velocity) and a flowing cell
-        // pushes it along the vanilla getFlow direction, so drops ride the
-        // stream instead of hovering at the surface.
+        // The water current: gravity stays the free-fall value inside
+        // water (the reference Item entity runs the plain gravity tick
+        // through pools, with no buoyancy), and the flowing column pushes
+        // the drop along its surface flow direction, so the stream carries
+        // items at every depth of the column.
         {
             const int wi = (int)std::floor(di->x);
             const int wj = (int)std::floor(di->y);
@@ -1286,13 +1287,8 @@ void World::tickDroppedItems(uint64_t current_tick) {
             if (block::LiquidFlow::isWaterId(in)) {
                 const mcp_vector3_t flow =
                     block::LiquidFlow::flowDirection(this, wi, wj, wk);
-                di->vy = di->vy * 0.8 - 0.01; // Terminal sink ~-0.05/tick.
-                di->vx *= 0.8;
-                di->vz *= 0.8;
                 di->vx += flow.x * 0.04;
                 di->vz += flow.z * 0.04;
-                if (flow.y < 0.0)
-                    di->vy = di->vy * 0.8 - 0.01;
             }
         }
 

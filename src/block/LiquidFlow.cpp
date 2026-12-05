@@ -306,6 +306,18 @@ mcp_vector3_t LiquidFlow::flowDirection(world::World* world, int32_t x, int32_t 
     const uint8_t selfId = world->getBlockId(x, y, z);
     if (!isLiquidId(selfId))
         return mcp_v3(0.0, 0.0, 0.0);
+    // The column's current is its surface flow: the meta gradient the
+    // decay scan reads lives in the top water cell, while the cells below
+    // it are falling columns whose neighbors all read the same decay. A
+    // drop inside a deep column therefore reads the direction from the
+    // surface instead of only riding one-block-high water.
+    int32_t sy = y;
+    while (sy + 1 < 256) {
+        const uint8_t above = world->getBlockId(x, sy + 1, z);
+        if (!sameLiquid(above, selfId))
+            break;
+        ++sy;
+    }
     // Vanilla getEffectiveFlowDecay: the cell meta, with a falling column
     // (meta >= 8) reading full strength.
     const auto decayAt = [&](int32_t nx, int32_t ny, int32_t nz) {
@@ -315,17 +327,17 @@ mcp_vector3_t LiquidFlow::flowDirection(world::World* world, int32_t x, int32_t 
         const uint8_t meta = world->getBlockData(nx, ny, nz);
         return meta >= 8 ? 0 : (int)meta;
     };
-    const int selfDecay = decayAt(x, y, z);
+    const int selfDecay = decayAt(x, sy, z);
     double fx = 0.0, fz = 0.0;
     for (int i = 0; i < 4; ++i) {
         const int32_t nx = x + kSpreadDx[i];
         const int32_t nz = z + kSpreadDz[i];
-        int decay = decayAt(nx, y, nz);
+        int decay = decayAt(nx, sy, nz);
         if (decay < 0) {
             // Open neighbor: its below-cell taking the flow pulls toward it.
-            if (isWaterBlockingId(world->getBlockId(nx, y, nz)))
+            if (isWaterBlockingId(world->getBlockId(nx, sy, nz)))
                 continue;
-            decay = decayAt(nx, y - 1, nz);
+            decay = decayAt(nx, sy - 1, nz);
             if (decay < 0)
                 continue;
         }
@@ -339,9 +351,6 @@ mcp_vector3_t LiquidFlow::flowDirection(world::World* world, int32_t x, int32_t 
         flow.x = fx / len;
         flow.z = fz / len;
     }
-    // A falling column dives instead of riding the horizontal current.
-    if (world->getBlockData(x, y, z) >= 8)
-        flow.y = -1.0;
     return flow;
 }
 

@@ -62,8 +62,9 @@ class CS_API LiquidFlow {
     static int tickDelayFor(world::World* world, uint8_t id);
 
     // Vanilla BlockLiquid::getFlow: the decay-weighted horizontal direction
-    // the current at one liquid cell pushes entities toward, with the drop
-    // pull toward an open neighbor column and the falling-column dive.
+    // the current at one liquid column pushes entities toward, read from
+    // the column's surface cell (the meta gradient the decay scan uses
+    // lives there) with the drop pull toward an open neighbor column.
     // Zero vector for a cell that is not liquid.
     static mcp_vector3_t flowDirection(world::World* world, int32_t x, int32_t y,
                                        int32_t z);
