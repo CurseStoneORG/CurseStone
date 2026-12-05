@@ -1274,17 +1274,26 @@ void World::tickDroppedItems(uint64_t current_tick) {
 
         di->vy -= kItemGravity;
 
-        // Vanilla ItemEntity::normalTick water branch (BlockSource::getMaterial
-        // + Material::isType(6) @ 0x00be9ae2): a dropped item inside water gets
-        // its vertical motion overwritten with +0.2, so it floats up to the
-        // surface instead of sinking through the pool.
+        // The water current: an item inside water sinks slowly (damped
+        // gravity toward a small terminal velocity) and a flowing cell
+        // pushes it along the vanilla getFlow direction, so drops ride the
+        // stream instead of hovering at the surface.
         {
-            int wi = (int)std::floor(di->x);
-            int wj = (int)std::floor(di->y);
-            int wk = (int)std::floor(di->z);
-            uint8_t in = getBlockId(wi, wj, wk);
-            if (in == block::WATER || in == block::FLOWING_WATER)
-                di->vy = 0.2;
+            const int wi = (int)std::floor(di->x);
+            const int wj = (int)std::floor(di->y);
+            const int wk = (int)std::floor(di->z);
+            const uint8_t in = getBlockId(wi, wj, wk);
+            if (block::LiquidFlow::isWaterId(in)) {
+                const mcp_vector3_t flow =
+                    block::LiquidFlow::flowDirection(this, wi, wj, wk);
+                di->vy = di->vy * 0.8 - 0.01; // Terminal sink ~-0.05/tick.
+                di->vx *= 0.8;
+                di->vz *= 0.8;
+                di->vx += flow.x * 0.04;
+                di->vz += flow.z * 0.04;
+                if (flow.y < 0.0)
+                    di->vy = di->vy * 0.8 - 0.01;
+            }
         }
 
         {

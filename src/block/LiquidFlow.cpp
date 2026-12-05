@@ -33,6 +33,7 @@
 #include "scheduler/ServerScheduler.h"
 #include "scheduler/CallbackTask.h"
 #include <array>
+#include <cmath>
 #include <memory>
 
 namespace cursestone::block {
@@ -296,6 +297,52 @@ int LiquidFlow::tickDelayFor(world::World* world, uint8_t id) {
     if (isLavaId(id))
         return (world && world->dimension() == 1) ? 10 : 30;
     return 0;
+}
+
+mcp_vector3_t LiquidFlow::flowDirection(world::World* world, int32_t x, int32_t y,
+                                        int32_t z) {
+    if (!world)
+        return mcp_v3(0.0, 0.0, 0.0);
+    const uint8_t selfId = world->getBlockId(x, y, z);
+    if (!isLiquidId(selfId))
+        return mcp_v3(0.0, 0.0, 0.0);
+    // Vanilla getEffectiveFlowDecay: the cell meta, with a falling column
+    // (meta >= 8) reading full strength.
+    const auto decayAt = [&](int32_t nx, int32_t ny, int32_t nz) {
+        const uint8_t id = world->getBlockId(nx, ny, nz);
+        if (!sameLiquid(id, selfId))
+            return -1;
+        const uint8_t meta = world->getBlockData(nx, ny, nz);
+        return meta >= 8 ? 0 : (int)meta;
+    };
+    const int selfDecay = decayAt(x, y, z);
+    double fx = 0.0, fz = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        const int32_t nx = x + kSpreadDx[i];
+        const int32_t nz = z + kSpreadDz[i];
+        int decay = decayAt(nx, y, nz);
+        if (decay < 0) {
+            // Open neighbor: its below-cell taking the flow pulls toward it.
+            if (isWaterBlockingId(world->getBlockId(nx, y, nz)))
+                continue;
+            decay = decayAt(nx, y - 1, nz);
+            if (decay < 0)
+                continue;
+        }
+        const double pull = (double)(decay - selfDecay);
+        fx += (double)kSpreadDx[i] * pull;
+        fz += (double)kSpreadDz[i] * pull;
+    }
+    const double len = std::sqrt(fx * fx + fz * fz);
+    mcp_vector3_t flow = mcp_v3(0.0, 0.0, 0.0);
+    if (len > 1e-6) {
+        flow.x = fx / len;
+        flow.z = fz / len;
+    }
+    // A falling column dives instead of riding the horizontal current.
+    if (world->getBlockData(x, y, z) >= 8)
+        flow.y = -1.0;
+    return flow;
 }
 
 void LiquidFlow::onLiquidPlaced(world::World* world, int32_t x, int32_t y, int32_t z) {
