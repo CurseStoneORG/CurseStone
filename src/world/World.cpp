@@ -3497,7 +3497,9 @@ entity::DamageApply World::damageMob(int64_t eid, float amount, entity::Entity* 
         if (m.death_tick != 0 || m.health <= 0.0f)
             return entity::DamageApply::CANCELLED; // Dying bodies take no more damage.
         type = m.type;
-        if (damager && m.last_hurt_tick != 0) {
+        // A record never hit carries last_damage 0, so the in-window
+        // comparison below can never cancel a positive-damage hit on it.
+        if (damager) {
             const uint64_t now_tick = Server::getInstance().getCurrentTick();
             if (now_tick - m.last_hurt_tick < kAttackTimeTicks) {
                 in_window = true;
