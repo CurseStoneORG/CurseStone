@@ -559,7 +559,31 @@ bool MobAIManager::actuateOne(world::MobEntity& m, MobBrain& brain,
     const mcp_aabb_t bb = mcp_aabb_make(m.x - half_w, m.y, m.z - half_w,
                                         m.x + half_w, m.y + profile.height,
                                         m.z + half_w);
-    const mcp_aabb_t lookup = mcp_aabb_clone_move(bb, dx, vy, dz);
+    // The collision query covers the whole swept volume (the start box
+    // unioned with the destination box). A query on the destination box
+    // alone misses every block the body passes between the two, which
+    // let fast-falling bodies drop through floors and shoved bodies
+    // cross walls without ever being clipped.
+    mcp_aabb_t lookup = mcp_aabb_clone_move(bb, dx, vy, dz);
+    lookup.minX = std::min(bb.minX, lookup.minX);
+    lookup.minY = std::min(bb.minY, lookup.minY);
+    lookup.minZ = std::min(bb.minZ, lookup.minZ);
+    lookup.maxX = std::max(bb.maxX, lookup.maxX);
+    lookup.maxY = std::max(bb.maxY, lookup.maxY);
+    lookup.maxZ = std::max(bb.maxZ, lookup.maxZ);
+    // Terrain the sweep cannot see is not terrain to integrate against:
+    // an unloaded chunk answers air, so the body would cross it. Freeze
+    // the integration until the chunk returns (the same rule that parks
+    // the body when its own chunk is evicted).
+    const int32_t lc0 = (int32_t)std::floor(lookup.minX) >> 4;
+    const int32_t lc1 = (int32_t)std::floor(lookup.maxX) >> 4;
+    const int32_t zc0 = (int32_t)std::floor(lookup.minZ) >> 4;
+    const int32_t zc1 = (int32_t)std::floor(lookup.maxZ) >> 4;
+    if (!world_->chunks().getChunkIfLoaded(lc0, zc0) ||
+        !world_->chunks().getChunkIfLoaded(lc0, zc1) ||
+        !world_->chunks().getChunkIfLoaded(lc1, zc0) ||
+        !world_->chunks().getChunkIfLoaded(lc1, zc1))
+        return false;
     world_->collisionBoxes(lookup, sweep_boxes_);
 
     physics::MotionResult res = physics::sweep(bb, mcp_v3(dx, vy, dz), sweep_boxes_);
