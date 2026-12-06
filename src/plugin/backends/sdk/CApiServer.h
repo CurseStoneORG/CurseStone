@@ -97,7 +97,7 @@ class CApiContext {
      *         when the entry returned 0, Failed when it threw or the
      *         symbol was missing.
      */
-    CApiEntryResult invokeEntry(const void* entrySym);
+    CApiEntryResult invokeEntry(void* entrySym);
 
     /**
      * @brief Runs the plugin's onLoad callback.

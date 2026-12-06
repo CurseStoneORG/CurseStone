@@ -599,9 +599,9 @@ void Server::preGenerateSpawnArea() {
     spawn_pregen_start_ms_ = mcp_utils_time_ms();
     spawn_pregen_waiting_ = true;
     g_pregen_start = samplePregenStats(*this);
-    utils::MainLogger::get().info("Preparing spawn area: " +
-                                  std::to_string(queued) + " chunks (radius " +
-                                  std::to_string(spawn_pregen_radius_) + ")");
+    utils::MainLogger::get().debug("Preparing spawn area: " +
+                                   std::to_string(queued) + " chunks (radius " +
+                                   std::to_string(spawn_pregen_radius_) + ")");
 }
 
 // Completion probe for the boot pre-generation. The pool is FIFO, so once
@@ -621,9 +621,9 @@ void Server::pollSpawnPregen() {
 
     spawn_pregen_waiting_ = false;
     const uint64_t ms = mcp_utils_time_ms() - spawn_pregen_start_ms_;
-    utils::MainLogger::get().info("Spawn area pregenerated: " +
-                                  std::to_string(spawn_pregen_target_) +
-                                  " chunks in " + std::to_string(ms) + " ms");
+    utils::MainLogger::get().debug("Spawn area pregenerated: " +
+                                   std::to_string(spawn_pregen_target_) +
+                                   " chunks in " + std::to_string(ms) + " ms");
 
     // Worker-scaling window: pool busy/idle/queue wait, chunk-store lock
     // waits, process CPU and RSS over exactly this pregen. Read before
@@ -665,7 +665,7 @@ void Server::pollSpawnPregen() {
             busy_idle > 0 ? 100.0 * (double)idle_ns / (double)busy_idle : 0.0,
             qw_n > 0 ? (double)qw_ns / (double)qw_n / 1e6 : 0.0,
             (double)qw_max_ns / 1e6, (double)lock_ns / 1e6);
-        utils::MainLogger::get().info(line);
+        utils::MainLogger::get().debug(line);
 
         double cpu_pct = 0.0;
         const uint64_t rss_kb = residentRssKb();
@@ -686,7 +686,7 @@ void Server::pollSpawnPregen() {
             (unsigned long long)(end.spill_parked - g_pregen_start.spill_parked),
             (double)spill_wait_ns / 1e6, cpu_pct, (double)rss_kb / 1024.0,
             (unsigned long long)end.pool.depth_max);
-        utils::MainLogger::get().info(line2);
+        utils::MainLogger::get().debug(line2);
     }
 
     // Same window, stage by stage: shows what the boot burst actually

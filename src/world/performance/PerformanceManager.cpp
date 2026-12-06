@@ -76,7 +76,7 @@ void PerformanceManager::logStageBreakdown(const char* why) {
         off += std::snprintf(gen + off, sizeof(gen) - off, " | %s %.0fus/%llu",
                              kStageNames[i], us, (unsigned long long)e.calls);
     }
-    utils::MainLogger::get().info(gen);
+    utils::MainLogger::get().debug(gen);
 
     char io[560];
     off = std::snprintf(io, sizeof(io), "[Perf] %s io:", why);
@@ -89,7 +89,7 @@ void PerformanceManager::logStageBreakdown(const char* why) {
         off += std::snprintf(io + off, sizeof(io) - off, " %s %.0fus/%llu",
                              kStageNames[i], us, (unsigned long long)e.calls);
     }
-    utils::MainLogger::get().info(io);
+    utils::MainLogger::get().debug(io);
 }
 
 const char* PerformanceManager::noiseKernelName() {

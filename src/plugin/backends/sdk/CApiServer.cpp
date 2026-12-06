@@ -289,7 +289,7 @@ CApiContext::CApiContext(SdkPlugin* owner, std::string name)
 
 CApiContext::~CApiContext() = default;
 
-CApiEntryResult CApiContext::invokeEntry(const void* entrySym) {
+CApiEntryResult CApiContext::invokeEntry(void* entrySym) {
     if (!entrySym)
         return CApiEntryResult::Failed;
     using EntryFn = int (*)(const CsServerApi*, CsPlugin*, CsPluginCallbacks*);

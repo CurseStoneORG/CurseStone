@@ -326,7 +326,7 @@ void MobAIManager::tick(uint64_t current_tick) {
                       (unsigned long long)stat_mob_refused_,
                       (unsigned long long)stat_budget_stops_,
                       active_keys_.size());
-        utils::MainLogger::get().info(line);
+        utils::MainLogger::get().debug(line);
         stat_actuated_ = 0;
         stat_moves_ = 0;
         stat_mob_moved_ = 0;
