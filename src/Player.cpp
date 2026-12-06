@@ -42,6 +42,8 @@
 #include "event/player/PlayerTeleportEvent.h"
 #include "event/player/PlayerGamemodeChangeEvent.h"
 #include "nbt/tag/CompoundTag.h"
+#include "nbt/tag/DoubleTag.h"
+#include "nbt/tag/FloatTag.h"
 #include "nbt/tag/ListTag.h"
 #include "nbt/tag/Tag.h"
 #include "item/ItemNbt.h"
@@ -621,6 +623,30 @@ void Player::saveData() {
     cursestone::nbt::set_double(root, "PosZ", pos_.z);
     cursestone::nbt::set_float(root, "Yaw", yaw_);
     cursestone::nbt::set_float(root, "Pitch", pitch_);
+    // Genisys-era layout keys. Pos/Motion are double lists and Rotation a
+    // float list; the scalar PosX/Yaw keys above stay so files remain
+    // readable by the previous server builds.
+    cursestone::nbt::Tag* pos = new cursestone::nbt::ListTag("Pos", cursestone::nbt::TAG_DOUBLE);
+    cursestone::nbt::append(pos, new cursestone::nbt::DoubleTag(pos_.x));
+    cursestone::nbt::append(pos, new cursestone::nbt::DoubleTag(pos_.y));
+    cursestone::nbt::append(pos, new cursestone::nbt::DoubleTag(pos_.z));
+    cursestone::nbt::set(root, "Pos", pos);
+    cursestone::nbt::Tag* motion = new cursestone::nbt::ListTag("Motion", cursestone::nbt::TAG_DOUBLE);
+    cursestone::nbt::append(motion, new cursestone::nbt::DoubleTag(vel_est_x_));
+    cursestone::nbt::append(motion, new cursestone::nbt::DoubleTag(vel_est_y_));
+    cursestone::nbt::append(motion, new cursestone::nbt::DoubleTag(vel_est_z_));
+    cursestone::nbt::set(root, "Motion", motion);
+    cursestone::nbt::Tag* rot = new cursestone::nbt::ListTag("Rotation", cursestone::nbt::TAG_FLOAT);
+    cursestone::nbt::append(rot, new cursestone::nbt::FloatTag(yaw_));
+    cursestone::nbt::append(rot, new cursestone::nbt::FloatTag(pitch_));
+    cursestone::nbt::set(root, "Rotation", rot);
+    cursestone::nbt::set_float(root, "FallDistance", fall_distance_);
+    cursestone::nbt::set_short(root, "Fire",
+                               (int16_t)(fire_ticks_ > 32767 ? 32767 : fire_ticks_));
+    cursestone::nbt::set_byte(root, "OnGround", on_ground_fall_check_ ? 1 : 0);
+    // Players are never granted invulnerability on this server, so the
+    // byte Genisys writes always carries 0.
+    cursestone::nbt::set_byte(root, "Invulnerable", 0);
     cursestone::nbt::set_int(root, "playerGameType", cfg_.gamemode);
     cursestone::nbt::set_short(root, "Health", (int16_t)health());
     cursestone::nbt::set_short(root, "MaxHealth", (int16_t)maxHealth());
@@ -637,6 +663,10 @@ void Player::saveData() {
             cursestone::nbt::set_byte(entry.get(), "Id", (int8_t)e->id());
             cursestone::nbt::set_byte(entry.get(), "Amplifier", (int8_t)e->amplifier());
             cursestone::nbt::set_int(entry.get(), "Duration", e->duration());
+            // Ambient and ShowParticles have no per-effect state on this
+            // server; effects always render particles.
+            cursestone::nbt::set_byte(entry.get(), "Ambient", 0);
+            cursestone::nbt::set_byte(entry.get(), "ShowParticles", 1);
             if (cursestone::nbt::append(fx_list.get(), entry.get()))
                 entry.release();
         }
@@ -649,6 +679,9 @@ void Player::saveData() {
     cursestone::nbt::set_int(root, "XpLevel", xp_level_);
     cursestone::nbt::set_float(root, "XpP", xp_progress_);
     cursestone::nbt::set_int(root, "XpTotal", xp_total_);
+    // Genisys-era experience keys: the lifetime total and the level.
+    cursestone::nbt::set_long(root, "Experience", xp_total_);
+    cursestone::nbt::set_long(root, "ExpLevel", xp_level_);
     cursestone::nbt::set_long(root, "RuntimeId", runtimeId());
     cursestone::nbt::set_long(root, "lastPlayed", (int64_t)mcp_utils_time_ms());
 
@@ -657,26 +690,69 @@ void Player::saveData() {
         cursestone::nbt::set_int(root, "SpawnX", spawn_x_);
         cursestone::nbt::set_int(root, "SpawnY", spawn_y_);
         cursestone::nbt::set_int(root, "SpawnZ", spawn_z_);
+        if (getWorld())
+            cursestone::nbt::set_string(root, "SpawnLevel", getWorld()->name().c_str());
+    }
+    if (getWorld())
+        cursestone::nbt::set_string(root, "Level", getWorld()->name().c_str());
+    // Skin pair, written only when the client actually delivered one —
+    // the same condition Genisys uses for its Skin compound.
+    if (!cfg_.skin_data.empty()) {
+        cursestone::nbt::Tag* skin = new cursestone::nbt::CompoundTag("Skin");
+        cursestone::nbt::set_string(skin, "Data", cfg_.skin_data.c_str());
+        cursestone::nbt::set_string(skin, "Name", cfg_.skin_id.c_str());
+        cursestone::nbt::set(root, "Skin", skin);
     }
 
-    // Save inventory and armor in a single list.
-    // Include all 40 slots so equipped armor is preserved.
+    // Save the inventory in the Genisys layout: nine hotbar entries
+    // (slots 0-8) carrying the TrueSlot link, the whole main inventory at
+    // slots 9-44, and armor at slots 100-103. Files written this way load
+    // in Genisys-era servers unchanged.
     utils::TagGuard inv_list(new cursestone::nbt::ListTag("Inventory", cursestone::nbt::TAG_COMPOUND));
     if (inv_list && inv_) {
-        for (int slot = 0; slot < inventory::PLAYER_INV_TOTAL; ++slot) {
-            auto it = inv_->getItem(slot);
-            if (it.isEmpty())
-                continue;
-            int nbt_slot = slot;
-            if (slot >= inventory::PlayerInventory::ARMOR_OFFSET &&
-                slot < inventory::PlayerInventory::ARMOR_OFFSET + 4) {
-                nbt_slot = 100 + (slot - inventory::PlayerInventory::ARMOR_OFFSET);
-            }
+        for (int hotbar = 0; hotbar < inventory::PLAYER_INV_HOTBAR_SIZE; ++hotbar) {
+            auto it = inv_->getItem(hotbar);
             utils::TagGuard entry(new cursestone::nbt::CompoundTag(""));
             if (!entry)
                 continue;
-            cursestone::nbt::set_byte(entry.get(), "Slot", (int8_t)nbt_slot);
+            cursestone::nbt::set_byte(entry.get(), "Slot", (int8_t)hotbar);
+            if (it.isEmpty()) {
+                // Empty hotbar link in the Genisys empty-entry shape.
+                cursestone::nbt::set_byte(entry.get(), "TrueSlot", -1);
+                cursestone::nbt::set_short(entry.get(), "id", 0);
+                cursestone::nbt::set_byte(entry.get(), "Count", 0);
+                cursestone::nbt::set_short(entry.get(), "Damage", 0);
+            } else {
+                // Hotbar slot i IS inventory slot i on this server, so the
+                // link always points back at its own slot.
+                cursestone::nbt::set_byte(entry.get(), "TrueSlot", (int8_t)hotbar);
+                item::itemStackToNbt(it, entry.get());
+            }
+            if (cursestone::nbt::append(inv_list.get(), entry.get()))
+                entry.release();
+        }
+        for (int slot = 0; slot < inventory::PlayerInventory::ARMOR_OFFSET; ++slot) {
+            auto it = inv_->getItem(slot);
+            utils::TagGuard entry(new cursestone::nbt::CompoundTag(""));
+            if (!entry)
+                continue;
+            cursestone::nbt::set_byte(entry.get(), "Slot", (int8_t)(9 + slot));
             // Serialize item data, including enchantments.
+            item::itemStackToNbt(it, entry.get());
+            if (cursestone::nbt::append(inv_list.get(), entry.get()))
+                entry.release();
+        }
+        for (int slot = inventory::PlayerInventory::ARMOR_OFFSET;
+             slot < inventory::PlayerInventory::ARMOR_OFFSET + 4; ++slot) {
+            auto it = inv_->getItem(slot);
+            if (it.isEmpty())
+                continue;
+            utils::TagGuard entry(new cursestone::nbt::CompoundTag(""));
+            if (!entry)
+                continue;
+            cursestone::nbt::set_byte(entry.get(), "Slot",
+                                      (int8_t)(100 + slot -
+                                               inventory::PlayerInventory::ARMOR_OFFSET));
             item::itemStackToNbt(it, entry.get());
             if (cursestone::nbt::append(inv_list.get(), entry.get()))
                 entry.release();

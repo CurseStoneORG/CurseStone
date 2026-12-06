@@ -60,6 +60,8 @@
 
 #include "nbt/NBT.h"
 #include "nbt/tag/CompoundTag.h"
+#include "nbt/tag/DoubleTag.h"
+#include "nbt/tag/FloatTag.h"
 #include "nbt/tag/ListTag.h"
 #include "nbt/tag/Tag.h"
 #include "block/BlockIds.h"
@@ -74,6 +76,30 @@
 #include <climits>
 
 namespace cursestone {
+namespace {
+
+// Reads one double/float out of an NBT list; missing/out-of-range/
+// wrong-type elements come back as the fallback so a truncated Genisys
+// list still decodes into the sanity clamps instead of crashing.
+double listDouble(const nbt::Tag* list, size_t index, double fallback) {
+    if (!list || nbt::type_of(list) != nbt::TAG_LIST || index >= nbt::size(list))
+        return fallback;
+    const nbt::Tag* e = nbt::at(list, index);
+    if (!e || nbt::type_of(e) != nbt::TAG_DOUBLE)
+        return fallback;
+    return static_cast<const nbt::DoubleTag*>(e)->value;
+}
+
+float listFloat(const nbt::Tag* list, size_t index, float fallback) {
+    if (!list || nbt::type_of(list) != nbt::TAG_LIST || index >= nbt::size(list))
+        return fallback;
+    const nbt::Tag* e = nbt::at(list, index);
+    if (!e || nbt::type_of(e) != nbt::TAG_FLOAT)
+        return fallback;
+    return static_cast<const nbt::FloatTag*>(e)->value;
+}
+
+} // namespace
 
 // Validate the login packet.
 void Player::handleLogin(network::protocol::LoginPacket& pk) {
@@ -244,15 +270,48 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
             air_ticks_ = cursestone::nbt::get_short(named_tag_.get(), "Air", (int16_t)300);
             if (air_ticks_ < 0 || air_ticks_ > 300)
                 air_ticks_ = 300;
-            xp_level_ = cursestone::nbt::get_int(named_tag_.get(), "XpLevel", 0);
-            if (xp_level_ < 0)
-                xp_level_ = 0;
-            xp_progress_ = cursestone::nbt::get_float(named_tag_.get(), "XpP", 0.0f);
-            if (xp_progress_ < 0.0f || xp_progress_ > 1.0f)
-                xp_progress_ = 0.0f;
-            xp_total_ = cursestone::nbt::get_int(named_tag_.get(), "XpTotal", 0);
-            if (xp_total_ < 0)
-                xp_total_ = 0;
+            // Genisys-era experience keys (lifetime total + level). That
+            // layout has no progress tag, so the bar fill is re-derived
+            // from the same cumulative level-cost curve Genisys uses; the
+            // break keeps the sum bounded for hostile files. Files without
+            // these keys keep the legacy XpLevel/XpP/XpTotal reading.
+            int64_t experience = cursestone::nbt::get_long(named_tag_.get(), "Experience", -1);
+            int64_t exp_level = cursestone::nbt::get_long(named_tag_.get(), "ExpLevel", -1);
+            if (experience >= 0 && exp_level >= 0) {
+                xp_level_ = (int)(exp_level > INT32_MAX ? INT32_MAX : exp_level);
+                xp_total_ = (int)(experience > INT32_MAX ? INT32_MAX : experience);
+                int64_t consumed = 0;
+                for (int l = 0; l < xp_level_; ++l) {
+                    consumed += Player::xpLevelCost(l);
+                    if (consumed > xp_total_)
+                        break;
+                }
+                int cost = Player::xpLevelCost(xp_level_);
+                xp_progress_ =
+                    cost > 0 ? (float)((double)(xp_total_ - consumed) / (double)cost) : 0.0f;
+                if (xp_progress_ < 0.0f || xp_progress_ > 1.0f)
+                    xp_progress_ = xp_progress_ < 0.0f ? 0.0f : 1.0f;
+            } else {
+                xp_level_ = cursestone::nbt::get_int(named_tag_.get(), "XpLevel", 0);
+                if (xp_level_ < 0)
+                    xp_level_ = 0;
+                xp_progress_ = cursestone::nbt::get_float(named_tag_.get(), "XpP", 0.0f);
+                if (xp_progress_ < 0.0f || xp_progress_ > 1.0f)
+                    xp_progress_ = 0.0f;
+                xp_total_ = cursestone::nbt::get_int(named_tag_.get(), "XpTotal", 0);
+                if (xp_total_ < 0)
+                    xp_total_ = 0;
+            }
+            // Restore the Genisys entity-state tags: burn time, fall
+            // distance, and the last client-reported ground state.
+            fire_ticks_ = cursestone::nbt::get_short(named_tag_.get(), "Fire", 0);
+            if (fire_ticks_ < 0)
+                fire_ticks_ = 0;
+            fall_distance_ = cursestone::nbt::get_float(named_tag_.get(), "FallDistance", 0.0f);
+            if (fall_distance_ < 0.0f)
+                fall_distance_ = 0.0f;
+            on_ground_fall_check_ =
+                cursestone::nbt::get_byte(named_tag_.get(), "OnGround", 1) != 0;
             (void)0;
 
             // Restore persisted potion effects (no packets yet — the client
@@ -273,37 +332,62 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
                 }
             }
 
-            // Restore the last position or use the saved spawn.
+            // Restore the last position or use the saved spawn. The
+            // Genisys layout carries Pos/Rotation lists; the scalar PosX
+            // keys stay as the legacy fallback.
+            bool pos_restored = false;
+            {
+                const cursestone::nbt::Tag* pos_tag =
+                    cursestone::nbt::get(named_tag_.get(), "Pos");
+                if (pos_tag && cursestone::nbt::type_of(pos_tag) == cursestone::nbt::TAG_LIST &&
+                    cursestone::nbt::size(pos_tag) >= 3) {
+                    pos_.x = listDouble(pos_tag, 0, 0.0);
+                    pos_.y = listDouble(pos_tag, 1, 64.0);
+                    pos_.z = listDouble(pos_tag, 2, 0.0);
+                    const cursestone::nbt::Tag* rot_tag =
+                        cursestone::nbt::get(named_tag_.get(), "Rotation");
+                    if (rot_tag && cursestone::nbt::type_of(rot_tag) == cursestone::nbt::TAG_LIST &&
+                        cursestone::nbt::size(rot_tag) >= 2) {
+                        yaw_ = listFloat(rot_tag, 0, 0.0f);
+                        pitch_ = listFloat(rot_tag, 1, 0.0f);
+                    }
+                    pos_restored = true;
+                }
+            }
+
             const double sentinel = -99999.999;
 
-            double px = cursestone::nbt::get_double(named_tag_.get(), "PosX", sentinel);
+            if (!pos_restored) {
+                double px = cursestone::nbt::get_double(named_tag_.get(), "PosX",
+                                                        sentinel);
 
-            if (px != sentinel) {
-                pos_.x = px;
+                if (px != sentinel) {
+                    pos_.x = px;
 
-                pos_.y = cursestone::nbt::get_double(named_tag_.get(), "PosY", 64.0);
+                    pos_.y = cursestone::nbt::get_double(named_tag_.get(), "PosY", 64.0);
 
-                pos_.z = cursestone::nbt::get_double(named_tag_.get(), "PosZ", 0.0);
+                    pos_.z = cursestone::nbt::get_double(named_tag_.get(), "PosZ", 0.0);
 
-                yaw_ = cursestone::nbt::get_float(named_tag_.get(), "Yaw", 0.0f);
+                    yaw_ = cursestone::nbt::get_float(named_tag_.get(), "Yaw", 0.0f);
 
-                pitch_ = cursestone::nbt::get_float(named_tag_.get(), "Pitch", 0.0f);
-            } else {
-                int32_t sx = cursestone::nbt::get_int(named_tag_.get(), "SpawnX", INT32_MIN);
+                    pitch_ = cursestone::nbt::get_float(named_tag_.get(), "Pitch", 0.0f);
+                } else {
+                    int32_t sx = cursestone::nbt::get_int(named_tag_.get(), "SpawnX", INT32_MIN);
 
-                int32_t sy = cursestone::nbt::get_int(named_tag_.get(), "SpawnY", INT32_MIN);
+                    int32_t sy = cursestone::nbt::get_int(named_tag_.get(), "SpawnY", INT32_MIN);
 
-                int32_t sz = cursestone::nbt::get_int(named_tag_.get(), "SpawnZ", INT32_MIN);
+                    int32_t sz = cursestone::nbt::get_int(named_tag_.get(), "SpawnZ", INT32_MIN);
 
-                if (sx != INT32_MIN || sy != INT32_MIN || sz != INT32_MIN) {
-                    pos_.x = (double)sx + 0.5;
-                    pos_.y = (double)sy;
-                    pos_.z = (double)sz + 0.5;
-                }
+                    if (sx != INT32_MIN || sy != INT32_MIN || sz != INT32_MIN) {
+                        pos_.x = (double)sx + 0.5;
+                        pos_.y = (double)sy;
+                        pos_.z = (double)sz + 0.5;
+                    }
 
-                // Use the safe world spawn when no position is saved.
-                if (getWorld()) {
-                    pos_ = getServerSpawnSafe();
+                    // Use the safe world spawn when no position is saved.
+                    if (getWorld()) {
+                        pos_ = getServerSpawnSafe();
+                    }
                 }
             }
 
@@ -329,6 +413,18 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
             if (inv_tag && cursestone::nbt::type_of(inv_tag) == cursestone::nbt::TAG_LIST) {
                 int loaded = 0;
 
+                // TrueSlot on any entry marks the Genisys layout; legacy
+                // CurseStone files never carry that tag.
+                bool genisys_layout = false;
+                for (size_t i = 0, n = cursestone::nbt::size(inv_tag); i < n; ++i) {
+                    const cursestone::nbt::Tag* entry = cursestone::nbt::at(inv_tag, i);
+                    if (entry && cursestone::nbt::type_of(entry) == cursestone::nbt::TAG_COMPOUND &&
+                        cursestone::nbt::contains(entry, "TrueSlot")) {
+                        genisys_layout = true;
+                        break;
+                    }
+                }
+
                 for (size_t i = 0, n = cursestone::nbt::size(inv_tag); i < n; ++i) {
                     const cursestone::nbt::Tag* entry = cursestone::nbt::at(inv_tag, i);
 
@@ -346,7 +442,20 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
 
                     int dest_slot = -1;
 
-                    if (nbt_slot >= 0 && nbt_slot < 36) {
+                    if (genisys_layout) {
+                        if (nbt_slot >= 9 && nbt_slot <= 44) {
+                            // Genisys normal-entry range: entry 9+k holds
+                            // inventory slot k.
+                            dest_slot = nbt_slot - 9;
+                        } else if (nbt_slot >= 100 && nbt_slot <= 103) {
+                            // Map Genisys armor entries to inventory slots.
+                            dest_slot = inventory::PlayerInventory::ARMOR_OFFSET + (nbt_slot - 100);
+                        }
+                        // Hotbar link entries (0-8) repeat items the
+                        // normal range already carried; the hotbar is
+                        // fixed to slots 0-8 on this server, so the link
+                        // itself is redundant here.
+                    } else if (nbt_slot >= 0 && nbt_slot < 36) {
                         // Main inventory and hotbar slots.
                         dest_slot = nbt_slot;
                     } else if (nbt_slot >= 100 && nbt_slot <= 103) {
