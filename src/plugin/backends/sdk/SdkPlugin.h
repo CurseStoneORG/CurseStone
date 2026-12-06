@@ -21,14 +21,18 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// SdkPlugin — the loader backend for class-based native plugins: a bare
-// .so/.dll in plugins/ that exports the CS_API pair
+// SdkPlugin — the loader backend for native plugins: a bare
+// .so/.dll in plugins/ that exports either the CS_API pair
 //
 //   const cs::PluginDescriptor* cursestone_plugin_desc(void);
 //   cs::Plugin* cursestone_plugin_create(void);
 //
-// (the CS_PLUGIN macro stamps both). The descriptor is the manifest and
-// carries the dependency lists the PluginManager orders loads by.
+// (the CS_PLUGIN macro stamps both) or the pure C API entry
+// cursestone_plugin_entry from cursestone/cursestone_api.h, optionally
+// alongside cursestone_plugin_info. The C path drives the plugin
+// through the CsServerApi table; the descriptor path through the
+// cs::Plugin object. The metadata decides which backend a plugin uses
+// and carries the dependency lists the PluginManager orders loads by.
 //
 // LIFECYCLE: load() opens the library, validates the api claim, builds
 // the plugin object and injects its context (server pointer, logger,
@@ -46,6 +50,8 @@
 #include <string>
 
 namespace cursestone::plugin {
+
+class CApiContext;
 
 class CS_API SdkPlugin : public PluginBase {
   public:
@@ -87,11 +93,17 @@ class CS_API SdkPlugin : public PluginBase {
         return instance_.get();
     }
 
-    // Loads and reads ONLY the descriptor of a candidate library without
-    // constructing the plugin (dlopen RTLD_LAZY + dlclose). Returns
-    // ok=false when the library is not an SDK plugin (no descriptor
-    // symbol — legacy C ABI libraries land here since their removal) or
-    // cannot be opened at all.
+    /** @brief The C API plugin context, or nullptr before load() succeeds
+     *  on the pure C entry path. */
+    CApiContext* cApiContext() const {
+        return cctx_.get();
+    }
+
+    // Loads and reads ONLY the metadata of a candidate library without
+    // constructing the plugin (dlopen RTLD_LAZY + dlclose): the CS_PLUGIN
+    // descriptor when present, otherwise the C API info export. Returns
+    // ok=false when the library is not a CurseStone plugin (neither
+    // metadata symbol) or cannot be opened at all.
     struct Peek {
         bool ok = false;
         std::string name;
@@ -102,6 +114,11 @@ class CS_API SdkPlugin : public PluginBase {
     static Peek peek(const std::string& libPath);
 
   private:
+    // The pure C API path of load(): runs the plugin's
+    // cursestone_plugin_entry and drives its callbacks. entrySym is the
+    // resolved entry symbol; false discards the plugin.
+    bool loadCPlugin(void* entrySym);
+
     std::string libPath_;
     std::string stem_;
     std::string pluginsDir_;
@@ -114,6 +131,7 @@ class CS_API SdkPlugin : public PluginBase {
     void* lib_ = nullptr;
     const cs::PluginDescriptor* desc_ = nullptr;
     std::unique_ptr<cs::Plugin> instance_;
+    std::unique_ptr<CApiContext> cctx_;
     std::unique_ptr<cs::Logger> logger_;
     std::unique_ptr<cs::Config> config_;
     bool enabled_ = false;
