@@ -24,7 +24,6 @@
 // SdkPlugin — implementation of the class-based plugin backend.
 #include "plugin/backends/sdk/SdkPlugin.h"
 #include "plugin/backends/sdk/CApiServer.h"
-#include "cursestone/CsExport.h" // CS_CRT_FLAGS banner (W3 descriptor gate)
 #include "cursestone/cursestone_api.h" // CsPluginInfo — the C API metadata
 #include "plugin/core/PluginRegistries.h"
 #include "event/EventManager.h"
@@ -33,9 +32,12 @@
 #include "Server.h"
 #include "diagnostics/DiagnosticEngine.h"
 #include "utils/MainLogger.hpp"
-#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
-#include <string_view>
+#include <type_traits>
 #include <vector>
 
 #if defined(_WIN32)
@@ -73,6 +75,59 @@ constexpr const char* kCreateEntry = "cursestone_plugin_create";
 constexpr const char* kCEntry = "cursestone_plugin_entry";
 constexpr const char* kCInfo = "cursestone_plugin_info";
 #endif
+
+// ---- frozen legacy plugin surface -----------------------------------------
+//
+// Legacy cs::Plugin plugins were compiled against older header sets and
+// keep calling the exported surface they were built with, so the layout
+// they allocate must not drift: the virtual hook order and the member
+// composition of cs::Plugin and cs::Server are frozen.
+//
+// The hook order cannot be pinned with a static_assert: C++ has no
+// constant expression that reads a vtable slot (a pointer-to-member is
+// not bit_cast-able). The runtime guard below reads the slot encoding
+// the ABI stores inside a pointer-to-virtual-member (its first word is
+// monotonic in the slot index on GCC/Clang and MSVC) instead.
+constexpr size_t csRoundUp(size_t n, size_t a) {
+    return (n + a - 1) / a * a;
+}
+
+static_assert(sizeof(cs::Server) == sizeof(void*),
+              "cs::Server is one pointer; its layout is frozen");
+static_assert(sizeof(cs::Plugin) ==
+                  csRoundUp(5 * sizeof(void*) + 4 * sizeof(std::string) + sizeof(bool),
+                            alignof(std::string)),
+              "cs::Plugin member composition is frozen: vptr, four pointers, four "
+              "std::strings, one bool");
+static_assert(std::is_same_v<decltype(&cs::Plugin::onLoad), bool (cs::Plugin::*)()>,
+              "cs::Plugin::onLoad signature is frozen");
+static_assert(std::is_same_v<decltype(&cs::Plugin::onEnable), bool (cs::Plugin::*)()>,
+              "cs::Plugin::onEnable signature is frozen");
+static_assert(std::is_same_v<decltype(&cs::Plugin::onDisable), void (cs::Plugin::*)()>,
+              "cs::Plugin::onDisable signature is frozen");
+static_assert(std::has_virtual_destructor_v<cs::Plugin>,
+              "cs::Plugin must keep a virtual destructor");
+
+// Runs once, before the first legacy plugin object is created. Aborts
+// when the hooks were reordered: every already-built plugin would call
+// into the wrong slot and corrupt the server.
+bool verifyLegacyPluginSurface() {
+    auto slot = [](auto pmf) {
+        uintptr_t w = 0;
+        static_assert(sizeof(w) <= sizeof(pmf), "unexpected pointer-to-member size");
+        std::memcpy(&w, &pmf, sizeof(w));
+        return w;
+    };
+    const uintptr_t load = slot(&cs::Plugin::onLoad);
+    const uintptr_t enable = slot(&cs::Plugin::onEnable);
+    const uintptr_t disable = slot(&cs::Plugin::onDisable);
+    if (load < enable && enable < disable)
+        return true;
+    std::fputs("cursestone: cs::Plugin virtual hook order no longer matches the "
+               "frozen legacy plugin surface — refusing to load native plugins\n",
+               stderr);
+    std::abort();
+}
 
 } // namespace
 
@@ -151,16 +206,30 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
         if (desc) {
             out.ok = true;
             out.name = desc->name ? desc->name : "";
-            try {
-                out.depend = copyList(desc->depend);
-                out.softdepend = copyList(desc->softdepend);
-                out.loadBefore = copyList(desc->loadBefore);
-            } catch (...) {
-                out.ok = false;
-                out.depend.clear();
-                out.softdepend.clear();
-                out.loadBefore.clear();
-                out.name.clear();
+            // The list fields sit in the descriptor prefix every SDK 2.x
+            // descriptor shares. A descriptor whose api claim is a
+            // different major was stamped by an older header set whose
+            // list members were std::vector — reading them as
+            // PluginStringList would walk foreign memory, and the load
+            // refuses that plugin anyway, so peek skips the fields
+            // instead of reading garbage.
+            bool listsUsable = true;
+            if (desc->api && *desc->api) {
+                bool exact = false;
+                listsUsable = apiCompatible(desc->api, &exact);
+            }
+            if (listsUsable) {
+                try {
+                    out.depend = copyList(desc->depend);
+                    out.softdepend = copyList(desc->softdepend);
+                    out.loadBefore = copyList(desc->loadBefore);
+                } catch (...) {
+                    out.ok = false;
+                    out.depend.clear();
+                    out.softdepend.clear();
+                    out.loadBefore.clear();
+                    out.name.clear();
+                }
             }
         }
     } else if (entrySym) {
@@ -214,6 +283,11 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
 
 bool SdkPlugin::load() {
     namespace fs = std::filesystem;
+    // Frozen-surface guard: runs once, aborts when the legacy virtual
+    // hook order drifted (see verifyLegacyPluginSurface).
+    static const bool legacySurfaceOk = verifyLegacyPluginSurface();
+    (void)legacySurfaceOk;
+
     std::error_code ec;
     fs::create_directories(dataDir_, ec);
     if (ec) {
@@ -338,58 +412,17 @@ bool SdkPlugin::load() {
                         " (compatible, but not exact)");
     }
 
-    // ABI hash validation (F8): the CS_PLUGIN macro stamps the hash of
-    // the SDK headers the plugin was compiled against. An empty claim is
-    // accepted (older descriptors); a mismatch refuses the load with a
-    // message that names both hashes.
+    // Legacy ABI-hash stamp: the CS_PLUGIN macro of older SDK builds
+    // stamped an MD5 of the headers the plugin was compiled against.
+    // There is no validation anymore — the stamp only decides whether
+    // the load logs one warning naming it, and the plugin loads
+    // regardless. The read is confined to the descriptor prefix every
+    // SDK 2.x descriptor shares (see below).
     {
         const char* claim = desc_->abiHash ? desc_->abiHash : "";
-        const char* mine = CURSESTONE_ABI_HASH;
-        if (*claim && *mine && std::string_view(claim) != std::string_view(mine)) {
-            diagnostics::Diagnostic d;
-            d.code = 1010;
-            d.severity = diagnostics::DiagSeverity::Error;
-            d.title = "Failed to load native plugin '" + name_ + "'";
-            d.file = libPath_;
-            d.notes.push_back(std::string("ABI hash mismatch: the plugin was built against "
-                                          "SDK headers with hash ") +
-                              claim + ", but this server's SDK hash is " + mine);
-            d.help.push_back("Rebuild the plugin against THIS server's SDK headers "
-                             "(the installed cursestone::sdk package) - with the same "
-                             "compiler, version and CRT model as the server build.");
-            diagnostics::DiagEngine::emit(d);
-            return false;
-        }
-    }
-
-    // W3 — CRT configuration match (Windows). The banner field only
-    // exists in descriptors stamped by THIS header set: every other case
-    // is already resolved above (no claim = older, shorter descriptor
-    // that must not be read past its end; stale claim = refused by the
-    // hash gate). A Debug-built plugin inside a Release server — or the
-    // reverse — flips the MSVC STL layout via _ITERATOR_DEBUG_LEVEL and
-    // corrupts everything the two sides share; refuse BEFORE any plugin
-    // code runs (createFn never happens on this path).
-    {
-        const char* mine = CS_CRT_FLAGS;
-        const char* claim = desc_->abiHash ? desc_->abiHash : "";
-        const char* theirs = desc_->crtFlags ? desc_->crtFlags : "";
-        if (*mine && *theirs && *claim &&
-            std::string_view(theirs) != std::string_view(mine)) {
-            diagnostics::Diagnostic d;
-            d.code = 1011;
-            d.severity = diagnostics::DiagSeverity::Error;
-            d.title = "Failed to load native plugin '" + name_ + "'";
-            d.file = libPath_;
-            d.notes.push_back(std::string("CRT mismatch: the plugin was built with the ") +
-                              theirs + " CRT, but this server runs the " + mine +
-                              " CRT (MSVC _DEBUG/_ITERATOR_DEBUG_LEVEL flip the STL "
-                              "layout shared across the DLL boundary).");
-            d.help.push_back("Rebuild the plugin in Release against this server's SDK "
-                             "— Windows plugins must be built in Release.");
-            diagnostics::DiagEngine::emit(d);
-            return false;
-        }
+        if (*claim)
+            log().warn("[" + name_ + "] descriptor stamps ABI hash '" + std::string(claim) +
+                       "' — ABI hash validation is gone, loading anyway");
     }
 
     // Build the plugin object and inject its context BEFORE onLoad so the
