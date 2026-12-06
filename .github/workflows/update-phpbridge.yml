@@ -1,0 +1,89 @@
+name: Update PHP-Bridge SDK
+
+# Called by release.yml's notify-bridge job (and by hand from the Actions
+# tab): assembles the portable SDK at the given version and pushes it into
+# CurseStoneORG/PHP-Bridge's sdk-sync branch, which triggers that repo's
+# plugin build.
+#
+# PHPBRIDGE_REPO_TOKEN must be able to write to CurseStoneORG/PHP-Bridge
+# (fine-grained token with Contents: read & write on that repository
+# only). A bridge sync failure never fails a release: the caller wraps
+# this workflow with continue-on-error.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'CurseStone release tag (e.g. v1.0.4-beta)'
+        required: true
+        type: string
+    secrets:
+      PHPBRIDGE_REPO_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'CurseStone release tag (e.g. v1.0.4-beta)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sync-sdk:
+    name: Sync SDK to PHP-Bridge
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout CurseStone at the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+
+      - name: Assemble the portable SDK
+        run: |
+          set -euo pipefail
+          cmake -DSRC_DIR="$GITHUB_WORKSPACE" -DOUT_DIR="$RUNNER_TEMP/sdk-out" \
+            -P sdk/assemble_portable_sdk.cmake
+
+      - name: Checkout PHP-Bridge
+        uses: actions/checkout@v4
+        with:
+          repository: CurseStoneORG/PHP-Bridge
+          ref: main
+          # The sync branch may not exist yet on the first release.
+          fetch-depth: 0
+          path: php-bridge
+          token: ${{ secrets.PHPBRIDGE_REPO_TOKEN }}
+
+      - name: Push the SDK to the sync branch
+        working-directory: php-bridge
+        run: |
+          set -euo pipefail
+
+          if git ls-remote --heads origin sdk-sync | grep -q sdk-sync; then
+            git checkout sdk-sync
+          else
+            git checkout -b sdk-sync
+          fi
+
+          # The SDK content is replaced wholesale and SDK_VERSION stamps
+          # the tag; the header tree is wiped first so removed files do
+          # not linger.
+          rm -rf sdk/include sdk/examples
+          mkdir -p sdk
+          cp -R "$RUNNER_TEMP/sdk-out/include" sdk/include
+          cp -R "$RUNNER_TEMP/sdk-out/examples" sdk/examples
+          for f in build.sh build.bat build.ps1 README.md; do
+            cp "$RUNNER_TEMP/sdk-out/$f" sdk/"$f"
+          done
+          printf '%s\n' "${{ inputs.version }}" > sdk/SDK_VERSION
+
+          git add sdk
+          if git diff --cached --quiet; then
+            echo "SDK unchanged for ${{ inputs.version }}; nothing to push."
+            exit 0
+          fi
+          git commit -m "feat: Sync SDK to CurseStone ${{ inputs.version }}" \
+            --author="Dr1xyDev <kilianmbappemessiento@gmail.com>"
+          git push origin sdk-sync

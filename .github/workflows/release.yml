@@ -230,3 +230,13 @@ jobs:
           fi
 
           echo "Website deploy started for ${VERSION}."
+
+  notify-bridge:
+    name: Sync the SDK to PHP-Bridge
+    needs: [publish]
+    continue-on-error: true
+    uses: ./.github/workflows/update-phpbridge.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      PHPBRIDGE_REPO_TOKEN: ${{ secrets.PHPBRIDGE_REPO_TOKEN }}
