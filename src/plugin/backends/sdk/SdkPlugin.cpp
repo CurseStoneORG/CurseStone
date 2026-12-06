@@ -23,7 +23,8 @@
 
 // SdkPlugin — implementation of the class-based plugin backend.
 #include "plugin/backends/sdk/SdkPlugin.h"
-#include "cursestone/CsExport.h" // CS_CRT_FLAGS banner (W3 descriptor gate)
+#include "plugin/backends/sdk/CApiServer.h"
+#include "cursestone/cursestone_api.h" // CsPluginInfo — the C API metadata
 #include "plugin/core/PluginRegistries.h"
 #include "event/EventManager.h"
 #include "plugin/backends/lua/LuaBindings.h" // apiCompatible() + CURSESTONE_API
@@ -31,8 +32,12 @@
 #include "Server.h"
 #include "diagnostics/DiagnosticEngine.h"
 #include "utils/MainLogger.hpp"
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
-#include <string_view>
+#include <type_traits>
 #include <vector>
 
 #if defined(_WIN32)
@@ -54,16 +59,75 @@ utils::MainLogger& log() {
     return utils::MainLogger::get();
 }
 
-// Entry symbol names stamped by the CS_PLUGIN macro. Kept as constants
-// here (not in the public header) so plugin authors always go through
-// the macro and never spell them by hand.
+// Entry symbol names. kDescEntry/kCreateEntry are stamped by the
+// CS_PLUGIN macro; kCEntry/kCInfo are the pure C API pair from
+// cursestone_api.h. Kept as constants here (not in the public headers)
+// so plugin authors always go through the macros or the documented C
+// entry point and never spell them by hand.
 #if defined(_WIN32)
 const char* const kDescEntry = "cursestone_plugin_desc";
 const char* const kCreateEntry = "cursestone_plugin_create";
+const char* const kCEntry = "cursestone_plugin_entry";
+const char* const kCInfo = "cursestone_plugin_info";
 #else
 constexpr const char* kDescEntry = "cursestone_plugin_desc";
 constexpr const char* kCreateEntry = "cursestone_plugin_create";
+constexpr const char* kCEntry = "cursestone_plugin_entry";
+constexpr const char* kCInfo = "cursestone_plugin_info";
 #endif
+
+// ---- frozen legacy plugin surface -----------------------------------------
+//
+// Legacy cs::Plugin plugins were compiled against older header sets and
+// keep calling the exported surface they were built with, so the layout
+// they allocate must not drift: the virtual hook order and the member
+// composition of cs::Plugin and cs::Server are frozen.
+//
+// The hook order cannot be pinned with a static_assert: C++ has no
+// constant expression that reads a vtable slot (a pointer-to-member is
+// not bit_cast-able). The runtime guard below reads the slot encoding
+// the ABI stores inside a pointer-to-virtual-member (its first word is
+// monotonic in the slot index on GCC/Clang and MSVC) instead.
+constexpr size_t csRoundUp(size_t n, size_t a) {
+    return (n + a - 1) / a * a;
+}
+
+static_assert(sizeof(cs::Server) == sizeof(void*),
+              "cs::Server is one pointer; its layout is frozen");
+static_assert(sizeof(cs::Plugin) ==
+                  csRoundUp(5 * sizeof(void*) + 4 * sizeof(std::string) + sizeof(bool),
+                            alignof(std::string)),
+              "cs::Plugin member composition is frozen: vptr, four pointers, four "
+              "std::strings, one bool");
+static_assert(std::is_same_v<decltype(&cs::Plugin::onLoad), bool (cs::Plugin::*)()>,
+              "cs::Plugin::onLoad signature is frozen");
+static_assert(std::is_same_v<decltype(&cs::Plugin::onEnable), bool (cs::Plugin::*)()>,
+              "cs::Plugin::onEnable signature is frozen");
+static_assert(std::is_same_v<decltype(&cs::Plugin::onDisable), void (cs::Plugin::*)()>,
+              "cs::Plugin::onDisable signature is frozen");
+static_assert(std::has_virtual_destructor_v<cs::Plugin>,
+              "cs::Plugin must keep a virtual destructor");
+
+// Runs once, before the first legacy plugin object is created. Aborts
+// when the hooks were reordered: every already-built plugin would call
+// into the wrong slot and corrupt the server.
+bool verifyLegacyPluginSurface() {
+    auto slot = [](auto pmf) {
+        uintptr_t w = 0;
+        static_assert(sizeof(w) <= sizeof(pmf), "unexpected pointer-to-member size");
+        std::memcpy(&w, &pmf, sizeof(w));
+        return w;
+    };
+    const uintptr_t load = slot(&cs::Plugin::onLoad);
+    const uintptr_t enable = slot(&cs::Plugin::onEnable);
+    const uintptr_t disable = slot(&cs::Plugin::onDisable);
+    if (load < enable && enable < disable)
+        return true;
+    std::fputs("cursestone: cs::Plugin virtual hook order no longer matches the "
+               "frozen legacy plugin surface — refusing to load native plugins\n",
+               stderr);
+    std::abort();
+}
 
 } // namespace
 
@@ -80,6 +144,7 @@ SdkPlugin::~SdkPlugin() {
     if (enabled_)
         disable();
     instance_.reset();
+    cctx_.reset();
     config_.reset();
     logger_.reset();
     if (lib_) {
@@ -109,9 +174,25 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
 
 #if defined(_WIN32)
     void* descSym = (void*)GetProcAddress((HMODULE)lib, kDescEntry);
+    void* entrySym = (void*)GetProcAddress((HMODULE)lib, kCEntry);
 #else
     void* descSym = dlsym(lib, kDescEntry);
+    void* entrySym = dlsym(lib, kCEntry);
 #endif
+
+    // One list copier for both metadata shapes (cs::PluginStringList and
+    // CsStringList are POD {items, count} pairs of plugin-owned static
+    // strings — pure C-ABI, see PluginDescriptor.h / cursestone_api.h).
+    // Copy under a guard: the whole peek must NEVER let an exception
+    // escape into the loader's discovery loop, where one malformed
+    // library used to abort the boot before any diagnostic could print.
+    auto copyList = [](const auto& l) {
+        std::vector<std::string> v;
+        v.reserve(l.count);
+        for (uint32_t i = 0; i < l.count; ++i)
+            v.emplace_back(l.items && l.items[i] ? l.items[i] : "");
+        return v;
+    };
 
     if (descSym) {
         using DescFn = const cs::PluginDescriptor* (*)(void);
@@ -125,34 +206,71 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
         if (desc) {
             out.ok = true;
             out.name = desc->name ? desc->name : "";
-            // The descriptor lists are POD {items, count} pairs of plugin-
-            // owned static strings (pure C-ABI — see PluginDescriptor.h).
-            // Copy them under the same guard as the hook call: the whole
-            // peek must NEVER let an exception escape into the loader's
-            // discovery loop, where one malformed library used to abort
-            // the boot before any diagnostic could print.
-            auto copyList = [](const cs::PluginStringList& l) {
-                std::vector<std::string> v;
-                v.reserve(l.count);
-                for (uint32_t i = 0; i < l.count; ++i)
-                    v.emplace_back(l.items && l.items[i] ? l.items[i] : "");
-                return v;
-            };
+            // The list fields sit in the descriptor prefix every SDK 2.x
+            // descriptor shares. A descriptor whose api claim is a
+            // different major was stamped by an older header set whose
+            // list members were std::vector — reading them as
+            // PluginStringList would walk foreign memory, and the load
+            // refuses that plugin anyway, so peek skips the fields
+            // instead of reading garbage.
+            bool listsUsable = true;
+            if (desc->api && *desc->api) {
+                bool exact = false;
+                listsUsable = apiCompatible(desc->api, &exact);
+            }
+            if (listsUsable) {
+                try {
+                    out.depend = copyList(desc->depend);
+                    out.softdepend = copyList(desc->softdepend);
+                    out.loadBefore = copyList(desc->loadBefore);
+                } catch (...) {
+                    out.ok = false;
+                    out.depend.clear();
+                    out.softdepend.clear();
+                    out.loadBefore.clear();
+                    out.name.clear();
+                }
+            }
+        }
+    } else if (entrySym) {
+        // Pure C API plugin: cursestone_plugin_info is optional and
+        // versioned by its own size — a field is read only when the
+        // reported size covers it.
+        out.ok = true;
+#if defined(_WIN32)
+        void* infoSym = (void*)GetProcAddress((HMODULE)lib, kCInfo);
+#else
+        void* infoSym = dlsym(lib, kCInfo);
+#endif
+        if (infoSym) {
+            using InfoFn = const CsPluginInfo* (*)(void);
+            auto fn = reinterpret_cast<InfoFn>(infoSym);
+            const CsPluginInfo* info = nullptr;
             try {
-                out.depend = copyList(desc->depend);
-                out.softdepend = copyList(desc->softdepend);
-                out.loadBefore = copyList(desc->loadBefore);
+                info = fn();
             } catch (...) {
-                out.ok = false;
-                out.depend.clear();
-                out.softdepend.clear();
-                out.loadBefore.clear();
-                out.name.clear();
+                info = nullptr;
+            }
+            if (info) {
+                if (info->size >= offsetof(CsPluginInfo, name) + sizeof(const char*) &&
+                    info->name && *info->name)
+                    out.name = info->name;
+                if (info->size >= offsetof(CsPluginInfo, depend) + sizeof(CsStringList)) {
+                    try {
+                        out.depend = copyList(info->depend);
+                        out.softdepend = copyList(info->softdepend);
+                        out.loadBefore = copyList(info->loadBefore);
+                    } catch (...) {
+                        out.depend.clear();
+                        out.softdepend.clear();
+                        out.loadBefore.clear();
+                    }
+                }
             }
         }
     }
-    // No descriptor symbol = not a CurseStone SDK plugin. The legacy C
-    // ABI v1 was removed (its CurseStonePlugin_entry is history); load()
+    // Neither entry symbol = not a CurseStone plugin. The legacy C ABI
+    // v1 was removed (its CurseStonePlugin_entry is history); load()
     // refuses the file with the actionable diagnostic (code 1008).
 
 #if defined(_WIN32)
@@ -165,6 +283,11 @@ SdkPlugin::Peek SdkPlugin::peek(const std::string& libPath) {
 
 bool SdkPlugin::load() {
     namespace fs = std::filesystem;
+    // Frozen-surface guard: runs once, aborts when the legacy virtual
+    // hook order drifted (see verifyLegacyPluginSurface).
+    static const bool legacySurfaceOk = verifyLegacyPluginSurface();
+    (void)legacySurfaceOk;
+
     std::error_code ec;
     fs::create_directories(dataDir_, ec);
     if (ec) {
@@ -202,22 +325,36 @@ bool SdkPlugin::load() {
     void* createSym = dlsym(lib_, kCreateEntry);
 #endif
 
+    // The pure C API entry wins over the descriptor pair: a plugin
+    // exporting both runs on the C path.
+    {
+#if defined(_WIN32)
+        void* entrySym = (void*)GetProcAddress((HMODULE)lib_, kCEntry);
+#else
+        void* entrySym = dlsym(lib_, kCEntry);
+#endif
+        if (entrySym)
+            return loadCPlugin(entrySym);
+    }
+
     if (!descSym || !createSym) {
         diagnostics::Diagnostic d;
         d.code = 1008;
         d.severity = diagnostics::DiagSeverity::Error;
         d.title = "Failed to load native plugin '" + stem_ + "'";
         d.file = libPath_;
-        d.notes.push_back(std::string("this .so is not a CurseStone SDK plugin: the "
-                                      "entry symbols ") +
-                          kDescEntry + " / " + kCreateEntry + " are missing");
+        d.notes.push_back(std::string("this .so is not a CurseStone plugin: neither the C API "
+                                      "entry ") +
+                          kCEntry + " nor the SDK entry symbols " + kDescEntry + " / " +
+                          kCreateEntry + " are present");
         d.notes.push_back("A library that only exports the old legacy C ABI "
                           "entry (CurseStonePlugin_entry) is no longer loadable: "
                           "the legacy C ABI v1 was removed.");
         d.help.push_back("This .so is not a plugin of the CurseStone SDK: "
                          "rebuild it against cursestone::sdk (link cursestone::sdk "
                          "and add the CS_PLUGIN(Class, ...) macro to the plugin's "
-                         "translation unit).");
+                         "translation unit), or implement cursestone_plugin_entry "
+                         "from cursestone/cursestone_api.h.");
         diagnostics::DiagEngine::emit(d);
         return false;
     }
@@ -275,58 +412,17 @@ bool SdkPlugin::load() {
                         " (compatible, but not exact)");
     }
 
-    // ABI hash validation (F8): the CS_PLUGIN macro stamps the hash of
-    // the SDK headers the plugin was compiled against. An empty claim is
-    // accepted (older descriptors); a mismatch refuses the load with a
-    // message that names both hashes.
+    // Legacy ABI-hash stamp: the CS_PLUGIN macro of older SDK builds
+    // stamped an MD5 of the headers the plugin was compiled against.
+    // There is no validation anymore — the stamp only decides whether
+    // the load logs one warning naming it, and the plugin loads
+    // regardless. The read is confined to the descriptor prefix every
+    // SDK 2.x descriptor shares (see below).
     {
         const char* claim = desc_->abiHash ? desc_->abiHash : "";
-        const char* mine = CURSESTONE_ABI_HASH;
-        if (*claim && *mine && std::string_view(claim) != std::string_view(mine)) {
-            diagnostics::Diagnostic d;
-            d.code = 1010;
-            d.severity = diagnostics::DiagSeverity::Error;
-            d.title = "Failed to load native plugin '" + name_ + "'";
-            d.file = libPath_;
-            d.notes.push_back(std::string("ABI hash mismatch: the plugin was built against "
-                                          "SDK headers with hash ") +
-                              claim + ", but this server's SDK hash is " + mine);
-            d.help.push_back("Rebuild the plugin against THIS server's SDK headers "
-                             "(the installed cursestone::sdk package) - with the same "
-                             "compiler, version and CRT model as the server build.");
-            diagnostics::DiagEngine::emit(d);
-            return false;
-        }
-    }
-
-    // W3 — CRT configuration match (Windows). The banner field only
-    // exists in descriptors stamped by THIS header set: every other case
-    // is already resolved above (no claim = older, shorter descriptor
-    // that must not be read past its end; stale claim = refused by the
-    // hash gate). A Debug-built plugin inside a Release server — or the
-    // reverse — flips the MSVC STL layout via _ITERATOR_DEBUG_LEVEL and
-    // corrupts everything the two sides share; refuse BEFORE any plugin
-    // code runs (createFn never happens on this path).
-    {
-        const char* mine = CS_CRT_FLAGS;
-        const char* claim = desc_->abiHash ? desc_->abiHash : "";
-        const char* theirs = desc_->crtFlags ? desc_->crtFlags : "";
-        if (*mine && *theirs && *claim &&
-            std::string_view(theirs) != std::string_view(mine)) {
-            diagnostics::Diagnostic d;
-            d.code = 1011;
-            d.severity = diagnostics::DiagSeverity::Error;
-            d.title = "Failed to load native plugin '" + name_ + "'";
-            d.file = libPath_;
-            d.notes.push_back(std::string("CRT mismatch: the plugin was built with the ") +
-                              theirs + " CRT, but this server runs the " + mine +
-                              " CRT (MSVC _DEBUG/_ITERATOR_DEBUG_LEVEL flip the STL "
-                              "layout shared across the DLL boundary).");
-            d.help.push_back("Rebuild the plugin in Release against this server's SDK "
-                             "— Windows plugins must be built in Release.");
-            diagnostics::DiagEngine::emit(d);
-            return false;
-        }
+        if (*claim)
+            log().warn("[" + name_ + "] descriptor stamps ABI hash '" + std::string(claim) +
+                       "' — ABI hash validation is gone, loading anyway");
     }
 
     // Build the plugin object and inject its context BEFORE onLoad so the
@@ -378,28 +474,109 @@ bool SdkPlugin::load() {
     return true;
 }
 
+bool SdkPlugin::loadCPlugin(void* entrySym) {
+    // Optional metadata, versioned by its own size: a field is read only
+    // when the reported CsPluginInfo::size covers it, so plugins built
+    // against a truncated struct never have their metadata read past
+    // the end.
+#if defined(_WIN32)
+    void* infoSym = (void*)GetProcAddress((HMODULE)lib_, kCInfo);
+#else
+    void* infoSym = dlsym(lib_, kCInfo);
+#endif
+    if (infoSym) {
+        using InfoFn = const CsPluginInfo* (*)(void);
+        const CsPluginInfo* info = nullptr;
+        try {
+            info = reinterpret_cast<InfoFn>(infoSym)();
+        } catch (...) {
+            info = nullptr;
+        }
+        if (info) {
+            if (info->size >= offsetof(CsPluginInfo, name) + sizeof(const char*) &&
+                info->name && *info->name)
+                name_ = info->name;
+            else
+                log().warn("[" + name_ + "] plugin info carries no name — using the file stem '" +
+                           stem_ + "'");
+            if (info->size >= offsetof(CsPluginInfo, version) + sizeof(const char*) &&
+                info->version && *info->version)
+                version_ = info->version;
+            if (info->size >= offsetof(CsPluginInfo, author) + sizeof(const char*) &&
+                info->author && *info->author)
+                author_ = info->author;
+        }
+    }
+
+    cctx_ = std::make_unique<CApiContext>(this, name_);
+    logger_ = std::make_unique<cs::Logger>(name_.c_str());
+    config_ = std::make_unique<cs::Config>((fs::path(dataDir_) / "config.yml").string());
+
+    const CApiEntryResult result = cctx_->invokeEntry(entrySym);
+    if (result != CApiEntryResult::Accepted) {
+        if (result == CApiEntryResult::MajorMismatch) {
+            // The entry refused this server's API major — the same
+            // refusal the descriptor api claim gets, just answered by
+            // the plugin itself instead of the loader.
+            diagnostics::Diagnostic d;
+            d.code = 1002;
+            d.severity = diagnostics::DiagSeverity::Error;
+            d.title = "Failed to load native plugin '" + name_ + "'";
+            d.file = libPath_;
+            d.notes.push_back("the plugin rejected this server's plugin API " +
+                              std::string(CURSESTONE_API) +
+                              ": it was built against a different API major");
+            d.help.push_back("Rebuild the plugin against API " + std::string(CURSESTONE_API) +
+                             ".");
+            diagnostics::DiagEngine::emit(d);
+        }
+        cctx_.reset();
+        logger_.reset();
+        config_.reset();
+        return false;
+    }
+
+    if (!cctx_->runOnLoad()) {
+        log().error("[" + name_ + "] onLoad returned false — plugin discarded");
+        cctx_.reset();
+        logger_.reset();
+        config_.reset();
+        return false;
+    }
+    return true;
+}
+
 bool SdkPlugin::enable() {
     if (enabled_)
         return true;
-    if (!instance_)
+    if (!cctx_ && !instance_)
         return false;
     enabled_ = true;
-    instance_->enabled_ = true; // cs::Plugin::isEnabled() follows the backend
+    if (instance_)
+        instance_->enabled_ = true; // cs::Plugin::isEnabled() follows the backend
 
-    try {
-        if (!instance_->onEnable()) {
+    if (cctx_) {
+        if (!cctx_->runOnEnable()) {
             log().error("[" + name_ + "] onEnable returned false — plugin discarded");
             disable();
             return false;
         }
-    } catch (const std::exception& e) {
-        log().error("[" + name_ + "] onEnable threw an exception: " + e.what());
-        disable();
-        return false;
-    } catch (...) {
-        log().error("[" + name_ + "] onEnable threw an unknown exception");
-        disable();
-        return false;
+    } else {
+        try {
+            if (!instance_->onEnable()) {
+                log().error("[" + name_ + "] onEnable returned false — plugin discarded");
+                disable();
+                return false;
+            }
+        } catch (const std::exception& e) {
+            log().error("[" + name_ + "] onEnable threw an exception: " + e.what());
+            disable();
+            return false;
+        } catch (...) {
+            log().error("[" + name_ + "] onEnable threw an unknown exception");
+            disable();
+            return false;
+        }
     }
 
     std::string line = "Plugin enabled: " + name_ + " v" + version_ + " [native]";
@@ -413,7 +590,13 @@ void SdkPlugin::disable() {
     if (!enabled_)
         return;
     enabled_ = false;
-    if (instance_) {
+    if (cctx_) {
+        // The context runs the plugin's onDisable and cancels its own
+        // tasks; the listeners and commands carry the owner tags the
+        // matching unlistenAll()/unregisterByOwner() calls search for.
+        cctx_->runOnDisable();
+        event::EventManager::get().unlistenAll(cctx_.get());
+    } else if (instance_) {
         try {
             instance_->onDisable();
         } catch (const std::exception& e) {
@@ -422,10 +605,8 @@ void SdkPlugin::disable() {
             log().error("[" + name_ + "] onDisable threw an unknown exception");
         }
         instance_->enabled_ = false;
-    }
-    // Class-based listeners register with the cs::Plugin object as
-    // owner; guarded because disable() can run before load() succeeded.
-    if (instance_) {
+        // Class-based listeners register with the cs::Plugin object as
+        // owner; guarded because disable() can run before load() succeeded.
         event::EventManager::get().unlistenAll(instance_.get());
         registry::PluginRegistries::get().removeOwner(instance_.get());
     }

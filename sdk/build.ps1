@@ -27,15 +27,11 @@
 #
 # Usage:
 #   build.ps1 Source.cpp [More.cpp ...] [-o OutputName] [-Lib path\cursestone-sdk.lib]
-#   build.ps1 -Hash             print the ABI hash this folder computes
 #
-# MSVC rules the loader enforces are baked in: /MD Release (the W3 CRT
-# gate refuses Debug-built plugins with code 1011), C++20, both SDK
-# include dirs, the CURSESTONE_ABI_HASH stamp (the same MD5 the CMake
-# build computes) and a link against
-# the shipped import library (lib\cursestone-sdk.lib — auto-detected,
-# -Lib overrides). cl.exe is taken from PATH or located through
-# vswhere + VsDevCmd, so the script runs from ANY prompt.
+# MSVC rules are baked in: /MD Release, C++20, both SDK include dirs and
+# a link against the shipped import library (lib\cursestone-sdk.lib —
+# auto-detected, -Lib overrides). cl.exe is taken from PATH or located
+# through vswhere + VsDevCmd, so the script runs from ANY prompt.
 param()
 $ErrorActionPreference = "Stop"
 
@@ -54,7 +50,6 @@ if (-not (Test-Path (Join-Path $root "include\cursestone\Plugin.h"))) {
 $srcs = @()
 $out = ""
 $libOverride = ""
-$hashOnly = $false
 $i = 0
 while ($i -lt $args.Count) {
     $a = $args[$i]
@@ -66,61 +61,14 @@ while ($i -lt $args.Count) {
         if ($i + 1 -ge $args.Count) { Fail "-Lib needs a value" }
         $libOverride = $args[$i + 1]; $i += 2
     }
-    elseif ($a -eq "-Hash") {
-        $hashOnly = $true; $i += 1
-    }
     else {
         $srcs += $a; $i += 1
     }
 }
 
-# ---- the ABI hash, computed exactly like the CMake build stamps it ----
-# CMakeLists.txt "ABI hash (F8)": MD5 over every public header — the
-# include/cursestone/ facades AND the include/cursestone/core/ mirror —
-# sorted by RELATIVE path (byte order, i.e. StringComparer.Ordinal),
-# concatenated, MD5'd. The ordinal comparer is what keeps this byte-
-# identical with LC_ALL=C sort on the POSIX side and CMake's list(SORT).
-function Get-AbiHash {
-    $facadeDir = Join-Path $root "include\cursestone"
-    $facade = @(Get-ChildItem -LiteralPath $facadeDir -File -Filter "*.h" -ErrorAction SilentlyContinue)
-    $core = @()
-    $coreDir = Join-Path $root "include\cursestone\core"
-    if (Test-Path -LiteralPath $coreDir) {
-        $core = @(Get-ChildItem -LiteralPath $coreDir -Recurse -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Extension -eq ".h" -or $_.Extension -eq ".hpp" })
-    }
-    $map = @{}
-    foreach ($f in ($facade + $core)) {
-        $rel = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
-        $map[$rel] = $f.FullName
-    }
-    if ($map.Count -eq 0) { return "" }
-    $relList = [string[]]@($map.Keys)
-    [System.Array]::Sort($relList, [System.StringComparer]::Ordinal)
-    $md5 = [System.Security.Cryptography.MD5]::Create()
-    try {
-        foreach ($rel in $relList) {
-            $b = [System.IO.File]::ReadAllBytes($map[$rel])
-            $null = $md5.TransformBlock($b, 0, $b.Length, $null, 0)
-        }
-        $null = $md5.TransformFinalBlock([byte[]]@(), 0, 0)
-        return ([System.BitConverter]::ToString($md5.Hash)).Replace("-", "").ToLowerInvariant()
-    }
-    finally {
-        $md5.Dispose()
-    }
-}
-
-$hash = Get-AbiHash
-
-if ($hashOnly) {
-    if (-not $hash) { Fail "no headers found to hash" }
-    Write-Output $hash
-    exit 0
-}
 
 if ($srcs.Count -eq 0) {
-    Fail "no sources given (usage: build.ps1 Source.cpp [-o Name] [-Lib path]; try -Hash)"
+    Fail "no sources given (usage: build.ps1 Source.cpp [-o Name] [-Lib path])"
 }
 foreach ($s in $srcs) {
     if (-not (Test-Path $s)) { Fail "missing source: $s" }
@@ -181,12 +129,6 @@ $clArgs += "/I" + (Join-Path $root "include")
 if (Test-Path (Join-Path $root "include\cursestone\core")) {
     $clArgs += "/I" + (Join-Path $root "include\cursestone\core")
 }
-if (-not $hash) {
-    Write-Host "[portable-sdk] warning: no headers found to hash — building WITHOUT the ABI hash claim (the server accepts it and skips the E1010 validation)" -ForegroundColor Yellow
-}
-else {
-    $clArgs += '/DCURSESTONE_ABI_HASH="' + $hash + '"'
-}
 foreach ($s in $srcs) { $clArgs += $s }
 $clArgs += "/Fe:" + $out
 $clArgs += "/link"
@@ -194,7 +136,6 @@ $clArgs += "/LIBPATH:" + (Split-Path $libFile -Parent)
 $clArgs += (Split-Path $libFile -Leaf)
 
 Write-Host "[portable-sdk] compiler: cl.exe (MSVC)"
-Write-Host "[portable-sdk] ABI hash: $hash"
 Write-Host "[portable-sdk] building: $out"
 & cl @clArgs
 if ($LASTEXITCODE -ne 0) {

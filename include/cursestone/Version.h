@@ -34,12 +34,12 @@
     #define CURSESTONE_API "2.0.0"
 #endif
 
-// The ABI hash is INJECTED by the build (the SDK's CMake computes it from
-// the public headers; external plugin projects read it from the installed
-// CurseStoneConfig and pass it with -DCURSESTONE_ABI_HASH=...). An empty
-// value means "no claim" and the server accepts the plugin without the
-// extra validation.
+// The macro stays defined (empty) so external plugin projects that
+// reference CURSESTONE_ABI_HASH keep compiling: no ABI hash is computed
+// or validated anymore, and an empty value is exactly what the loader
+// always accepted as "no claim".
 #ifndef CURSESTONE_ABI_HASH
-    /** @brief MD5 of the SDK's public headers this plugin was built against. */
+    /** @brief Kept empty for source compatibility; the loader no longer
+     *  computes or validates an ABI hash. */
     #define CURSESTONE_ABI_HASH ""
 #endif
