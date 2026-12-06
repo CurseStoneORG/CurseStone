@@ -103,6 +103,17 @@
  *  unchanged against a higher one. */
 #define CURSESTONE_C_API_MINOR 0
 
+/** @brief The export attribute plugins put on their two entry symbols.
+ *  Plugin builds compile with hidden visibility (the portable builder
+ *  passes -fvisibility=hidden), so both cursestone_plugin_entry and
+ *  cursestone_plugin_info must carry this or the loader never finds
+ *  them. */
+#if defined(_WIN32)
+    #define CURSESTONE_PLUGIN_EXPORT __declspec(dllexport)
+#else
+    #define CURSESTONE_PLUGIN_EXPORT __attribute__((visibility("default")))
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -457,7 +468,8 @@ struct CsServerApi {
  * @return 1 when the callbacks were filled, 0 when the server's API
  *         major is not supported.
  */
-int cursestone_plugin_entry(const CsServerApi* api, CsPlugin* plugin, CsPluginCallbacks* callbacks);
+CURSESTONE_PLUGIN_EXPORT int cursestone_plugin_entry(const CsServerApi* api, CsPlugin* plugin,
+                                                     CsPluginCallbacks* callbacks);
 
 /**
  * @brief Optional metadata export the loader reads before calling the
@@ -467,7 +479,7 @@ int cursestone_plugin_entry(const CsServerApi* api, CsPlugin* plugin, CsPluginCa
  *         plugin declares no metadata. The struct's @p size decides
  *         which fields the loader reads.
  */
-const CsPluginInfo* cursestone_plugin_info(void);
+CURSESTONE_PLUGIN_EXPORT const CsPluginInfo* cursestone_plugin_info(void);
 
 #ifdef __cplusplus
 }

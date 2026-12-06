@@ -226,7 +226,7 @@ file(COPY ${CMAKE_SOURCE_DIR}/src/
     PATTERN "*.hpp"
 )
 # A src header edit re-runs the configure step so the build-tree mirror
-# (and the ABI hash below) can never go stale mid-session.
+# can never go stale mid-session.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CS_SDK_SRC_HEADERS})
 
 # In-tree consumers get the mirror through the build dir; external plugin
@@ -404,40 +404,6 @@ if(ANDROID)
     target_link_libraries(cursestone-sdk PRIVATE log android)
 endif()
 
-# ---- ABI hash (F8) ----
-# MD5 over the sorted public headers:
-# ANY header change (a new function, a re-ordered field) changes the hash,
-# and plugins stamped by the CS_PLUGIN macro refuse to load against a
-# server whose SDK differs. In-tree targets get the define here; external
-# plugin projects read the same value from the installed
-# CurseStoneConfig.cmake (CurseStone_ABI_HASH).
-#
-# F10: the plugin surface is every header a plugin can compile against —
-# the public facade headers (include/cursestone/*.h) AND the real core
-# headers the <cursestone/core/...> mirror installs (entity, world,
-# player, block, item, event, scheduler, command...). Both trees are
-# hashed, so a plugin built against one layout refuses to load against a
-# server whose layout differs.
-file(GLOB_RECURSE CS_ABI_HEADER_FILES
-    ${CMAKE_SOURCE_DIR}/include/cursestone/*.h
-    ${CMAKE_SOURCE_DIR}/src/*.h
-    ${CMAKE_SOURCE_DIR}/src/*.hpp
-)
-list(SORT CS_ABI_HEADER_FILES)
-set(CS_ABI_BLOB "")
-foreach(_h IN LISTS CS_ABI_HEADER_FILES)
-    if(EXISTS "${_h}")
-        file(READ "${_h}" _blob)
-        string(APPEND CS_ABI_BLOB "${_blob}")
-    endif()
-endforeach()
-string(MD5 CURSESTONE_ABI_HASH "${CS_ABI_BLOB}")
-message(STATUS "CurseStone ABI hash: ${CURSESTONE_ABI_HASH}")
-
-target_compile_definitions(cursestone-sdk PRIVATE
-    CURSESTONE_ABI_HASH="${CURSESTONE_ABI_HASH}")
-# (plugins stamp themselves from ${CURSESTONE_ABI_HASH})
-
 # ---- SDK package (find_package(CurseStone)) ----
 # Installs libcursestone-sdk plus include/cursestone/ and a CMake package
 # so external plugin projects do:
@@ -500,17 +466,12 @@ configure_package_config_file(
 
 # configure_package_config_file does not substitute arbitrary @VAR@:
 # post-process the generated config so the installed package carries the
-# hash external plugin projects must stamp their descriptors with, and
-# the packaging mode this package was generated from (F15: monolithic
+# packaging mode this package was generated from (F15: monolithic
 # installs ship an INTERFACE cursestone::sdk, split installs an imported
 # library target).
 file(READ "${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake" _cfg_text)
-string(REPLACE "@CURSESTONE_ABI_HASH@" "${CURSESTONE_ABI_HASH}" _cfg_text "${_cfg_text}")
 string(REPLACE "@CURSESTONE_MONOLITHIC@" "${CURSESTONE_MONOLITHIC}" _cfg_text "${_cfg_text}")
 file(WRITE "${CMAKE_BINARY_DIR}/cmake/CurseStoneConfig.cmake" "${_cfg_text}")
-
-# Any public header edit must re-run the hash computation.
-set_property(DIRECTORY PROPERTY CMAKE_CONFIGURE_DEPENDS ${CS_ABI_HEADER_FILES})
 
 write_basic_package_version_file(
     ${CMAKE_BINARY_DIR}/cmake/CurseStoneConfigVersion.cmake
@@ -532,10 +493,7 @@ install(FILES
 # command from anywhere:
 #   sh build.sh MyPlugin.cpp -o MyPlugin.so    (Linux/Android/macOS)
 #   build.bat MyPlugin.cpp                     (Windows → MyPlugin.dll)
-# The builders recompute the ABI hash themselves (the same MD5 the
-# block above stamps — CI keeps the two
-# honest), so a folder copied out of this install produces plugins the
-# loader accepts like any other. The install rules ship the builders
+# The install rules ship the builders
 # inside EVERY SDK prefix (and therefore inside the
 # CurseStone-SDK-<platform> artifacts), and the portable-sdk target
 # assembles the same folder straight from a plain checkout — the plugin

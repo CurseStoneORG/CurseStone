@@ -73,21 +73,18 @@ struct PluginDescriptor {
     /** @brief Plugins that must load AFTER this one, when they exist. */
     PluginStringList loadBefore;
 
-    /** @brief MD5 of the SDK headers the plugin was built against
-     *  (CURSESTONE_ABI_HASH). NULL/"" = no claim (accepted without the
-     *  extra validation); a mismatch refuses the load with a clear
-     *  message. Appended LAST so older descriptors stay a prefix. */
+    /** @brief ABI-hash stamp of the SDK headers the plugin was built
+     *  against (CURSESTONE_ABI_HASH). Older SDK builds stamped an MD5
+     *  here; nothing computes or validates it anymore, so an empty
+     *  value is the norm and a non-empty stamp only earns one load-time
+     *  warning. Kept last so older descriptors stay a prefix. */
     const char* abiHash;
 
     /** @brief CRT configuration banner of the plugin's translation unit
-     *  (CS_CRT_FLAGS: "release" / "debug" on MSVC, "" elsewhere). W3:
-     *  the loader refuses a Debug-built plugin against a Release server
-     *  (and vice versa) BEFORE any plugin code runs — MSVC's STL layout
-     *  flips with _ITERATOR_DEBUG_LEVEL and the mix aborts the process.
-     *  APPEND-ONLY contract: this field is READ only when the plugin's
-     *  abiHash claim equals this server's hash (i.e. built against this
-     *  exact header set), so older, shorter descriptors are never read
-     *  past their end. NULL/"" = no claim (accepted). */
+     *  (CS_CRT_FLAGS: "release" / "debug" on MSVC, "" elsewhere). The
+     *  loader no longer reads this field: only the newest header sets
+     *  appended it, and with ABI-hash validation removed nothing proves
+     *  it exists on a descriptor shorter than this one. */
     const char* crtFlags;
 };
 

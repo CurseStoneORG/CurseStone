@@ -29,8 +29,6 @@
 #                                                src/ header, src layout)
 #   <OUT_DIR>/lib/...                           (split builds only)
 #
-# The builders hash this exact file set, so whatever lands here hashes
-# like the CMake build that produced it (E1010 parity).
 
 if(NOT DEFINED SRC_DIR OR NOT DEFINED OUT_DIR)
     message(FATAL_ERROR

@@ -1,9 +1,9 @@
 @PACKAGE_INIT@
 
-# The ABI hash of THIS SDK's headers: external plugin projects stamp their
-# CS_PLUGIN descriptors with it (see include/cursestone/Version.h):
-#   target_compile_definitions(MyPlugin PRIVATE CURSESTONE_ABI_HASH="${CurseStone_ABI_HASH}")
-set(CurseStone_ABI_HASH "@CURSESTONE_ABI_HASH@")
+# Kept as an empty string for source compatibility with external plugin
+# projects that reference it (see include/cursestone/Version.h): no ABI
+# hash is computed or stamped anymore, and nothing validates one at load.
+set(CurseStone_ABI_HASH "")
 
 # CurseStoneConfig.cmake — consumed by external plugin projects:
 #   find_package(CurseStone 1.0 REQUIRED)
