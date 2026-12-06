@@ -64,6 +64,8 @@ void EntityDamageEvent::applyReferenceModifiers() {
     case DamageCause::CONTACT:
     case DamageCause::ENTITY_ATTACK:
     case DamageCause::PROJECTILE:
+    case DamageCause::ENTITY_EXPLOSION:
+    case DamageCause::BLOCK_EXPLOSION:
     case DamageCause::FIRE:
     case DamageCause::LAVA: {
         int points = 0;

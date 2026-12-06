@@ -145,6 +145,8 @@ int world_getentitymaxhealth(lua_State* L);
 int world_setentityhealth(lua_State* L);
 int world_setentitymaxhealth(lua_State* L);
 int world_damageentity(lua_State* L);
+int world_createexplosion(lua_State* L);
+int world_spawnprimedtnt(lua_State* L);
 
 // ---- Server world rows (global `server`) -------------------------------
 int server_worlds(lua_State* L);

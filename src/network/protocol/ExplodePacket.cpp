@@ -32,7 +32,12 @@ void ExplodePacket::encode(std::vector<uint8_t>& out) const {
     w.writeF32BE(y);
     w.writeF32BE(z);
     w.writeF32BE(radius);
-    w.writeI32BE(0); // records count — the reference server spawns Lightning with []
+    w.writeI32BE((int32_t)records.size());
+    for (const Record& r : records) {
+        w.writeI32BE(r.x);
+        w.writeI32BE(r.y);
+        w.writeI32BE(r.z);
+    }
 }
 
 bool ExplodePacket::decode(const uint8_t* data, size_t len) {

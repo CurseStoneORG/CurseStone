@@ -27,6 +27,8 @@
 #include "block/BlockIds.h"
 #include "entity/EntityTypes.h"
 #include "entity/ai/AiMath.h"
+#include "event/EventManager.h"
+#include "event/entity/MobAIEvent.h"
 #include "math/AxisAlignedBB.h"
 #include "math/Vector3.h"
 #include "physics/Physics.h"
@@ -62,7 +64,6 @@ constexpr float kDrag = 0.98f;
 constexpr float kJumpVelocity = 0.42f;
 constexpr float kMaxFallSpeed = -3.92f;
 constexpr int kJumpCooldownTicks = 10;
-constexpr double kJumpProbe = 0.7; ///< Horizontal probe distance for steps.
 
 // Water physics (the era travel model): gravity drops to a quarter, the
 // vertical motion shrinks to 80% per tick, and the FloatGoal paddle
@@ -401,6 +402,27 @@ void MobAIManager::tick(uint64_t current_tick) {
             if (ctx.inWater)
                 ctx.waterSurface = waterSurfaceY(m->x, m->y, m->z);
             ctx.panicActive = panicActive;
+            // The cancellable AI gate: a listener that cancels the event
+            // parks the body for this tick — no goals, no navigation and
+            // no actuated movement, while the death window and the chunk
+            // residency keep owning the record itself.
+            if (goal_tick) {
+                event::entity::MobAIEvent ai_ev(m->eid, m->type, m->x, m->y, m->z);
+                event::EventManager::get().call(ai_ev);
+                if (ai_ev.isCancelled()) {
+                    ++stat_actuated_;
+                    const double elapsed =
+                        std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - pass_start)
+                            .count();
+                    if (elapsed >= budget_ms) {
+                        ++stat_budget_stops_;
+                        log_stats(current_tick);
+                        return;
+                    }
+                    continue;
+                }
+            }
             if (goal_tick)
                 brain.newServerAiStep(world_, *m, current_tick);
 
@@ -409,7 +431,10 @@ void MobAIManager::tick(uint64_t current_tick) {
                 const int64_t eid = m->eid;
                 const double ex = m->x, ey = m->y + 0.5, ez = m->z;
                 const int32_t cx = m->cx, cz = m->cz;
-                world::Explosion explosion(world::Position{ex, ey, ez}, 3.0f);
+                world::Explosion explosion(
+                    world::Position(ex, ey, ez,
+                                    Server::getInstance().getWorldShared(world_->name())),
+                    3.0f);
                 explosion.explode();
                 world_->removeMob(eid);
                 (void)cx;
@@ -556,7 +581,31 @@ bool MobAIManager::actuateOne(world::MobEntity& m, MobBrain& brain,
     const mcp_aabb_t bb = mcp_aabb_make(m.x - half_w, m.y, m.z - half_w,
                                         m.x + half_w, m.y + profile.height,
                                         m.z + half_w);
-    const mcp_aabb_t lookup = mcp_aabb_clone_move(bb, dx, vy, dz);
+    // The collision query covers the whole swept volume (the start box
+    // unioned with the destination box). A query on the destination box
+    // alone misses every block the body passes between the two, which
+    // let fast-falling bodies drop through floors and shoved bodies
+    // cross walls without ever being clipped.
+    mcp_aabb_t lookup = mcp_aabb_clone_move(bb, dx, vy, dz);
+    lookup.minX = std::min(bb.minX, lookup.minX);
+    lookup.minY = std::min(bb.minY, lookup.minY);
+    lookup.minZ = std::min(bb.minZ, lookup.minZ);
+    lookup.maxX = std::max(bb.maxX, lookup.maxX);
+    lookup.maxY = std::max(bb.maxY, lookup.maxY);
+    lookup.maxZ = std::max(bb.maxZ, lookup.maxZ);
+    // Terrain the sweep cannot see is not terrain to integrate against:
+    // an unloaded chunk answers air, so the body would cross it. Freeze
+    // the integration until the chunk returns (the same rule that parks
+    // the body when its own chunk is evicted).
+    const int32_t lc0 = (int32_t)std::floor(lookup.minX) >> 4;
+    const int32_t lc1 = (int32_t)std::floor(lookup.maxX) >> 4;
+    const int32_t zc0 = (int32_t)std::floor(lookup.minZ) >> 4;
+    const int32_t zc1 = (int32_t)std::floor(lookup.maxZ) >> 4;
+    if (!world_->chunks().getChunkIfLoaded(lc0, zc0) ||
+        !world_->chunks().getChunkIfLoaded(lc0, zc1) ||
+        !world_->chunks().getChunkIfLoaded(lc1, zc0) ||
+        !world_->chunks().getChunkIfLoaded(lc1, zc1))
+        return false;
     world_->collisionBoxes(lookup, sweep_boxes_);
 
     physics::MotionResult res = physics::sweep(bb, mcp_v3(dx, vy, dz), sweep_boxes_);
@@ -581,8 +630,16 @@ bool MobAIManager::actuateOne(world::MobEntity& m, MobBrain& brain,
         } else if (res.on_ground) {
             double dir_x = 0.0, dir_z = 0.0;
             math::yawDirection(move_yaw, dir_x, dir_z);
-            const int bx = (int)std::floor(m.x + dir_x * kJumpProbe);
-            const int bz = (int)std::floor(m.z + dir_z * kJumpProbe);
+            // The probe reads the box's leading cell along the move
+            // direction: the support point the sweep actually clipped. A
+            // fixed probe distance from the center samples the wrong
+            // column on diagonal approaches (past the wall corner or
+            // inside the body's own cell), which left bodies pushing
+            // against a one-block step without ever jumping.
+            const double probe =
+                half_w * (std::fabs(dir_x) + std::fabs(dir_z)) + 0.05;
+            const int bx = (int)std::floor(nx + dir_x * probe);
+            const int bz = (int)std::floor(nz + dir_z * probe);
             const int feetY = (int)std::floor(m.y);
             const bool chestSolid =
                 World::entityCollidable(world_->getBlockId(bx, feetY + 1, bz));
@@ -610,19 +667,20 @@ bool MobAIManager::actuateOne(world::MobEntity& m, MobBrain& brain,
             m.eid, m.cx, m.cz,
             {{Meta::PROP_MOB_CHARGING, pose.charging ? 1 : 0}});
     }
-    if (m.type == mobs::Creeper::kId &&
-        (pose.swellDir != host.getSwellDir() ||
-         pose.swell != host.swellTime ||
-         pose.swellOld != host.prevSwellTime)) {
+    // TODO: Fix this nga (Creeper Dont send Red Hurt when you atack):
+    // the 0.15.10 client still skips the creeper's red hurt tint and
+    // death animation where every other mob class renders them. The wire
+    // now carries the vanilla DATA_SWELL_DIR byte alone (the client
+    // derives its swell progress locally, and only the direction -1
+    // drains it), which keeps the swell blend out of the hurt and death
+    // windows; the remaining divergence, if any, lives in the client
+    // renderer.
+    if (m.type == mobs::Creeper::kId && pose.swellDir != host.getSwellDir()) {
         pose.swellDir = host.getSwellDir();
-        pose.swell = host.swellTime;
-        pose.swellOld = host.prevSwellTime;
         using Meta = network::protocol::SetEntityDataPacket;
         world_->setMobDataBytes(
             m.eid, m.cx, m.cz,
-            {{Meta::PROP_SWELL_DIR, (int8_t)pose.swellDir},
-             {Meta::PROP_SWELL, (int8_t)pose.swell},
-             {Meta::PROP_SWELL_OLD, (int8_t)pose.swellOld}});
+            {{Meta::PROP_SWELL_DIR, (int8_t)pose.swellDir}});
     }
 
     // Broadcast only what changed since the last packet. Body yaw rides

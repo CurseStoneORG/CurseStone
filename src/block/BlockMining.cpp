@@ -260,4 +260,72 @@ float breakSeconds(uint8_t blockId, const item::ItemStack& held) {
     return r.hardness * (r.harvest ? 1.5f : 5.0f) / r.speed;
 }
 
+std::pair<uint16_t, uint16_t> blockDropFor(uint8_t blockId, uint8_t blockData) {
+    switch (blockId) {
+    case 1:
+        return {4, blockData & 0x07}; // Stone drops cobblestone.
+    case 2:
+        return {3, 0}; // Grass drops dirt.
+    case 16:
+        return {263, 0}; // Coal ore drops coal.
+    case 21:
+        return {351, 4}; // Lapis ore drops lapis lazuli.
+    case 56:
+        return {264, 0}; // Diamond ore drops diamonds.
+    case 73:
+        return {331, 0}; // Redstone ore drops redstone.
+    case 55:
+        return {331, 0}; // Redstone wire drops redstone dust.
+    case 76:
+        return {75, 0}; // Lit redstone torch drops an unlit torch.
+    case 124:
+        return {123, 0}; // Lit redstone lamp drops an unlit lamp.
+    case 20:
+        return {0, 0}; // Glass drops nothing.
+    case 79:
+        return {0, 0}; // Ice drops nothing.
+    case 89:
+        return {348, 0}; // Glowstone drops glowstone dust.
+    case 18:
+        return {0, 0}; // Leaves use chance-based drops.
+    case 7:
+        return {0, 0}; // Bedrock is unbreakable.
+    case 46:
+        return {0, 0}; // TNT drops nothing.
+    case 51:
+        return {0, 0}; // Fire drops nothing.
+    case 54:
+        return {54, 0}; // Chest drops a chest item.
+    case 61:
+        return {61, 0}; // Furnace drops a furnace item.
+    case 62:
+        return {61, 0}; // Lit furnace drops a furnace item.
+    case 63:
+        return {323, 0}; // Standing sign drops a sign item.
+    case 68:
+        return {323, 0}; // Wall sign drops a sign item.
+    // Two-part blocks drop their corresponding inventory items.
+    case 64:
+        return {324, 0}; // Wooden door.
+    case 71:
+        return {330, 0}; // Iron door.
+    case 26:
+        return {355, 0}; // Bed.
+    default:
+        return {blockId, blockData}; // Drop the block itself.
+    }
+}
+
+float blastResistance(uint8_t blockId) {
+    // The reference Block::getResistance default: hardness * 5, read from
+    // the same vanilla rule table the mining queries use, so the blast ray
+    // budget tracks the values the client renders with. Negative hardness
+    // rows are the unbreakable family (bedrock, liquids, portals) — they
+    // answer the bedrock-scale value and absorb every ray.
+    const float hardness = ruleFor(blockId).hardness;
+    if (hardness < 0.0f)
+        return 1800000.0f;
+    return hardness * 5.0f;
+}
+
 } // namespace cursestone::block

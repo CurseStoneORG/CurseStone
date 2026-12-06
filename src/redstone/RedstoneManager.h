@@ -71,6 +71,12 @@ void updateWireAt(cursestone::world::World* world, cursestone::Server* server, i
 void updateLampAt(cursestone::world::World* world, cursestone::Server* server, int32_t x, int32_t y,
                   int32_t z);
 
+/// @brief Primes the TNT block at (x,y,z) when it currently receives
+///        redstone power (the reference block/TNT power update). No-op
+///        for any other block or an unpowered cell.
+void updateTntAt(cursestone::world::World* world, cursestone::Server* server, int32_t x,
+                 int32_t y, int32_t z);
+
 // Returns the signal strength (0-15) the block at (x,y,z) emits
 // hacia afuera — considera antorchas encendidas, bloques de redstone,
 // wire ya calculado, y palancas/botones activados. Devuelve 0 si el

@@ -62,6 +62,7 @@
 #include "network/protocol/LevelEventPacket.h"
 #include "world/sound/Sound.h"
 #include "world/sound/SoundCatalog.h"
+#include "world/sound/TNTPrimeSound.h"
 #include "network/protocol/UpdateBlockPacket.h"
 #include "network/protocol/AddEntityPacket.h"
 #include "item/ItemPotion.h"
@@ -101,6 +102,7 @@
 #include "event/world/ChunkLoadEvent.h"
 #include "event/world/ChunkUnloadEvent.h"
 #include "network/protocol/EntityEventPacket.h"
+#include "world/Explosion.h"
 #include "item/ItemIds.h"
 #include "network/protocol/SetTimePacket.h"
 #include "network/protocol/UpdateBlockPacket.h"
@@ -422,10 +424,18 @@ void World::setBlock(int32_t x, int32_t y, int32_t z, uint8_t id, uint8_t data,
                      bool notifyLiquid) {
     int32_t cx = x >> 4, cz = z >> 4;
     if (mcp_chunk_t* c = chunks_.getChunkIfLoaded(cx, cz)) {
+        const uint8_t oldId = getBlockId(x, y, z);
         mcp_chunk_set_block_full(c, x & 15, y, z & 15, id, data);
         mcp_chunk_recalculate_height_map_column(c, x & 15, z & 15);
         c->dirty = true;
-        light_.relightAround(x, y, z, LightEngine::kRelightRadius);
+        // The reference updateBlockLight gate: the relight sweep carries
+        // information only when the write changes the cell's light
+        // emission. A write between two non-emitting blocks re-derives the
+        // same block light the box already holds, and running the sweep on
+        // every liquid cell of a spread wave is what blew the tick budget.
+        if (block::Block::lightEmission(oldId) != 0 ||
+            block::Block::lightEmission(id) != 0)
+            light_.relightAround(x, y, z, LightEngine::kRelightRadius);
 
         if (y >= 0 && y < 256) {
             if (id == block::AIR) {
@@ -620,6 +630,50 @@ size_t World::unsavedChunkCount() const {
     return chunks_.dirtyCount();
 }
 
+// Pending block updates of one tick (main thread only). The liquid
+// spread, falling blocks and snow pops write several cells per tick and
+// each write used to hand every viewer its own UpdateBlockPacket — a
+// flood wave then crossed dozens of packets per tick. The queue dedups
+// by cell (the reference Level::changedBlocks shape: the last write to a
+// cell wins) and the tick flush below sends one packet per distinct
+// changed cell when the world tick closes.
+struct PendingBlockUpdate {
+    World* world = nullptr;
+    int32_t x = 0, y = 0, z = 0;
+    uint8_t id = 0, data = 0;
+};
+std::vector<PendingBlockUpdate> g_pendingBlockUpdates;
+
+void flushPendingBlockUpdates(World* world) {
+    if (g_pendingBlockUpdates.empty())
+        return;
+    std::vector<PendingBlockUpdate> remaining;
+    for (const PendingBlockUpdate& u : g_pendingBlockUpdates) {
+        if (u.world != world) {
+            remaining.push_back(u);
+            continue;
+        }
+        auto pk = std::make_shared<network::protocol::UpdateBlockPacket>();
+        pk->x = u.x;
+        pk->z = u.z;
+        pk->y = (uint8_t)u.y;
+        pk->blockId = u.id;
+        pk->blockData = u.data;
+        pk->flags = network::protocol::UpdateBlockPacket::FLAG_ALL_PRIORITY;
+        const int32_t cx = u.x >> 4, cz = u.z >> 4;
+        for (auto& p : cursestone::Server::getInstance().playersSnapshotRef()) {
+            if (!p || !p->spawned())
+                continue;
+            if (p->getWorld() != world)
+                continue;
+            if (!p->canSeeBlock(cx, cz))
+                continue;
+            p->sendPacket(pk);
+        }
+    }
+    g_pendingBlockUpdates.swap(remaining);
+}
+
 void World::tick(uint64_t current_tick) {
     advanceTime(1);
     // Periodic time re-anchor (see TIME_RESYNC_INTERVAL for why the
@@ -661,6 +715,7 @@ void World::tick(uint64_t current_tick) {
     tickExperienceBottles(current_tick);
     tickExperienceOrbs(current_tick);
     tickFallingBlocks(current_tick);
+    tickPrimedTnts(current_tick);
     // Death windows close before the AI pass reads the records (dying
     // mobs are skipped there); an empty window costs one counter read.
     tickMobDeaths(current_tick);
@@ -681,6 +736,9 @@ void World::tick(uint64_t current_tick) {
     // movement threshold.
     tickFloatingTexts(current_tick);
     tickFollowTexts(current_tick);
+    // The queued block updates close the tick: one packet per distinct
+    // changed cell (see sendUpdateBlock).
+    flushPendingBlockUpdates(this);
 }
 
 void World::broadcastTimeSync() {
@@ -1222,23 +1280,17 @@ void anvilLandingEffects(World* w, int32_t bx, int32_t by, int32_t bz, float fal
 } // namespace
 
 void sendUpdateBlock(World* w, int32_t x, int32_t y, int32_t z, uint8_t id, uint8_t data) {
-    auto pk = std::make_shared<network::protocol::UpdateBlockPacket>();
-    pk->x = x;
-    pk->z = z;
-    pk->y = (uint8_t)y;
-    pk->blockId = id;
-    pk->blockData = data;
-    pk->flags = network::protocol::UpdateBlockPacket::FLAG_ALL_PRIORITY;
-    int32_t cx = x >> 4, cz = z >> 4;
-    for (auto& p : cursestone::Server::getInstance().playersSnapshotRef()) {
-        if (!p || !p->spawned())
-            continue;
-        if (p->getWorld() != w)
-            continue; // Same world.
-        if (!p->canSeeBlock(cx, cz))
-            continue;
-        p->sendPacket(pk);
+    // Queue for the end-of-tick flush instead of sending per write: the
+    // last write to a cell wins (the reference Level::changedBlocks
+    // dedup), and World::tick sends one packet per distinct changed cell.
+    for (PendingBlockUpdate& u : g_pendingBlockUpdates) {
+        if (u.world == w && u.x == x && u.y == y && u.z == z) {
+            u.id = id;
+            u.data = data;
+            return;
+        }
     }
+    g_pendingBlockUpdates.push_back({w, x, y, z, id, data});
 }
 
 void World::tickDroppedItems(uint64_t current_tick) {
@@ -1271,17 +1323,22 @@ void World::tickDroppedItems(uint64_t current_tick) {
 
         di->vy -= kItemGravity;
 
-        // Vanilla ItemEntity::normalTick water branch (BlockSource::getMaterial
-        // + Material::isType(6) @ 0x00be9ae2): a dropped item inside water gets
-        // its vertical motion overwritten with +0.2, so it floats up to the
-        // surface instead of sinking through the pool.
+        // The water current: gravity stays the free-fall value inside
+        // water (the reference Item entity runs the plain gravity tick
+        // through pools, with no buoyancy), and the flowing column pushes
+        // the drop along its surface flow direction, so the stream carries
+        // items at every depth of the column.
         {
-            int wi = (int)std::floor(di->x);
-            int wj = (int)std::floor(di->y);
-            int wk = (int)std::floor(di->z);
-            uint8_t in = getBlockId(wi, wj, wk);
-            if (in == block::WATER || in == block::FLOWING_WATER)
-                di->vy = 0.2;
+            const int wi = (int)std::floor(di->x);
+            const int wj = (int)std::floor(di->y);
+            const int wk = (int)std::floor(di->z);
+            const uint8_t in = getBlockId(wi, wj, wk);
+            if (block::LiquidFlow::isWaterId(in)) {
+                const mcp_vector3_t flow =
+                    block::LiquidFlow::flowDirection(this, wi, wj, wk);
+                di->vx += flow.x * 0.04;
+                di->vz += flow.z * 0.04;
+            }
         }
 
         {
@@ -1901,7 +1958,9 @@ std::shared_ptr<network::protocol::AddEntityPacket> buildMobAddPacket(
     // SetEntityData update lands on an existing DataItem (the client's
     // SynchedEntityData::getInt8 answers 0 for a missing key, so these
     // also pin the resting pose). Skeleton key 5 = bow-draw charging,
-    // creeper keys 16/17/18 = the swell triple the fuse animates.
+    // creeper key 16 = the vanilla DATA_SWELL_DIR define, at the vanilla
+    // -1 default: the client steps its own swell progress by this
+    // direction byte, and a defuse direction lets the progress drain.
     if (type == entity::EntityTypeId::SKELETON ||
         type == entity::EntityTypeId::STRAY) {
         Meta::Entry charging;
@@ -1910,14 +1969,11 @@ std::shared_ptr<network::protocol::AddEntityPacket> buildMobAddPacket(
         charging.ival = 0;
         add->metadata.push_back(charging);
     } else if (type == entity::EntityTypeId::CREEPER) {
-        for (const uint8_t index :
-             {Meta::PROP_SWELL_DIR, Meta::PROP_SWELL, Meta::PROP_SWELL_OLD}) {
-            Meta::Entry swell;
-            swell.index = index;
-            swell.type = Meta::TYPE_BYTE;
-            swell.ival = 0;
-            add->metadata.push_back(swell);
-        }
+        Meta::Entry swell;
+        swell.index = Meta::PROP_SWELL_DIR;
+        swell.type = Meta::TYPE_BYTE;
+        swell.ival = -1;
+        add->metadata.push_back(swell);
     }
     return add;
 }
@@ -3460,6 +3516,24 @@ void runMobDeathEffects(World* w, int64_t eid, int32_t type,
     // Pure notification — deaths are not cancellable (cancel the damage
     // event carrying the lethal hit instead).
     event::EventManager::get().fire<event::entity::EntityDeathEvent>(eid, type, cause, damager);
+
+    // A dying creeper keeps its last swell data on the client for the
+    // whole death window (setMobDataBytes skips dying bodies). The client
+    // steps its own swell progress by the direction byte, so the reset
+    // carries the vanilla defuse direction (-1) — a 0 would freeze the
+    // client's swell at whatever the fuse reached, and the stuck swell
+    // blend is what drowned the death animation.
+    if (type == entity::EntityTypeId::CREEPER) {
+        using Meta = network::protocol::SetEntityDataPacket;
+        auto reset = std::make_shared<Meta>();
+        reset->eid = eid;
+        Meta::Entry entry;
+        entry.index = Meta::PROP_SWELL_DIR;
+        entry.type = Meta::TYPE_BYTE;
+        entry.ival = -1;
+        reset->entries.push_back(entry);
+        sendToChunkViewers(w, cx, cz, reset);
+    }
 
     for (const MobDropRow& d : kMobDrops) {
         if (d.type != type)
@@ -5663,6 +5737,227 @@ void World::tickFallingBlocks(uint64_t current_tick) {
                 it = falling_blocks_.erase(it);
             else
                 ++it;
+        }
+    }
+}
+
+void World::primeTntBlock(int32_t x, int32_t y, int32_t z) {
+    if (getBlockId(x, y, z) != block::TNT)
+        return;
+    setBlock(x, y, z, block::AIR, 0);
+    broadcastBlockUpdate(x, y, z);
+    // The reference toss: a small random horizontal drift plus the 0.2
+    // vertical pop off the block.
+    const double angle = ((double)std::rand() / ((double)RAND_MAX + 1.0) * 2.0 - 1.0) *
+                         6.28318530717958647692;
+    spawnPrimedTnt(x + 0.5, y, z + 0.5, 80, -std::sin(angle) * 0.02, 0.2,
+                   -std::cos(angle) * 0.02);
+    addSound(sound::TNTPrimeSound(Position((double)x + 0.5, (double)y, (double)z + 0.5)));
+}
+
+int World::createExplosion(double x, double y, double z, float power, bool breaksBlocks) {
+    Explosion boom(world::Position(x, y, z, shared_from_this()), power, breaksBlocks);
+    return boom.explode();
+}
+
+int64_t World::spawnPrimedTnt(double x, double y, double z, int fuseTicks, double vx,
+                              double vy, double vz) {
+    if (y < 0.0 || y > 255.0)
+        return -1;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        if (mobs_.size() >= cfg_.max_mobs)
+            return -1;
+    }
+    const int64_t eid = cursestone::Server::getInstance().allocateEid();
+
+    auto pk = std::make_shared<network::protocol::AddEntityPacket>();
+    pk->eid = eid;
+    pk->type = network::protocol::AddEntityPacket::TYPE_PRIMED_TNT;
+    pk->x = (float)x;
+    pk->y = (float)y;
+    pk->z = (float)z;
+    pk->speedX = (float)vx;
+    pk->speedY = (float)vy;
+    pk->speedZ = (float)vz;
+    pk->yaw = 0.0f;
+    pk->pitch = 0.0f;
+    sendToChunkViewers(this, (int32_t)std::floor(x) >> 4, (int32_t)std::floor(z) >> 4, pk);
+
+    auto body = std::make_unique<PrimedTntEntity>();
+    body->eid = eid;
+    body->x = x;
+    body->y = y;
+    body->z = z;
+    body->vx = vx;
+    body->vy = vy;
+    body->vz = vz;
+    body->lx = x;
+    body->ly = y;
+    body->lz = z;
+    // The AddEntityPacket already carries the spawn motion, so the first
+    // diff compares against it (not against zero).
+    body->lmx = vx;
+    body->lmy = vy;
+    body->lmz = vz;
+    body->fuse = fuseTicks;
+    std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+    primed_tnts_.emplace(eid, std::move(body));
+    return eid;
+}
+
+void World::tickPrimedTnts(uint64_t) {
+    std::vector<PrimedTntEntity*> snapshot;
+    {
+        std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+        snapshot.reserve(primed_tnts_.size());
+        for (auto& [_, t] : primed_tnts_) {
+            if (t && !t->taken)
+                snapshot.push_back(t.get());
+        }
+    }
+    if (snapshot.empty())
+        return;
+
+    for (PrimedTntEntity* t : snapshot) {
+        const int fcx = (int)std::floor(t->x) >> 4;
+        const int fcz = (int)std::floor(t->z) >> 4;
+        if (chunks_.getChunkIfLoaded(fcx, fcz) == nullptr)
+            continue; // Frozen while the chunk is away (the falling-block rule).
+
+        // Detonation: the body leaves the wire and the power-4 blast runs
+        // at the feet position, exactly like the reference PrimedTNT.
+        if (--t->fuse <= 0) {
+            t->taken = true;
+            sendRemoveEntity(this, t->eid);
+            world::Explosion boom(
+                world::Position(t->x, t->y, t->z, shared_from_this()), 4.0f);
+            boom.explode();
+            continue;
+        }
+
+        // Physics of the reference PrimedTNT: gravity 0.04, drag 0.02,
+        // ground bounce -0.5 vertical and 0.7 horizontal.
+        t->vy -= 0.04;
+
+        mcp_aabb_t bb = mcp_aabb_make(t->x - 0.49, t->y, t->z - 0.49, t->x + 0.49,
+                                      t->y + 0.98, t->z + 0.49);
+        mcp_aabb_t lookup = mcp_aabb_clone_move(bb, t->vx, t->vy, t->vz);
+        const std::vector<physics::BlockBox> boxes = collisionBoxes(lookup);
+
+        physics::MotionResult res = physics::sweep(bb, mcp_v3(t->vx, t->vy, t->vz), boxes);
+        t->x += res.motion.x;
+        t->y += res.motion.y;
+        t->z += res.motion.z;
+
+        if (res.clipped_x)
+            t->vx = 0.0;
+        if (res.clipped_z)
+            t->vz = 0.0;
+
+        t->vx *= 0.98;
+        t->vy *= 0.98;
+        t->vz *= 0.98;
+        if (res.on_ground) {
+            t->vy *= -0.5;
+            t->vx *= 0.7;
+            t->vz *= 0.7;
+        }
+
+        // The reference Entity::updateMovement cadence: the clients
+        // dead-reckon the body from the last SetEntityMotionPacket, so the
+        // motion rides the wire whenever it drifted past 0.05 (with one
+        // settle edge that lands the final near-zero velocity), and the
+        // absolute position corrects that dead reckoning whenever it
+        // drifted past 0.2 blocks. Without the motion sync the client copy
+        // keeps integrating the stale spawn velocity and sinks into the
+        // floor until the position corrections catch up.
+        const double dx = t->x - t->lx, dy = t->y - t->ly, dz = t->z - t->lz;
+        const bool moved = dx * dx + dy * dy + dz * dz > 0.04; // 0.2^2.
+
+        const double mdx = t->vx - t->lmx, mdy = t->vy - t->lmy, mdz = t->vz - t->lmz;
+        const double diff_motion = mdx * mdx + mdy * mdy + mdz * mdz;
+        const double motion_sq = t->vx * t->vx + t->vy * t->vy + t->vz * t->vz;
+        const bool motion_changed =
+            diff_motion > 0.0025 || // 0.05^2.
+            (diff_motion > 0.0001 && motion_sq <= 0.0001);
+
+        if (moved) {
+            t->lx = t->x;
+            t->ly = t->y;
+            t->lz = t->z;
+            auto mv = std::make_shared<network::protocol::MoveEntityPacket>();
+            mv->eid = t->eid;
+            mv->x = (float)t->x;
+            mv->y = (float)t->y;
+            mv->z = (float)t->z;
+            sendToChunkViewers(this, (int32_t)std::floor(t->x) >> 4,
+                               (int32_t)std::floor(t->z) >> 4, mv);
+        }
+        if (motion_changed) {
+            t->lmx = t->vx;
+            t->lmy = t->vy;
+            t->lmz = t->vz;
+            auto mt = std::make_shared<network::protocol::SetEntityMotionPacket>();
+            mt->entities.push_back({t->eid, (float)t->vx, (float)t->vy, (float)t->vz});
+            sendToChunkViewers(this, (int32_t)std::floor(t->x) >> 4,
+                               (int32_t)std::floor(t->z) >> 4, mt);
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+        for (auto it = primed_tnts_.begin(); it != primed_tnts_.end();) {
+            if (it->second && it->second->taken)
+                it = primed_tnts_.erase(it);
+            else
+                ++it;
+        }
+    }
+}
+
+void World::blastPushRecords(double x, double y, double z, double blast_size) {
+    if (blast_size <= 0.0)
+        return;
+    // The reference setMotion shove: each record's motion is overwritten
+    // with the (source -> record) direction scaled by the impact share, so
+    // the blast throws items, falling blocks and other primed bodies away
+    // from the crater. No packets here: the item, falling-block and TNT
+    // passes broadcast the changed motion on their own cadence.
+    const auto shove = [x, y, z, blast_size](double ex, double ey, double ez, double& vx,
+                                             double& vy, double& vz) {
+        const double dx = ex - x, dy = ey - y, dz = ez - z;
+        const double distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance > blast_size)
+            return;
+        const double impact = 1.0 - distance / blast_size;
+        const double len = distance > 1e-6 ? distance : 1.0;
+        vx = dx / len * impact;
+        vy = dy / len * impact;
+        vz = dz / len * impact;
+    };
+    {
+        std::lock_guard<std::mutex> lk(dropped_items_mtx_);
+        for (auto& [_, di] : dropped_items_) {
+            if (!di || di->taken)
+                continue;
+            shove(di->x, di->y, di->z, di->vx, di->vy, di->vz);
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(falling_blocks_mtx_);
+        for (auto& [_, fb] : falling_blocks_) {
+            if (!fb || fb->taken)
+                continue;
+            shove(fb->x, fb->y, fb->z, fb->vx, fb->vy, fb->vz);
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+        for (auto& [_, t] : primed_tnts_) {
+            if (!t || t->taken)
+                continue;
+            shove(t->x, t->y, t->z, t->vx, t->vy, t->vz);
         }
     }
 }

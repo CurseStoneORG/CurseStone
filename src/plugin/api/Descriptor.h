@@ -214,6 +214,8 @@ CS_DESC_ALIAS(World, "CS.World")
     XB(World, "setEntityHealth", Trusted, world_setentityhealth)                              \
     XB(World, "setEntityMaxHealth", Trusted, world_setentitymaxhealth)                        \
     XB(World, "damageEntity",    Trusted, world_damageentity)                                 \
+    XB(World, "createExplosion", Trusted, world_createexplosion)                              \
+    XB(World, "spawnPrimedTnt",  Sandbox, world_spawnprimedtnt)                               \
     XB(World, "afterTicks",      Sandbox, world_afterticks)                                   \
     X(World, "blockId",          Sandbox, int32_t,  (int32_t x, int32_t y, int32_t z),        getBlockId) \
     X(World, "time",             Sandbox, int32_t,  (),                                       time) \

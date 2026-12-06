@@ -49,6 +49,8 @@ enum class DamageCause {
     VOID = 10,       // Falling into the void.
     PROJECTILE = 11, // Projectile damage; used as a fallback if the shooter is offline.
     MAGIC = 12,      // Potion damage, such as poison, wither, or harming.
+    ENTITY_EXPLOSION = 13, // Damage from an entity-sourced blast (TNT, creeper).
+    BLOCK_EXPLOSION = 14,  // Damage from a block-sourced blast (bed in the Nether).
 };
 
 // Modifier indexes of the reference damage model. Additive modifiers

@@ -195,6 +195,22 @@ struct CS_API FallingBlockEntity {
     bool taken = false; // Removed on the next cleanup pass.
 };
 
+/// @brief Server-side primed TNT body: the fuse counts down while the
+///        body integrates its own physics; reaching zero detonates a
+///        power-4 blast and removes the body.
+struct CS_API PrimedTntEntity {
+    int64_t eid = 0;
+    double x = 0.0, y = 0.0, z = 0.0; // Entity position (feet).
+    double vx = 0.0, vy = 0.0, vz = 0.0;
+    // Last position broadcast to clients.
+    double lx = 0.0, ly = 0.0, lz = 0.0;
+    // Last motion broadcast to clients, so SetEntityMotionPacket only
+    // goes out when the velocity actually drifted (the DroppedItem shape).
+    double lmx = 0.0, lmy = 0.0, lmz = 0.0;
+    int fuse = 80;      ///< Ticks left before the detonation.
+    bool taken = false; ///< Removed on the next cleanup pass.
+};
+
 // Server-side record of a mob. The struct carries only identity,
 // position and the chunk index: all per-mob dynamic state (AI goals,
 // intent, physics) lives in entity/ai/'s MobBrain, keyed by eid. The
@@ -1048,6 +1064,52 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // Updates falling-block physics, landing, damage, sounds, and cleanup.
     void tickFallingBlocks(uint64_t current_tick);
 
+    /// @brief Spawns a primed TNT body and streams it to the chunk viewers.
+    ///
+    /// The body falls with gravity, bounces on landing and detonates a
+    /// power-4 blast when the fuse reaches zero.
+    ///
+    /// @param x, y, z The feet position of the body (block bottom, centered
+    ///                on the block for vanilla ignition).
+    /// @param fuseTicks Ticks before the detonation (vanilla ignition = 80).
+    /// @param vx, vy, vz The initial motion.
+    /// @return The runtime entity id, or -1 when the spawn limit was hit.
+    int64_t spawnPrimedTnt(double x, double y, double z, int fuseTicks, double vx = 0.0,
+                           double vy = 0.0, double vz = 0.0);
+
+    /// @brief Ticks the primed TNT bodies: fuse countdown, physics, move
+    ///        broadcast and detonation. Driven from tick().
+    void tickPrimedTnts(uint64_t current_tick);
+
+    /// @brief Overwrites the motion of every dropped item, falling block
+    ///        and primed TNT inside the blast radius with the reference
+    ///        setMotion shove (direction from the source, scaled by the
+    ///        impact share). Their own tick passes broadcast the change.
+    /// @param x, y, z The blast center.
+    /// @param blastSize Twice the blast power, the reference shove radius.
+    void blastPushRecords(double x, double y, double z, double blastSize);
+
+    /// @brief The vanilla ignition of one TNT block: swaps the block to
+    ///        air, spawns the primed body with the reference toss motion
+    ///        and 80-tick fuse, and plays the fuse hiss. No-op for a cell
+    ///        that is not TNT.
+    ///
+    /// Internal: the flint-and-steel path and the redstone power update
+    /// call it; plugins prime through spawnPrimedTnt instead.
+    void primeTntBlock(int32_t x, int32_t y, int32_t z);
+
+    /// @brief Runs a full blast at (x, y, z) in this world: the
+    ///        cancellable EntityExplosionEvent, resistance-gated block
+    ///        removal with the yield drops, the entity damage/knockback
+    ///        pass, and the client blast packet.
+    /// @param x, y, z The blast center.
+    /// @param power The blast radius in blocks (vanilla TNT = 4).
+    /// @param breaksBlocks False keeps the damage and the client blast
+    ///        while leaving every block intact.
+    /// @return The count of blocks destroyed.
+    int createExplosion(double x, double y, double z, float power,
+                        bool breaksBlocks = true);
+
     // Converts unsupported sand, gravel, or anvils into falling entities.
     void checkFallingSupport(int32_t x, int32_t y, int32_t z);
 
@@ -1272,6 +1334,10 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // Falling blocks indexed by runtime entity ID.
     std::unordered_map<int64_t, std::unique_ptr<FallingBlockEntity>> falling_blocks_;
     mutable std::mutex falling_blocks_mtx_;
+
+    // Primed TNT bodies indexed by runtime entity ID.
+    std::unordered_map<int64_t, std::unique_ptr<PrimedTntEntity>> primed_tnts_;
+    mutable std::mutex primed_tnts_mtx_;
 
     // Floating texts indexed by runtime entity ID (the carrier's id).
     // particle::FloatingTextParticle owns the wire state and the viewer

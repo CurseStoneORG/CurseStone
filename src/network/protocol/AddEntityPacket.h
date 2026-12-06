@@ -54,6 +54,7 @@ class CS_API AddEntityPacket : public DataPacket {
     static constexpr int32_t TYPE_ARROW = 80;
     static constexpr int32_t TYPE_THROWN_POTION = 86;
     static constexpr int32_t TYPE_FALLING_BLOCK = 66;
+    static constexpr int32_t TYPE_PRIMED_TNT = 65;
     // Thrown experience bottle (ExperiencePotion::getEntityTypeId @ 0x00c1c0cc)
     // and XP orb (ExperienceOrb::getEntityTypeId @ 0x00be8730).
     static constexpr int32_t TYPE_EXP_BOTTLE = 68;

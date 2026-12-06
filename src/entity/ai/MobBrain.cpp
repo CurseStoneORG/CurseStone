@@ -83,8 +83,15 @@ void MobBrain::newServerAiStep(World* world, world::MobEntity& record,
         pose_sync_.charging = host_.targetEid() != 0;
     goals_.tick(host_);
     navigation_.tick();
-    if (type_ == mobs::Creeper::kId)
+    if (type_ == mobs::Creeper::kId) {
+        // A fresh hit drops the swell direction for the damage-immunity
+        // window: the client model blends the swell color over the body
+        // while the swell data rides high, and that blend covers the hurt
+        // tint — defusing here lets the EntityEvent hurt flash render.
+        if (tick - record.last_hurt_tick < 10)
+            host_.setSwellDir(-1);
         creeperServerStep();
+    }
     host_.setMoveTick(false);
     move_control_.tick();
     look_control_.tick();
@@ -100,9 +107,8 @@ void MobBrain::newServerAiStep(World* world, world::MobEntity& record,
 void MobBrain::creeperServerStep() {
     // Era Creeper swell: the direction arms the fuse, 30 ticks
     // detonates. The actuation performs the explosion + removal when the
-    // flag lands, and broadcasts the swell data keys the client model
-    // scales/flash-renders from (keys 16 dir / 17 swell / 18 previous).
-    host_.prevSwellTime = host_.swellTime;
+    // flag lands, and broadcasts the swell direction byte the client
+    // steps its own swell progress by.
     if (host_.getSwellDir() > 0) {
         if (host_.swellTime == 0) {
             // (the era played random.fuse here; the server has no mob

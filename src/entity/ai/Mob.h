@@ -224,7 +224,6 @@ class CS_API Mob {
     int32_t getSwellDir() const { return swell_dir_; }
     void setSwellDir(int32_t dir) { swell_dir_ = dir; }
     int32_t swellTime = 0;    ///< Era Creeper::swellTime (0..30).
-    int32_t prevSwellTime = 0; ///< Era prevSwellTime (render smoothing).
 
     // ---- Control accessors (the era Mob::getXxxControl) ----
     /// @brief The brain wires these before the first AI tick; they stay
