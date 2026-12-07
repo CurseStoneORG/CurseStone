@@ -84,6 +84,7 @@ jobs:
             echo "SDK unchanged for ${{ inputs.version }}; nothing to push."
             exit 0
           fi
-          git commit -m "feat: Sync SDK to CurseStone ${{ inputs.version }}" \
-            --author="Dr1xyDev <kilianmbappemessiento@gmail.com>"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "feat: Sync SDK to CurseStone ${{ inputs.version }}"
           git push origin sdk-sync

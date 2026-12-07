@@ -234,7 +234,6 @@ jobs:
   notify-bridge:
     name: Sync the SDK to PHP-Bridge
     needs: [publish]
-    continue-on-error: true
     uses: ./.github/workflows/update-phpbridge.yml
     with:
       version: ${{ inputs.version }}
