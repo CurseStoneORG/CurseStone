@@ -318,9 +318,9 @@ bool Server::loadConfig() {
     // Config detail rides DEBUG: the Diagnostic Engine keeps the normal
     // boot console minimal; `settings.debug-mode: true` reveals everything.
     // The identity line that used to be a boot banner lives here now so the
-    // normal log never repeats what "Starting server in CurseStone vX" said.
+    // normal log never repeats what "Starting server in CurseStone API X" said.
     utils::MainLogger::get().debug(
-        std::string(CURSESTONE_NAME) + " v" + CURSESTONE_API + " — Minecraft PE " +
+        std::string(CURSESTONE_NAME) + " API " + CURSESTONE_API + " — Minecraft PE " +
         MINECRAFT_VERSION + ", protocol " + std::to_string(PROTOCOL_VERSION));
     utils::MainLogger::get().debug(
         "Debug mode: " + std::string(debug_mode_ ? "enabled" : "disabled") +
@@ -946,7 +946,7 @@ void Server::start(const std::string& dataPath) {
     std::error_code ec;
     std::filesystem::create_directories(dataPath_, ec);
 
-    DiagEngine::stage(std::string("Starting server in ") + CURSESTONE_NAME + " v" +
+    DiagEngine::stage(std::string("Starting server in ") + CURSESTONE_NAME + " API " +
                       CURSESTONE_API + "...");
 
     // Initialize logging before loading configuration.

@@ -46,7 +46,10 @@
 #include "math/Vector3.h"
 #include "math/AxisAlignedBB.h"
 
-// CurseStone version information.
+// The single version constant of the tree: the CurseStone release version
+// and the plugin API version are one and the same number. CMake derives
+// the project version from this define and every versioned surface (the
+// C API table, plugin descriptor stamping, /version) reads it here.
 #define CURSESTONE_API "2.0.0"
 #define CURSESTONE_NAME "CurseStone"
 

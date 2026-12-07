@@ -21,7 +21,22 @@
  *
 ]]
 cmake_minimum_required(VERSION 3.20)
-project(CurseStone VERSION 1.0.4 LANGUAGES C CXX) # C is kept for third_party/lua
+project(CurseStone LANGUAGES C CXX) # C is kept for third_party/lua
+
+# ---- Version ----
+# CURSESTONE_API (src/CurseStone.h) is the single version constant of the
+# tree: the CurseStone release version and the plugin API version are the
+# same number, published through the plugin API surface. The project
+# derives PROJECT_VERSION from that define, so the shared-library version,
+# the installed find_package() compatibility and the API header cannot
+# drift apart.
+file(STRINGS "${CMAKE_SOURCE_DIR}/src/CurseStone.h" _cs_api_def
+    REGEX "^#define CURSESTONE_API ")
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" PROJECT_VERSION "${_cs_api_def}")
+if(NOT PROJECT_VERSION)
+    message(FATAL_ERROR
+        "CURSESTONE_API with a major.minor.patch version not found in src/CurseStone.h")
+endif()
 
 # ---- Language standards ----
 # C20/C23 (c2x) for RakLib / NBT / Binary / math / chunk data structs.

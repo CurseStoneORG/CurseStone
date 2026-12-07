@@ -6,7 +6,7 @@
 set(CurseStone_ABI_HASH "")
 
 # CurseStoneConfig.cmake — consumed by external plugin projects:
-#   find_package(CurseStone 1.0 REQUIRED)
+#   find_package(CurseStone 2.0 REQUIRED)
 #   target_link_libraries(MyPlugin PRIVATE cursestone::sdk)
 # The exported target carries include/cursestone/ and the CS_API ABI of
 # the release this package was generated from.
