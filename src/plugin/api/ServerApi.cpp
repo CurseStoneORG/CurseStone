@@ -93,6 +93,18 @@ std::vector<cursestone::Player*> Server::getOnlinePlayers() const {
     return out;
 }
 
+PlayerSkin Server::getSkin(const std::string& name) const {
+    // Case-insensitive resolution (getPlayerExact) keeps the facade on
+    // the same lookup the Lua player surface is defined on; the pair is
+    // copied so the result outlives the player object without the
+    // lifetime caveats of cursestone::PlayerSkinView.
+    cursestone::Player* p = raw_->getPlayerExact(name);
+    if (!p)
+        return PlayerSkin{};
+    const auto skin = p->getPlayerSkin();
+    return PlayerSkin{std::string(skin.id), std::string(skin.data)};
+}
+
 void Server::broadcast(const std::string& msg) const {
     raw_->broadcastMessage(msg);
 }
