@@ -57,6 +57,7 @@ int player_setRotation(lua_State* L);
 int player_setMotion(lua_State* L);
 int player_playSound(lua_State* L);
 int player_kill(lua_State* L);
+int player_getSkin(lua_State* L);
 
 // ---- DataApi (global `data`) -------------------------------------------
 int data_read(lua_State* L);

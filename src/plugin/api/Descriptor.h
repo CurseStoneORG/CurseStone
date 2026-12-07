@@ -90,7 +90,8 @@ CS_DESC_GLOBAL(PlayerApi, "player")
     XB(PlayerApi, "setRotation",    Trusted, player_setRotation)                              \
     XB(PlayerApi, "setMotion",      Trusted, player_setMotion)                               \
     XB(PlayerApi, "playSound",      Sandbox, player_playSound)                                \
-    XB(PlayerApi, "kill",           Trusted, player_kill)
+    XB(PlayerApi, "kill",           Trusted, player_kill)                                     \
+    XB(PlayerApi, "getSkin",        Sandbox, player_getSkin)
 
 // ---- Scheduler (global `scheduler`) ----
 CS_DESC_GLOBAL(Scheduler, "scheduler")
