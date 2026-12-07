@@ -1031,6 +1031,35 @@ class CS_API World : public std::enable_shared_from_this<World> {
     std::vector<MobEntity*> mobs();
     size_t mobCount();
 
+    /// @brief Live entity counts by storage family.
+    ///
+    /// The families mirror the world's per-entity registries; each count
+    /// is taken under its own registry lock (the locks are never nested).
+    struct CS_API EntityCounts {
+        size_t mobs = 0;           // Standing mobs (mobCount()).
+        size_t droppedItems = 0;   // Dropped item entities on the ground.
+        size_t projectiles = 0;    // Arrows, splash potions, thrown XP bottles.
+        size_t xpOrbs = 0;         // Experience orbs.
+        size_t physics = 0;        // Falling blocks and primed TNT.
+        size_t floatingTexts = 0;  // Floating text carriers.
+        size_t pluginEntities = 0; // Plugin entity registry objects.
+
+        /// @brief Sum of every family: the world's live entity population.
+        size_t total() const {
+            return mobs + droppedItems + projectiles + xpOrbs + physics +
+                   floatingTexts + pluginEntities;
+        }
+    };
+
+    /// @brief Snapshot of the live entity counts of this world.
+    /// @return Per-family counts over every entity registry.
+    EntityCounts entityCounts();
+
+    /// @brief Number of tile entities (block entities such as chests,
+    /// furnaces and signs) currently registered in this world.
+    /// @return The tile registry size.
+    size_t tileCount();
+
     // Sends AddEntityPacket for every mob in the chunk that @p viewer has
     // not received yet. Called when a chunk streams to a player, so
     // viewers that arrive later (join, walk-in) still see the mobs. The

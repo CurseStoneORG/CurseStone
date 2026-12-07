@@ -3002,6 +3002,56 @@ size_t World::mobCount() {
     return mobs_.size();
 }
 
+World::EntityCounts World::entityCounts() {
+    EntityCounts c;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        c.mobs = mobs_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(dropped_items_mtx_);
+        c.droppedItems = dropped_items_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(arrows_mtx_);
+        c.projectiles = arrows_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(splash_potions_mtx_);
+        c.projectiles += splash_potions_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(xp_bottles_mtx_);
+        c.projectiles += xp_bottles_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(xp_orbs_mtx_);
+        c.xpOrbs = xp_orbs_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(falling_blocks_mtx_);
+        c.physics = falling_blocks_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(primed_tnts_mtx_);
+        c.physics += primed_tnts_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(floating_texts_mtx_);
+        c.floatingTexts = floating_texts_.size();
+    }
+    {
+        std::lock_guard<std::mutex> lk(plugin_objs_mtx_);
+        c.pluginEntities = plugin_objects_.size();
+    }
+    return c;
+}
+
+size_t World::tileCount() {
+    std::lock_guard<std::mutex> lk(tiles_mtx_);
+    return tiles_.size();
+}
+
 // ============================================================================
 // Mob persistence — mobs are chunk state, exactly like blocks and tile
 // entities. The world's mobs_ map is the runtime authority for RESIDENT

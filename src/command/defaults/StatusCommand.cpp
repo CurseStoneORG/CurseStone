@@ -103,6 +103,18 @@ const std::string& msColor(double ms) {
     return TC::RED;
 }
 
+// Cap gauge color for the entity meter: the mob figure is metered against
+// the world's max-mobs ceiling, colored like the other gauges (fill ratio
+// under half is healthy, near-full is red).
+const std::string& capColor(size_t used, size_t cap) {
+    size_t pct = cap > 0 ? used * 100 / cap : 0;
+    if (pct < 50)
+        return TC::GREEN;
+    if (pct < 80)
+        return TC::YELLOW;
+    return TC::RED;
+}
+
 // Reading /proc blocks on I/O, so the RSS value is reused for a short time. Main thread only.
 int64_t cachedRssKB() {
     using Clock = std::chrono::steady_clock;
@@ -182,8 +194,26 @@ std::vector<std::string> buildStatusLines() {
                         fixed2(w->avgTickMs()) + " ms" + G + " avg, " + W +
                         fixed2(w->lastTickMs()) + " ms" + G + " last | light " + W +
                         fixed2(w->avgLightMs()) + " ms" + G + " | chunks " + W +
-                        std::to_string(w->chunks().count()) + G + " | players " + W +
+                        std::to_string(w->chunks().count()) + G + " | tiles " + W +
+                        std::to_string(w->tileCount()) + G + " | players " + W +
                         std::to_string(inWorld) + TC::RESET);
+
+        // Entity meter: the breakdown mirrors the world's per-entity
+        // registries, and the mob figure is metered against the max-mobs
+        // ceiling (the only configured entity cap).
+        const auto ec = w->entityCounts();
+        const size_t mobCap = w->config().max_mobs;
+        std::string mobs = std::to_string(ec.mobs);
+        if (mobCap > 0)
+            mobs += "/" + std::to_string(mobCap);
+        lines.push_back(G + "  " + W + w->name() + G + " entities: " + W +
+                        std::to_string(ec.total()) + G + " (mobs " + capColor(ec.mobs, mobCap) +
+                        mobs + G + ", items " + W + std::to_string(ec.droppedItems) + G +
+                        ", projectiles " + W + std::to_string(ec.projectiles) + G + ", xp " + W +
+                        std::to_string(ec.xpOrbs) + G + ", physics " + W +
+                        std::to_string(ec.physics) + G + ", fx " + W +
+                        std::to_string(ec.floatingTexts) + G + ", plugin " + W +
+                        std::to_string(ec.pluginEntities) + G + ")" + TC::RESET);
     }
 
     // Save pipeline section. The old /status answered "how many chunks
