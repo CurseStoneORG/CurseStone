@@ -696,10 +696,23 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // a mob without effects costs nothing but one empty-map check per tick.
     // Storage lives here instead of inside MobEntity so the hot mob struct
     // keeps its layout and the effects stay behind their own mutex.
-    void addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e);
+    /**
+     * @brief Applies an effect to a mob with the vanilla replacement rule.
+     *
+     * Fires a cancellable EntityEffectEvent first. Instant effects land
+     * immediately; the rest tick through tickMobEffects.
+     *
+     * @param eid The mob runtime id.
+     * @param e The effect to apply.
+     * @return True when the effect was stored or replaced a running one;
+     * false for an unknown or dying mob, a cancelled event, or an effect
+     * that is not stronger than the running one.
+     */
+    bool addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e);
     void tickMobEffects(uint64_t current_tick);
     /**
-     * @brief Removes one active effect from a mob and tells its viewers.
+     * @brief Removes one active effect from a mob, tells its viewers and
+     * fires EntityEffectRemoveEvent.
      *
      * @param eid The mob runtime id.
      * @param id The effect id to remove.
@@ -708,7 +721,8 @@ class CS_API World : public std::enable_shared_from_this<World> {
     bool removeMobEffect(int64_t eid, uint8_t id);
 
     /**
-     * @brief Removes every active effect from a mob and tells its viewers.
+     * @brief Removes every active effect from a mob, tells its viewers and
+     * fires EntityEffectRemoveEvent for each one.
      *
      * @param eid The mob runtime id.
      */
