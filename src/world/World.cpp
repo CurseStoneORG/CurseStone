@@ -5472,6 +5472,73 @@ void World::tickMobEffects(uint64_t current_tick) {
     }
 }
 
+bool World::removeMobEffect(int64_t eid, uint8_t id) {
+    int32_t cx = 0, cz = 0;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        auto it = mobs_.find(eid);
+        if (it == mobs_.end() || !it->second)
+            return false;
+        cx = it->second->cx;
+        cz = it->second->cz;
+    }
+    std::lock_guard<std::mutex> lk(mob_effects_mtx_);
+    auto it = mob_effects_.find(eid);
+    if (it == mob_effects_.end())
+        return false;
+    auto& vec = it->second;
+    for (auto vit = vec.begin(); vit != vec.end(); ++vit) {
+        if ((uint8_t)(*vit)->id() != id)
+            continue;
+        vec.erase(vit);
+        sendMobEffectToViewers(eid, cx, cz, entity::Effect::create(id, 0, 0),
+                               network::protocol::MobEffectPacket::EVENT_REMOVE);
+        broadcastMobPotionColor(eid, cx, cz, vec);
+        if (vec.empty())
+            mob_effects_.erase(it);
+        return true;
+    }
+    return false;
+}
+
+void World::clearMobEffects(int64_t eid) {
+    int32_t cx = 0, cz = 0;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        auto it = mobs_.find(eid);
+        if (it == mobs_.end() || !it->second)
+            return;
+        cx = it->second->cx;
+        cz = it->second->cz;
+    }
+    std::vector<std::shared_ptr<entity::Effect>> removed;
+    {
+        std::lock_guard<std::mutex> lk(mob_effects_mtx_);
+        auto it = mob_effects_.find(eid);
+        if (it == mob_effects_.end())
+            return;
+        removed = std::move(it->second);
+        mob_effects_.erase(it);
+    }
+    for (const auto& e : removed) {
+        sendMobEffectToViewers(eid, cx, cz, entity::Effect::create((uint8_t)e->id(), 0, 0),
+                               network::protocol::MobEffectPacket::EVENT_REMOVE);
+    }
+    broadcastMobPotionColor(eid, cx, cz, {});
+}
+
+std::vector<entity::Effect> World::mobEffects(int64_t eid) {
+    std::vector<entity::Effect> out;
+    std::lock_guard<std::mutex> lk(mob_effects_mtx_);
+    auto it = mob_effects_.find(eid);
+    if (it == mob_effects_.end())
+        return out;
+    for (const auto& e : it->second)
+        if (e && !e->isExpired())
+            out.push_back(*e);
+    return out;
+}
+
 float World::mobHealth(int64_t eid) {
     std::lock_guard<std::mutex> lk(mobs_mtx_);
     auto it = mobs_.find(eid);

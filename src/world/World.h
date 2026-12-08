@@ -698,6 +698,29 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // keeps its layout and the effects stay behind their own mutex.
     void addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e);
     void tickMobEffects(uint64_t current_tick);
+    /**
+     * @brief Removes one active effect from a mob and tells its viewers.
+     *
+     * @param eid The mob runtime id.
+     * @param id The effect id to remove.
+     * @return True when the mob had that effect.
+     */
+    bool removeMobEffect(int64_t eid, uint8_t id);
+
+    /**
+     * @brief Removes every active effect from a mob and tells its viewers.
+     *
+     * @param eid The mob runtime id.
+     */
+    void clearMobEffects(int64_t eid);
+
+    /**
+     * @brief Snapshots the active effects of a mob.
+     *
+     * @param eid The mob runtime id.
+     * @return A copy of each non-expired effect; empty for unknown mobs.
+     */
+    std::vector<entity::Effect> mobEffects(int64_t eid);
     // Combined Speed/Slowness movement factor for a mob's real motion
     // (the vanilla Mob::_addSpeedBonus attribute-modifier behaviour):
     // x(1 + 0.2*(amp+1)) per Speed level and x max(0, 1 - 0.15*(amp+1))
