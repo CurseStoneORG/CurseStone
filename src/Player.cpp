@@ -45,6 +45,7 @@
 #include "nbt/tag/DoubleTag.h"
 #include "nbt/tag/FloatTag.h"
 #include "nbt/tag/ListTag.h"
+#include "nbt/tag/StringTag.h"
 #include "nbt/tag/Tag.h"
 #include "item/ItemNbt.h"
 #include "utils/CRaii.h"
@@ -699,7 +700,13 @@ void Player::saveData() {
     // the same condition Genisys uses for its Skin compound.
     if (!cfg_.skin_data.empty()) {
         cursestone::nbt::Tag* skin = new cursestone::nbt::CompoundTag("Skin");
-        cursestone::nbt::set_string(skin, "Data", cfg_.skin_data.c_str());
+        // Skin blobs are binary RGBA that usually start on a transparent
+        // pixel, so the value goes in through the length-based StringTag
+        // constructor: the const char* path stops at the first 0x00 byte.
+        utils::TagGuard skin_data(new cursestone::nbt::StringTag(
+            cfg_.skin_data.data(), cfg_.skin_data.size()));
+        if (cursestone::nbt::set(skin, "Data", skin_data.get()))
+            skin_data.release();
         cursestone::nbt::set_string(skin, "Name", cfg_.skin_id.c_str());
         cursestone::nbt::set(root, "Skin", skin);
     }
