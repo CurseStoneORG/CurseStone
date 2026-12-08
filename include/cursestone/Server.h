@@ -47,6 +47,19 @@ namespace cs {
 
 class Plugin;
 
+/**
+ * @brief A copied-out skin pair: the skin identifier plus the raw RGBA
+ *        bytes the login packet decoded.
+ *
+ * @details Unlike cursestone::PlayerSkinView (a view into the player's
+ *          own storage), both fields are value copies, so the result
+ *          stays valid after the call without lifetime caveats.
+ */
+struct CS_API PlayerSkin {
+    std::string id;   ///< The skin's identifier (e.g. "Standard_Custom").
+    std::string data; ///< The raw RGBA skin bytes (64x32x4 or 64x64x4).
+};
+
 class CS_API Server {
   public:
     /** @brief Not constructed by plugins: Plugin::getServer() hands it out. */
@@ -84,6 +97,15 @@ class CS_API Server {
     cursestone::Player* getPlayer(const std::string& name) const;
     /** @brief Snapshot of every online player (safe across ticks). */
     std::vector<cursestone::Player*> getOnlinePlayers() const;
+    /**
+     * @brief The online player's skin pair, copied out of the player's
+     *        own storage so it stays valid after the call.
+     * @param name Player name, matched case-insensitively like the Lua
+     *        player surface.
+     * @return The skin pair; both strings empty when no online player
+     *         answers to that name.
+     */
+    PlayerSkin getSkin(const std::string& name) const;
 
     // ---- inter-plugin (F7) ----
     /** @brief The LIVE class-based plugin with that name (case-sensitive,

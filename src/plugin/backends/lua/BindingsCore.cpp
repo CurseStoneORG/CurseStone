@@ -56,6 +56,9 @@
 //   player.getNameTag(name)           nametag actual (nil si no existe)
 //   player.setDisplayName(name, dn)   nombre SOLO para el chat
 //   player.getDisplayName(name)       display name actual (nil si no)
+//   player.getSkin(name)              the player's { id, data } skin pair,
+//                                     data = the raw RGBA bytes
+//                                     (nil when the player is not online)
 //   player.setPermission(name, node, v) concede/niega a node of permiso
 //                                     in memory (false if not exists the player)
 //   player.hasPermission(name, node)  has that node? (false if missing)
@@ -441,6 +444,25 @@ int player_getDisplayName(lua_State* L) {
         return 1;
     }
     lua_pushstring(L, p->getDisplayName().c_str());
+    return 1;
+}
+
+// getSkin(name) -> { id, data } | nil. The player's own skin pair: id is
+// the login SkinId string, data the raw RGBA blob (64x32x4 or 64x64x4)
+// carried byte-exactly inside a Lua string, embedded 0x00 bytes included.
+// nil when the player is not online.
+int player_getSkin(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const auto skin = p->getPlayerSkin();
+    lua_createtable(L, 0, 2);
+    lua_pushlstring(L, skin.id.data(), skin.id.size());
+    lua_setfield(L, -2, "id");
+    lua_pushlstring(L, skin.data.data(), skin.data.size());
+    lua_setfield(L, -2, "data");
     return 1;
 }
 
