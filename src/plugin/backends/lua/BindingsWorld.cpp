@@ -910,7 +910,9 @@ int world_getentityskin(lua_State* L) {
     lua_createtable(L, 0, 2);
     lua_pushstring(L, h->skinId().c_str());
     lua_setfield(L, -2, "id");
-    lua_pushstring(L, h->skinData().c_str());
+    // Skin blobs are binary RGBA and embed 0x00 bytes, so the value
+    // crosses to Lua with its length, never as a C string.
+    lua_pushlstring(L, h->skinData().data(), h->skinData().size());
     lua_setfield(L, -2, "data");
     return 1;
 }
@@ -921,14 +923,16 @@ int world_setentityskin(lua_State* L) {
     WORLD_OR_NIL();
     lua_Integer id = luaL_checkinteger(L, 2);
     const char* skinId = luaL_checkstring(L, 3);
-    const char* skinData = luaL_checkstring(L, 4);
+    size_t skinLen = 0;
+    // Same binary blob: read the argument with its length.
+    const char* skinData = luaL_checklstring(L, 4, &skinLen);
     auto obj = w->entityObject((int64_t)id);
     auto* h = obj ? dynamic_cast<entity::Human*>(obj.get()) : nullptr;
     if (!h) {
         lua_pushboolean(L, 0);
         return 1;
     }
-    h->setSkin(skinId, skinData);
+    h->setSkin(skinId, std::string(skinData, skinLen));
     lua_pushboolean(L, 1);
     return 1;
 }
