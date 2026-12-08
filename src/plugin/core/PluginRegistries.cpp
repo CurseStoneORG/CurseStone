@@ -233,6 +233,15 @@ const char* PluginRegistries::effectName(int32_t id) const {
     return nullptr;
 }
 
+std::vector<std::pair<int32_t, std::string>> PluginRegistries::customEffects() const {
+    std::vector<std::pair<int32_t, std::string>> out;
+    std::lock_guard<std::mutex> lk(mtx_);
+    out.reserve(effects_.size());
+    for (const auto& e : effects_)
+        out.emplace_back(e.id, e.name);
+    return out;
+}
+
 // ---- inter-plugin services ----
 
 bool PluginRegistries::registerService(void* owner, std::string name,

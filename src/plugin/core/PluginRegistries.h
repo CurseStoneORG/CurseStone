@@ -140,6 +140,8 @@ class CS_API PluginRegistries {
     bool isValidEffectId(int32_t id) const;
     /** @brief Effect display name for an id (registry or built-in), or nullptr. */
     const char* effectName(int32_t id) const;
+    /** @brief Snapshot of every registered custom effect as (id, name). */
+    std::vector<std::pair<int32_t, std::string>> customEffects() const;
 
     // ---- inter-plugin services (F7) ----
     /** @brief Exports a named service owned by @p owner; false on collision. */

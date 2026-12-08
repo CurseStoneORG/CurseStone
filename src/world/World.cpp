@@ -94,6 +94,8 @@
 #include "event/entity/EntityDamageEvent.h"
 #include "event/entity/EntityDamageByEntityEvent.h"
 #include "event/entity/EntityDeathEvent.h"
+#include "event/entity/EntityEffectEvent.h"
+#include "event/entity/EntityEffectRemoveEvent.h"
 #include "event/entity/ProjectileHitEvent.h"
 #include "event/world/WeatherChangeEvent.h"
 #include "event/entity/EntitySpawnEvent.h"
@@ -5303,17 +5305,26 @@ void World::broadcastMobPotionColor(int64_t eid, int32_t cx, int32_t cz,
 // Apply an effect to a mob with the vanilla replacement rule (the same
 // MobEffectInstance::update semantics as Living::addEffect). Instant
 // effects land immediately; everything else ticks through tickMobEffects.
-void World::addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e) {
+// The cancellable EntityEffectEvent fires first, with no lock held.
+bool World::addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e) {
     if (!e || e->isExpired())
-        return;
-    int32_t cx = 0, cz = 0;
+        return false;
+    int32_t cx = 0, cz = 0, type = 0;
     {
         std::lock_guard<std::mutex> lk(mobs_mtx_);
         auto it = mobs_.find(eid);
         if (it == mobs_.end() || !it->second || it->second->death_tick != 0)
-            return;
+            return false;
         cx = it->second->cx;
         cz = it->second->cz;
+        type = it->second->type;
+    }
+    {
+        event::entity::EntityEffectEvent ev(eid, type, (int32_t)e->id(), (int32_t)e->duration(),
+                                            (int32_t)e->amplifier());
+        event::EventManager::get().call(ev);
+        if (ev.isCancelled())
+            return false;
     }
     uint8_t id = (uint8_t)e->id();
     bool added = false;
@@ -5324,12 +5335,12 @@ void World::addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e) {
             if ((uint8_t)cur->id() != id)
                 continue;
             if (e->amplifier() < cur->amplifier())
-                return; // Weaker amplifier: vanilla keeps the running effect.
+                return false; // Weaker amplifier: vanilla keeps the running effect.
             if (e->amplifier() == cur->amplifier() &&
                 e->duration() <= cur->duration()) {
                 sendMobEffectToViewers(eid, cx, cz, *cur,
                                        network::protocol::MobEffectPacket::EVENT_MODIFY);
-                return;
+                return false;
             }
             cur = e;
             added = true;
@@ -5346,7 +5357,7 @@ void World::addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e) {
             broadcastMobPotionColor(eid, cx, cz, vec);
         }
     }
-    if (added && entity::Effect::isInstant(id)) {
+    if (entity::Effect::isInstant(id)) {
         int level = e->amplifier() + 1;
         if (id == entity::EFF_INSTANT_HEALTH) {
             healMob(eid, 4.0f * level);
@@ -5354,6 +5365,7 @@ void World::addMobEffect(int64_t eid, std::shared_ptr<entity::Effect> e) {
             damageMob(eid, 6.0f * level, nullptr, event::entity::DamageCause::MAGIC);
         }
     }
+    return true;
 }
 
 // Combined Speed/Slowness movement factor for a mob's real motion. The
@@ -5391,7 +5403,14 @@ void World::tickMobEffects(uint64_t current_tick) {
         int64_t eid;
         uint8_t id;
     };
+    struct Ended {
+        int64_t eid;
+        int32_t type;
+        uint8_t id;
+        int32_t amplifier;
+    };
     std::vector<Periodic> periodic;
+    std::vector<Ended> ended;
     {
         std::lock_guard<std::mutex> lk(mob_effects_mtx_);
         for (auto it = mob_effects_.begin(); it != mob_effects_.end();) {
@@ -5410,11 +5429,11 @@ void World::tickMobEffects(uint64_t current_tick) {
                 continue;
             }
             bool changed = false;
-            std::vector<uint8_t> expired_here;
+            std::vector<std::pair<uint8_t, int32_t>> expired_here;
             for (auto vit = vec.begin(); vit != vec.end();) {
                 (*vit)->tick();
                 if ((*vit)->isExpired()) {
-                    expired_here.push_back((uint8_t)(*vit)->id());
+                    expired_here.emplace_back((uint8_t)(*vit)->id(), (*vit)->amplifier());
                     vit = vec.erase(vit);
                     changed = true;
                 } else {
@@ -5426,24 +5445,32 @@ void World::tickMobEffects(uint64_t current_tick) {
             if (changed) {
                 // Expiration broadcasts ride the mob's current chunk; the
                 // position lookup happens outside the effects mutex.
-                int32_t cx = 0, cz = 0;
+                int32_t cx = 0, cz = 0, type = 0;
                 {
                     std::lock_guard<std::mutex> lk2(mobs_mtx_);
                     auto mit = mobs_.find(it->first);
                     if (mit != mobs_.end() && mit->second) {
                         cx = mit->second->cx;
                         cz = mit->second->cz;
+                        type = mit->second->type;
                     }
                 }
-                for (uint8_t id : expired_here) {
+                for (const auto& gone : expired_here) {
                     sendMobEffectToViewers(
-                        it->first, cx, cz, entity::Effect::create(id, 0, 0),
+                        it->first, cx, cz, entity::Effect::create(gone.first, 0, 0),
                         network::protocol::MobEffectPacket::EVENT_REMOVE);
+                    ended.push_back({it->first, type, gone.first, gone.second});
                 }
                 broadcastMobPotionColor(it->first, cx, cz, vec);
             }
             ++it;
         }
+    }
+    // Listeners may call back into the effect API, so the removal events
+    // fire with no lock held.
+    for (const auto& end : ended) {
+        event::EventManager::get().fire<event::entity::EntityEffectRemoveEvent>(
+            end.eid, end.type, (int32_t)end.id, end.amplifier, true);
     }
     // Behaviors run without the effects mutex held: damageMob/healMob take
     // mobs_mtx_ themselves.
@@ -5470,6 +5497,85 @@ void World::tickMobEffects(uint64_t current_tick) {
                 break;
         }
     }
+}
+
+bool World::removeMobEffect(int64_t eid, uint8_t id) {
+    int32_t cx = 0, cz = 0, type = 0;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        auto it = mobs_.find(eid);
+        if (it == mobs_.end() || !it->second)
+            return false;
+        cx = it->second->cx;
+        cz = it->second->cz;
+        type = it->second->type;
+    }
+    int32_t amplifier = 0;
+    {
+        std::lock_guard<std::mutex> lk(mob_effects_mtx_);
+        auto it = mob_effects_.find(eid);
+        if (it == mob_effects_.end())
+            return false;
+        auto& vec = it->second;
+        auto vit = std::find_if(vec.begin(), vec.end(), [id](const auto& e) {
+            return (uint8_t)e->id() == id;
+        });
+        if (vit == vec.end())
+            return false;
+        amplifier = (*vit)->amplifier();
+        vec.erase(vit);
+        sendMobEffectToViewers(eid, cx, cz, entity::Effect::create(id, 0, 0),
+                               network::protocol::MobEffectPacket::EVENT_REMOVE);
+        broadcastMobPotionColor(eid, cx, cz, vec);
+        if (vec.empty())
+            mob_effects_.erase(it);
+    }
+    event::EventManager::get().fire<event::entity::EntityEffectRemoveEvent>(eid, type, (int32_t)id,
+                                                                            amplifier, false);
+    return true;
+}
+
+void World::clearMobEffects(int64_t eid) {
+    int32_t cx = 0, cz = 0, type = 0;
+    {
+        std::lock_guard<std::mutex> lk(mobs_mtx_);
+        auto it = mobs_.find(eid);
+        if (it == mobs_.end() || !it->second)
+            return;
+        cx = it->second->cx;
+        cz = it->second->cz;
+        type = it->second->type;
+    }
+    std::vector<std::shared_ptr<entity::Effect>> removed;
+    {
+        std::lock_guard<std::mutex> lk(mob_effects_mtx_);
+        auto it = mob_effects_.find(eid);
+        if (it == mob_effects_.end())
+            return;
+        removed = std::move(it->second);
+        mob_effects_.erase(it);
+    }
+    for (const auto& e : removed) {
+        sendMobEffectToViewers(eid, cx, cz, entity::Effect::create((uint8_t)e->id(), 0, 0),
+                               network::protocol::MobEffectPacket::EVENT_REMOVE);
+    }
+    broadcastMobPotionColor(eid, cx, cz, {});
+    for (const auto& e : removed) {
+        event::EventManager::get().fire<event::entity::EntityEffectRemoveEvent>(
+            eid, type, (int32_t)e->id(), (int32_t)e->amplifier(), false);
+    }
+}
+
+std::vector<entity::Effect> World::mobEffects(int64_t eid) {
+    std::vector<entity::Effect> out;
+    std::lock_guard<std::mutex> lk(mob_effects_mtx_);
+    auto it = mob_effects_.find(eid);
+    if (it == mob_effects_.end())
+        return out;
+    for (const auto& e : it->second)
+        if (e && !e->isExpired())
+            out.push_back(*e);
+    return out;
 }
 
 float World::mobHealth(int64_t eid) {

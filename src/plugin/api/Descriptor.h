@@ -91,7 +91,13 @@ CS_DESC_GLOBAL(PlayerApi, "player")
     XB(PlayerApi, "setMotion",      Trusted, player_setMotion)                               \
     XB(PlayerApi, "playSound",      Sandbox, player_playSound)                                \
     XB(PlayerApi, "kill",           Trusted, player_kill)                                     \
-    XB(PlayerApi, "getSkin",        Sandbox, player_getSkin)
+    XB(PlayerApi, "getSkin",        Sandbox, player_getSkin)                                  \
+    XB(PlayerApi, "addEffect",      Trusted, player_addEffect)                                \
+    XB(PlayerApi, "removeEffect",   Trusted, player_removeEffect)                             \
+    XB(PlayerApi, "hasEffect",      Sandbox, player_hasEffect)                                \
+    XB(PlayerApi, "getEffect",      Sandbox, player_getEffect)                                \
+    XB(PlayerApi, "getEffects",     Sandbox, player_getEffects)                               \
+    XB(PlayerApi, "clearEffects",   Trusted, player_clearEffects)
 
 // ---- Scheduler (global `scheduler`) ----
 CS_DESC_GLOBAL(Scheduler, "scheduler")
@@ -153,6 +159,13 @@ CS_DESC_GLOBAL(EventsApi, "events")
 CS_DESC_GLOBAL(SoundApi, "sounds")
 #define CS_DESC_SOUND_API(X, XB)                                                              \
     XB(SoundApi, "list", Sandbox, sounds_list)
+
+// ---- EffectsApi (global `effects` — the effect catalog over cs::effects:
+// vanilla ids plus every effect a plugin registered) ----
+CS_DESC_GLOBAL(EffectsApi, "effects")
+#define CS_DESC_EFFECTS_API(X, XB)                                                            \
+    XB(EffectsApi, "list", Sandbox, effects_list)                                             \
+    XB(EffectsApi, "get",  Sandbox, effects_get)
 
 // ---- World (48 XB bridges = the exact manual bodies; blockId and
 // entityObject stay generated X rows: generated-only conveniences) ----
@@ -218,6 +231,12 @@ CS_DESC_ALIAS(World, "CS.World")
     XB(World, "createExplosion", Trusted, world_createexplosion)                              \
     XB(World, "spawnPrimedTnt",  Sandbox, world_spawnprimedtnt)                               \
     XB(World, "afterTicks",      Sandbox, world_afterticks)                                   \
+    XB(World, "addEntityEffect",    Trusted, world_addentityeffect)                           \
+    XB(World, "removeEntityEffect", Trusted, world_removeentityeffect)                        \
+    XB(World, "hasEntityEffect",    Sandbox, world_hasentityeffect)                           \
+    XB(World, "getEntityEffect",    Sandbox, world_getentityeffect)                           \
+    XB(World, "getEntityEffects",   Sandbox, world_getentityeffects)                          \
+    XB(World, "clearEntityEffects", Trusted, world_clearentityeffects)                        \
     X(World, "blockId",          Sandbox, int32_t,  (int32_t x, int32_t y, int32_t z),        getBlockId) \
     X(World, "time",             Sandbox, int32_t,  (),                                       time) \
     X(World, "entityObject",     Trusted, EntityRef, (int64_t eid),                           entityObject) \

@@ -33,6 +33,8 @@
 // events.on("EntityDamage", function(e) ... end)
 // events.on("EntityDamageByEntity", function(e) ... end)
 // events.on("EntityCombustByEntity", function(e) ... end)
+// events.on("EntityEffect", function(e) ... end) -- cancellable
+// events.on("EntityEffectRemove", function(e) ... end)
 // events.on("MobAI", function(e) ... end) -- cancellable: e.entity /
 //     e.entityName / e.entityType / e.x / e.y / e.z; cancelling parks the
 //     mob for the tick (no goals, no movement)
@@ -61,6 +63,11 @@
 // - EntityDamageByEntity also provides e.damager and the writable
 //   e.knockback. EntityCombustByEntity provides e.damager, e.entity and
 //   the writable e.duration.
+// - EntityEffect provides e.entity, e.effectId, e.duration (ticks) and
+//   e.amplifier; world-mob victims also carry e.entityName and
+//   e.entityType. EntityEffectRemove provides e.entity, e.effectId,
+//   e.amplifier and e.expired (true when the duration ran out, false for
+//   an explicit removal); it is not cancellable.
 // - Inventory events: e.player and e.inventory; InventoryClick also
 //   provides e.slot with e.item_id/e.item_meta/e.item_count.
 // - Call e.cancel() to cancel cancellable events.
@@ -98,6 +105,8 @@
 #include "event/entity/EntityDamageEvent.h"
 #include "event/entity/EntityDamageByEntityEvent.h"
 #include "event/entity/EntityCombustByEntityEvent.h"
+#include "event/entity/EntityEffectEvent.h"
+#include "event/entity/EntityEffectRemoveEvent.h"
 #include "event/entity/EntityDeathEvent.h"
 #include "event/entity/MobAIEvent.h"
 #include "entity/EntityTypes.h"
@@ -472,6 +481,34 @@ int events_on(lua_State* L) {
             lua_pop(L, 1);
         };
         hook<event::entity::EntityCombustByEntityEvent>(pl, ref, f, rb);
+    } else if (name == "EntityEffect") {
+        auto f = [](lua_State* L, int eIdx, event::entity::EntityEffectEvent& ev) {
+            if (ev.victim)
+                fillEntityField(L, eIdx, "entity", ev.victim);
+            else
+                pushMobVictimFields(L, eIdx, ev.victimEid, ev.victimType);
+            lua_pushinteger(L, (lua_Integer)ev.effectId);
+            lua_setfield(L, eIdx, "effectId");
+            lua_pushinteger(L, (lua_Integer)ev.duration);
+            lua_setfield(L, eIdx, "duration");
+            lua_pushinteger(L, (lua_Integer)ev.amplifier);
+            lua_setfield(L, eIdx, "amplifier");
+        };
+        hook<event::entity::EntityEffectEvent>(pl, ref, f, {});
+    } else if (name == "EntityEffectRemove") {
+        auto f = [](lua_State* L, int eIdx, event::entity::EntityEffectRemoveEvent& ev) {
+            if (ev.victim)
+                fillEntityField(L, eIdx, "entity", ev.victim);
+            else
+                pushMobVictimFields(L, eIdx, ev.victimEid, ev.victimType);
+            lua_pushinteger(L, (lua_Integer)ev.effectId);
+            lua_setfield(L, eIdx, "effectId");
+            lua_pushinteger(L, (lua_Integer)ev.amplifier);
+            lua_setfield(L, eIdx, "amplifier");
+            lua_pushboolean(L, ev.expired ? 1 : 0);
+            lua_setfield(L, eIdx, "expired");
+        };
+        hook<event::entity::EntityEffectRemoveEvent>(pl, ref, f, {});
     } else if (name == "EntityDeath") {
         // Fired when a world mob's health reaches zero (after the lethal
         // damage — not cancellable; cancel EntityDamage instead).

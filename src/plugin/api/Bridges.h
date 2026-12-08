@@ -58,6 +58,12 @@ int player_setMotion(lua_State* L);
 int player_playSound(lua_State* L);
 int player_kill(lua_State* L);
 int player_getSkin(lua_State* L);
+int player_addEffect(lua_State* L);
+int player_removeEffect(lua_State* L);
+int player_hasEffect(lua_State* L);
+int player_getEffect(lua_State* L);
+int player_getEffects(lua_State* L);
+int player_clearEffects(lua_State* L);
 
 // ---- DataApi (global `data`) -------------------------------------------
 int data_read(lua_State* L);
@@ -148,6 +154,12 @@ int world_setentitymaxhealth(lua_State* L);
 int world_damageentity(lua_State* L);
 int world_createexplosion(lua_State* L);
 int world_spawnprimedtnt(lua_State* L);
+int world_addentityeffect(lua_State* L);
+int world_removeentityeffect(lua_State* L);
+int world_hasentityeffect(lua_State* L);
+int world_getentityeffect(lua_State* L);
+int world_getentityeffects(lua_State* L);
+int world_clearentityeffects(lua_State* L);
 
 // ---- Server world rows (global `server`) -------------------------------
 int server_worlds(lua_State* L);
@@ -156,6 +168,10 @@ int server_defaultworld(lua_State* L);
 int server_loadworld(lua_State* L);
 int server_unloadworld(lua_State* L);
 int server_isworldloaded(lua_State* L);
+
+// ---- EffectsApi (global `effects`) -------------------------------------
+int effects_list(lua_State* L);
+int effects_get(lua_State* L);
 
 // ---- Scheduler (global `scheduler`) ------------------------------------
 int scheduler_later(lua_State* L);
