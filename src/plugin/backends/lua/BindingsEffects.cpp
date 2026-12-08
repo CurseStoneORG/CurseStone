@@ -39,10 +39,10 @@
 //   world:getEntityEffects(eid)
 //   world:clearEntityEffects(eid)
 //
-// The add functions return false for an unknown target, an unknown effect
-// id or a non-positive duration. A true result means the effect entered
-// the regular pipeline: a cancelled EntityEffect event or a weaker
-// amplifier than the running effect still answers true.
+// The add functions return true only when the effect was stored or
+// replaced a running one. They answer false for an unknown target, an
+// unknown effect id, a non-positive duration, a cancelled EntityEffect
+// event, or an effect not stronger than the running one.
 #include "plugin/backends/lua/LuaBindings.h"
 #include "cursestone/Effects.h"
 #include "Player.h"
@@ -141,8 +141,7 @@ int player_addEffect(lua_State* L) {
     auto effect = cs::effects::create(id, ticks, amplifier);
     if (!p || !effect)
         return pushBool(L, false);
-    p->addEffect(std::move(effect));
-    return pushBool(L, true);
+    return pushBool(L, p->addEffect(std::move(effect)));
 }
 
 int player_removeEffect(lua_State* L) {
@@ -203,10 +202,9 @@ int world_addentityeffect(lua_State* L) {
     const int32_t ticks = checkInt32(L, 4);
     const int32_t amplifier = optAmplifier(L, 5);
     auto effect = cs::effects::create(id, ticks, amplifier);
-    if (!w || !effect || !w->mob(static_cast<int64_t>(eid)))
+    if (!w || !effect)
         return pushBool(L, false);
-    w->addMobEffect(static_cast<int64_t>(eid), std::move(effect));
-    return pushBool(L, true);
+    return pushBool(L, w->addMobEffect(static_cast<int64_t>(eid), std::move(effect)));
 }
 
 int world_removeentityeffect(lua_State* L) {

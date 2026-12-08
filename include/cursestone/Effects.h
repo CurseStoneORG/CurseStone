@@ -30,7 +30,9 @@
 // Vanilla ids (1..23) and every id a plugin registered through
 // cs::registries::registerEffect are known here. Custom effects carry no
 // built-in gameplay behavior: they are stored, synced and expire like any
-// other effect, and the owning plugin implements what they do.
+// other effect, and the owning plugin implements what they do. Listen to
+// cursestone::event::entity::EntityEffectEvent (application, cancellable)
+// and EntityEffectRemoveEvent (expiry or removal) to drive that behavior.
 #pragma once
 
 #include "CsExport.h"
