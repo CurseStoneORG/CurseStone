@@ -24,6 +24,7 @@
 #include "Living.h"
 #include "event/EventManager.h"
 #include "event/entity/EntityEffectEvent.h"
+#include "event/entity/EntityEffectRemoveEvent.h"
 #include "event/entity/EntityRegainHealthEvent.h"
 #include "event/entity/EntityDamageByEntityEvent.h"
 #include "Player.h"
@@ -236,9 +237,9 @@ void Living::tick(uint64_t t) {
 // amplifier and the duration of the incoming effect, an equal amplifier
 // only takes a strictly longer duration, and a weaker amplifier keeps the
 // running effect untouched. Instant effects apply when they land.
-void Living::addEffect(std::shared_ptr<Effect> e) {
+bool Living::addEffect(std::shared_ptr<Effect> e) {
     if (!e || e->isExpired())
-        return;
+        return false;
     // Cancellable effect application (F4): cancelling drops the effect
     // before it is stored and before any client sync runs.
     {
@@ -247,38 +248,46 @@ void Living::addEffect(std::shared_ptr<Effect> e) {
                                             (int32_t)e->amplifier());
         event::EventManager::get().call(ev);
         if (ev.isCancelled())
-            return;
+            return false;
     }
     uint8_t id = (uint8_t)e->id();
     for (auto& existing : effects_) {
         if ((uint8_t)existing->id() != id)
             continue;
         if (e->amplifier() < existing->amplifier())
-            return; // Weaker amplifier: vanilla keeps the running effect.
+            return false; // Weaker amplifier: vanilla keeps the running effect.
         if (e->amplifier() == existing->amplifier() &&
             e->duration() <= existing->duration()) {
             // Vanilla still fires the modify sync (particles refresh) even
             // when nothing changes numerically.
             onEffectModified(*existing);
-            return;
+            return false;
         }
         existing = std::move(e);
         onEffectModified(*existing);
         if (Effect::isInstant(id))
             applyEffectBehavior(*existing);
-        return;
+        return true;
     }
     effects_.push_back(std::move(e));
     onEffectAdded(*effects_.back());
     if (Effect::isInstant(id))
         applyEffectBehavior(*effects_.back());
+    return true;
 }
 
 void Living::removeEffect(uint8_t id) {
+    removeEffectInternal(id, false);
+}
+
+void Living::removeEffectInternal(uint8_t id, bool expired) {
     for (auto it = effects_.begin(); it != effects_.end(); ++it) {
         if ((uint8_t)(*it)->id() == id) {
-            onEffectRemoved(**it);
+            std::shared_ptr<Effect> removed = *it;
+            onEffectRemoved(*removed);
             effects_.erase(it);
+            event::EventManager::get().fire<event::entity::EntityEffectRemoveEvent>(
+                this, (int32_t)removed->id(), (int32_t)removed->amplifier(), expired);
             return;
         }
     }
@@ -288,8 +297,11 @@ void Living::removeAllEffects() {
     // Snapshot effects because removal hooks may modify derived state.
     std::vector<std::shared_ptr<Effect>> snapshot = effects_;
     effects_.clear();
-    for (auto& e : snapshot)
+    for (auto& e : snapshot) {
         onEffectRemoved(*e);
+        event::EventManager::get().fire<event::entity::EntityEffectRemoveEvent>(
+            this, (int32_t)e->id(), (int32_t)e->amplifier(), false);
+    }
 }
 
 bool Living::hasEffect(uint8_t id) const {
@@ -359,7 +371,7 @@ void Living::tickEffects() {
     }
 
     for (uint8_t id : expired)
-        removeEffect(id);
+        removeEffectInternal(id, true);
 }
 
 } // namespace cursestone

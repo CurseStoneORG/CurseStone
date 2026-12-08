@@ -115,15 +115,33 @@ class CS_API Living : public Entity {
         return health_ <= 0.0f;
     }
 
-    // Add or upgrade an effect, replacing weaker effects with stronger ones.
-    // Weaker effects are ignored; instant effects apply immediately.
-    // Effect lifecycle hooks allow subclasses to synchronize client state.
-    void addEffect(std::shared_ptr<Effect> e);
+    /**
+     * @brief Adds or upgrades an effect, replacing weaker effects with
+     * stronger ones.
+     *
+     * Fires a cancellable EntityEffectEvent first. Weaker effects are
+     * ignored and instant effects apply immediately. Effect lifecycle hooks
+     * let subclasses synchronize client state.
+     *
+     * @param e The effect to apply.
+     * @return True when the effect was stored or replaced a running one;
+     * false when it was null, expired, cancelled by a listener, or not
+     * stronger than the running effect.
+     */
+    bool addEffect(std::shared_ptr<Effect> e);
 
-    // Remove the effect with the specified ID, if present.
+    /**
+     * @brief Removes the effect with the specified ID, if present, and
+     * fires EntityEffectRemoveEvent.
+     *
+     * @param id The effect id to remove.
+     */
     void removeEffect(uint8_t id);
 
-    // Remove all active effects.
+    /**
+     * @brief Removes all active effects, firing EntityEffectRemoveEvent for
+     * each one.
+     */
     void removeAllEffects();
 
     bool hasEffect(uint8_t id) const;
@@ -226,6 +244,10 @@ class CS_API Living : public Entity {
 
     // Apply the gameplay behavior of an effect tick.
     void applyEffectBehavior(const Effect& e);
+
+    // Shared removal path; @p expired tells listeners whether the duration
+    // ran out or the effect was removed explicitly.
+    void removeEffectInternal(uint8_t id, bool expired);
 
         float health_ = 20.0f;
     float max_health_ = 20.0f;
