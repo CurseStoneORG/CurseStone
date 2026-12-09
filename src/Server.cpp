@@ -2259,16 +2259,22 @@ void Server::saveOfflinePlayerData(const std::string& name, NbtPtr nbt, bool /*a
 }
 
 void Server::titleTick() {
-    // Update the MOTD with player count and TPS.
+    // Update the MOTD with player count and TPS. The 1.1 server list entry
+    // carries the full nine fields: name, protocol, version, players, max,
+    // server GUID, software, gamemode.
     if (network_) {
-        std::string motd = "MCPE;" + motd_ + ";" + std::to_string(PROTOCOL_VERSION) + ";" +
-                           std::string(MINECRAFT_VERSION) + ";" +
-                           std::to_string(playersSnapshotRef().size()) + ";" +
-                           std::to_string(max_players_);
-        // Access setServerName through the RakLib interface.
         auto* raklib = dynamic_cast<network::RakLibInterface*>(network_->getRakLib());
-        if (raklib)
+        if (raklib) {
+            static const char* kGamemodeNames[4] = {"Survival", "Creative", "Adventure",
+                                                    "Spectator"};
+            const int gm = gamemode() >= 0 && gamemode() <= 3 ? gamemode() : 0;
+            std::string motd = "MCPE;" + motd_ + ";" + std::to_string(PROTOCOL_VERSION) + ";;" +
+                               std::to_string(playersSnapshotRef().size()) + ";" +
+                               std::to_string(max_players_) + ";" +
+                               std::to_string((long long)raklib->getServerId()) + ";" +
+                               std::string(CURSESTONE_NAME) + ";" + kGamemodeNames[gm] + ";";
             raklib->setServerName(motd);
+        }
     }
 }
 

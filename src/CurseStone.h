@@ -54,8 +54,8 @@
 #define CURSESTONE_NAME "CurseStone"
 
 // Minecraft compatibility.
-#define MINECRAFT_VERSION "0.15.x"
-#define PROTOCOL_VERSION 84
+#define MINECRAFT_VERSION "1.1.x"
+#define PROTOCOL_VERSION 113
 
 // Server tick configuration.
 #define CURSESTONE_TICK_RATE 20 // Ticks per second (server tick loop).

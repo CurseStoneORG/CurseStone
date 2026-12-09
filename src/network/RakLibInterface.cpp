@@ -28,6 +28,8 @@
 // keepalive processing.
 #include "RakLibInterface.h"
 #include "Network.h"
+#include "../CurseStone.h"
+#include "raklib/RakLib.h"
 #include "../Server.h"
 #include "../utils/ThreadPort.h"
 #include "../utils/Utils.h"
@@ -145,7 +147,15 @@ void RakLibInterface::start() {
     }
 
     char motd[512];
-    snprintf(motd, sizeof(motd), "MCPE;%s;84;0.15.10;%d;%d", motd_str.c_str(), online, max_players);
+    // MCPE 1.1.x server list entry: name, protocol, version, players, max,
+    // server GUID, software, gamemode — the version field stays empty the
+    // way the 1.1 era servers emit it.
+    const int gamemode = server_ ? server_->gamemode() : 0;
+    const char* gm = gamemode == 1
+                         ? "Creative"
+                         : gamemode == 2 ? "Adventure" : gamemode == 3 ? "Spectator" : "Survival";
+    snprintf(motd, sizeof(motd), "MCPE;%s;%d;;%d;%d;%lld;%s;%s;", motd_str.c_str(), MCPE_PROTOCOL,
+             online, max_players, (long long)serverId_, CURSESTONE_NAME, gm);
     mcp_rak_session_manager_set_name(&raklib_.manager, motd);
 
     if (mcp_raklib_server_start(&raklib_, host_str.c_str(), port) != 0) {
@@ -165,7 +175,9 @@ void RakLibInterface::start() {
     });
 
     utils::MainLogger::get().debug(std::string("[RakLib] Listening on ") + host_str + ":" +
-                                   std::to_string(port) + " (Protocol 84 / MCPE 0.15.10) [separate thread]");
+                                   std::to_string(port) + " (Protocol " +
+                                   std::to_string(MCPE_PROTOCOL) + " / MCPE " +
+                                   MCPE_MINECRAFT_VERSION + ") [separate thread]");
     utils::MainLogger::get().debug(std::string("[RakLib] MOTD: ") + motd);
 }
 

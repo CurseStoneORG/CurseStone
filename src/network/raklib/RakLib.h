@@ -21,14 +21,14 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// RakLib.h — constants for RakNet implementation compatible with MCPE 0.15.10
-// Protocol 84 uses RakNet protocol 6 (connection packets).
+// RakLib.h — constants for RakNet implementation compatible with MCPE 1.1.x
+// Protocol 110-113 uses RakNet protocol 8 (connection packets).
 #pragma once
 #include <stdint.h>
 
 
 #define RAKLIB_VERSION "0.8.0"
-#define RAKLIB_PROTOCOL 6 // RakNet handshake protocol used by MCPE 0.15.10
+#define RAKLIB_PROTOCOL 8 // RakNet handshake protocol used by MCPE 1.1.x
 #define RAKLIB_MAGIC_LEN 16
 extern const uint8_t RAKLIB_MAGIC[RAKLIB_MAGIC_LEN];
 
@@ -37,6 +37,6 @@ extern const uint8_t RAKLIB_MAGIC[RAKLIB_MAGIC_LEN];
 #define RAKLIB_MIN_MTU 400
 
 // MCPE protocol version
-#define MCPE_PROTOCOL 84
-#define MCPE_MINECRAFT_VERSION "0.15.10"
+#define MCPE_PROTOCOL 113
+#define MCPE_MINECRAFT_VERSION "1.1.7"
 

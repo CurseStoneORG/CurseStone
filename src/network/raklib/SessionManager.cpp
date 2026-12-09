@@ -925,15 +925,15 @@ static size_t build_ack_pkt(uint8_t* out, size_t cap, const uint32_t* mins, cons
 
 // =========================================================================
 // Build UNCONNECTED_PONG (0x1c)
-// Format: [0x1c][time u64 LE][serverID u64 BE][magic 16][name rakstring]
-// The reference server writes ping_time as LE (getLong = LE), server_id as BE (getLong = BE
-// only for server fields). Mirror that exactly.
+// Format: [0x1c][time u64 BE][serverID u64 BE][magic 16][name rakstring]
+// MCPE 1.1.x clients read the echoed ping time as a big-endian long, so
+// both time fields on this packet are BE.
 // =========================================================================
 static size_t build_unconnected_pong(uint8_t* out, size_t cap, uint64_t ping_time,
                                      int64_t server_id, const char* name) {
     size_t oi = 0;
     out[oi++] = 0x1c;
-    write_u64_le(out, &oi, ping_time);
+    write_u64_be(out, &oi, ping_time);
     write_u64_be(out, &oi, (uint64_t)server_id);
     write_magic(out, &oi);
     write_rakstring(out, &oi, name);
@@ -975,7 +975,7 @@ static size_t build_ocr2_reply(uint8_t* out, size_t cap, int64_t server_id,
 
 // =========================================================================
 // Build SERVER_HANDSHAKE_DataPacket (0x10) — sent encapsulated
-// Format: [0x10][clientIP][short=0][10 x sysaddr][sendPing i64][sendPong i64]
+// Format: [0x10][clientIP][short=0][20 x sysaddr][sendPing i64][sendPong i64]
 // =========================================================================
 static size_t build_server_handshake(uint8_t* out, size_t cap, const uint8_t client_ip[4],
                                      uint16_t client_port, int64_t send_ping) {
@@ -984,10 +984,10 @@ static size_t build_server_handshake(uint8_t* out, size_t cap, const uint8_t cli
     out[oi++] = 0x10;
     write_address(out, &oi, client_ip, client_port);
     write_u16_be(out, &oi, 0); // short = 0 (unknown field, the reference server writes 0)
-    // 10 system addresses (127.0.0.1:0 + 9x 0.0.0.0:0)
+    // MCPE 1.1.x clients expect 20 system addresses (127.0.0.1:0 + 19x 0.0.0.0:0)
     static const uint8_t loopback[4] = {127, 0, 0, 1};
     write_address(out, &oi, loopback, 0);
-    for (int i = 1; i < 10; ++i)
+    for (int i = 1; i < 20; ++i)
         write_address(out, &oi, null_ip, 0);
     write_i64_be(out, &oi, send_ping);
     write_i64_be(out, &oi, send_ping + 1000); // sendPong = sendPing + 1ms
@@ -2418,7 +2418,7 @@ static void handle_unconnected(mcp_rak_session_manager_t* sm, const uint8_t* dat
             return;
         }
         size_t pi = 1;
-        uint64_t ping_time = rb_u64_le(data, len, &pi);
+        uint64_t ping_time = rb_u64_be(data, len, &pi);
         out_len =
             build_unconnected_pong(out, sizeof(out), ping_time, sm->server_id, sm->server_name);
         // FIX: count this reply (see sm_send_reply) so sends are visible
@@ -2441,9 +2441,19 @@ static void handle_unconnected(mcp_rak_session_manager_t* sm, const uint8_t* dat
             return;
         }
 
-        // Protocol check: MCPE 0.15.10 uses RakNet protocol 6
-        // We accept 6 and also 8 (some clients send 8).
-        // If wrong protocol we could reject, but the reference server just ignores; we accept.
+        // Protocol check: MCPE 1.1.x clients use RakNet protocol 8.
+        // A mismatching client is answered with IncompatibleProtocolVersion
+        // (0x19 = protocol byte + magic + BE server id) so it stops retrying.
+        if (protocol != RAKLIB_PROTOCOL) {
+            size_t ii = 0;
+            uint8_t inc[64];
+            inc[ii++] = 0x19;
+            inc[ii++] = RAKLIB_PROTOCOL;
+            write_magic(inc, &ii);
+            write_u64_be(inc, &ii, (uint64_t)sm->server_id);
+            sm_send_reply(sm, NULL, inc, ii, ip, port);
+            return;
+        }
 
         mcp_rak_session_t* s = mcp_rak_session_manager_find(sm, ip, port);
         if (s && s->state > MCP_SESSION_STATE_CONNECTING_1) {
