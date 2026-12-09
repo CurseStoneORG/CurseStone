@@ -21,10 +21,9 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// BatchPacket.cpp — dual-format zlib/raw-deflate envelope.
-// The reference server uses zlib_encode/zlib_decode (zlib format with 0x78 header).
-// Some MCPE 0.15.10 clients use raw deflate (no header).
-// We try both formats to handle all clients.
+// BatchPacket.cpp — zlib envelope for protocol 110-113.
+// The whole body is one zlib stream; there is no length prefix. 1.1.x
+// clients always send zlib format (0x78 header).
 #include "BatchPacket.h"
 #include <zlib.h>
 #include <cstring>
@@ -58,11 +57,10 @@ size_t inflateWorkingSize(size_t compressedLen) {
 // its capacity kept for the next attempt. Inflating straight from the
 // inbound buffer and handing the result to the packet removes the two buffer
 // copies the old path paid (compressed copy + payload assign).
-bool inflateOnce(const uint8_t* src, size_t srcLen, size_t dstCap, bool raw,
-                 std::vector<uint8_t>& out) {
+bool inflateOnce(const uint8_t* src, size_t srcLen, size_t dstCap, std::vector<uint8_t>& out) {
     z_stream zs;
     std::memset(&zs, 0, sizeof(zs));
-    if (inflateInit2(&zs, raw ? -15 : 15) != Z_OK) // -15: raw deflate (no zlib header)
+    if (inflateInit(&zs) != Z_OK)
         return false;
     out.resize(dstCap);
     zs.next_in = const_cast<Bytef*>(src);
@@ -87,11 +85,6 @@ bool inflateOnce(const uint8_t* src, size_t srcLen, size_t dstCap, bool raw,
 
 void BatchPacket::encode(std::vector<uint8_t>& out) const {
     if (!compressed_.empty()) {
-        uint32_t n = static_cast<uint32_t>(compressed_.size());
-        out.push_back((uint8_t)(n >> 24));
-        out.push_back((uint8_t)(n >> 16));
-        out.push_back((uint8_t)(n >> 8));
-        out.push_back((uint8_t)(n));
         out.insert(out.end(), compressed_.begin(), compressed_.end());
         return;
     }
@@ -101,45 +94,30 @@ void BatchPacket::encode(std::vector<uint8_t>& out) const {
     // into a temporary vector and then copied the compressed bytes again on
     // insert — an extra full pass over every batch on the send path.
     const size_t base = out.size();
-    out.resize(base + 4 + bound);
+    out.resize(base + bound);
     uLongf dstLen = bound;
-    int r = compress2(out.data() + base + 4, &dstLen, payload_.data(), srcLen,
+    int r = compress2(out.data() + base, &dstLen, payload_.data(), srcLen,
                       kBatchCompressionLevel);
     if (r != Z_OK) {
-        for (int i = 0; i < 4; ++i)
-            out[base + i] = 0;
-        out.resize(base + 4);
+        out.resize(base);
         return;
     }
-    out.resize(base + 4 + dstLen);
-    const uint32_t n = static_cast<uint32_t>(dstLen);
-    out.data()[base] = (uint8_t)(n >> 24);
-    out.data()[base + 1] = (uint8_t)(n >> 16);
-    out.data()[base + 2] = (uint8_t)(n >> 8);
-    out.data()[base + 3] = (uint8_t)n;
+    out.resize(base + dstLen);
 }
 
 bool BatchPacket::decode(const uint8_t* data, size_t len) {
-    PacketReader r(data, len);
-    uint32_t compressedLen;
-    if (!r.readU32BE(compressedLen))
-        return false;
-    if (compressedLen > r.remaining())
+    if (len == 0)
         return false;
     // Zero-copy view into the inbound buffer (the old code first copied the
     // whole compressed stream into a temporary vector).
-    const uint8_t* src = r.ptr();
-    const size_t work = inflateWorkingSize(compressedLen);
+    const uint8_t* src = data;
+    const size_t work = inflateWorkingSize(len);
 
-    // Try 1: zlib envelope — used by the reference server and the Python bot.
-    if (inflateOnce(src, compressedLen, work, /*raw=*/false, payload_))
+    // One-shot inflate of the zlib stream.
+    if (inflateOnce(src, len, work, payload_))
         return true;
 
-    // Try 2: raw deflate — used by some MCPE clients (no zlib header).
-    if (inflateOnce(src, compressedLen, work, /*raw=*/true, payload_))
-        return true;
-
-    // Try 3: streaming zlib inflate for batches larger than the working
+    // Streaming zlib inflate for batches larger than the working
     // buffer. Hard ceiling on inflated output: a zlib bomb can otherwise
     // expand ~1000:1 and the request is answered before any session exists.
     z_stream zs;
@@ -147,9 +125,9 @@ bool BatchPacket::decode(const uint8_t* data, size_t len) {
     if (inflateInit(&zs) != Z_OK)
         return false;
     zs.next_in = const_cast<Bytef*>(src);
-    zs.avail_in = static_cast<uInt>(compressedLen);
+    zs.avail_in = static_cast<uInt>(len);
     std::vector<uint8_t> inflated;
-    inflated.reserve(compressedLen * 4);
+    inflated.reserve(len * 4);
     uint8_t buf[16 * 1024];
     int ret;
     do {

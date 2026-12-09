@@ -105,17 +105,12 @@ void Network::processIncoming(const std::string& ip, uint16_t port, const uint8_
 
     (void)server_; // adv logging removed
 
-    // CRITICAL: MCPE clients prepend 0xFE to ALL game packets.
-    if (data[0] == 0xFE && len > 1) {
-        data++;
-        len--;
-    }
-
     uint8_t pid = data[0];
 
     // Packet debug logging disabled to keep console clean.
     // Only log errors (malformed packets, etc.).
 
+    // 1.1.x clients carry every game packet inside the 0xfe zlib batch.
     if (pid == protocol::BATCH_PACKET) {
         protocol::BatchPacket bp;
         if (!bp.decode(data + 1, len - 1)) {
@@ -124,15 +119,10 @@ void Network::processIncoming(const std::string& ip, uint16_t port, const uint8_
             const uint8_t* cd = data + 1;
             size_t cdlen = len - 1;
             if (cdlen > 4) {
-                // Skip the 4-byte BE length prefix
-                uint32_t clen = ((uint32_t)cd[0] << 24) | ((uint32_t)cd[1] << 16) |
-                                ((uint32_t)cd[2] << 8) | cd[3];
-                const uint8_t* cdata = cd + 4;
-                size_t reallen = clen < (cdlen - 4) ? clen : (cdlen - 4);
-                for (size_t i = 0; i < reallen && i < 32; ++i)
-                    snprintf(hex + i * 3, 4, "%02x ", cdata[i]);
+                for (size_t i = 0; i < cdlen && i < 32; ++i)
+                    snprintf(hex + i * 3, 4, "%02x ", cd[i]);
                 utils::MainLogger::get().warn("Malformed BatchPacket from " + ip +
-                                              " (compressedLen=" + std::to_string(clen) +
+                                              " (compressedLen=" + std::to_string(cdlen) +
                                               " firstBytes: " + hex + ")");
             } else {
                 utils::MainLogger::get().warn("Malformed BatchPacket from " + ip + " (too short)");
@@ -143,12 +133,24 @@ void Network::processIncoming(const std::string& ip, uint16_t port, const uint8_
         }
         const auto& payload = bp.payload();
         // BATCH debug logging disabled.
+        // Sub-packets are varint length framed.
         size_t off = 0;
-        while (off + 4 <= payload.size()) {
-            uint32_t sl = ((uint32_t)payload[off] << 24) | ((uint32_t)payload[off + 1] << 16) |
-                          ((uint32_t)payload[off + 2] << 8) | ((uint32_t)payload[off + 3]);
-            off += 4;
-            if (off + sl > payload.size()) {
+        while (off < payload.size()) {
+            uint32_t sl = 0;
+            int shift = 0;
+            bool okLen = true;
+            while (off < payload.size()) {
+                const uint8_t b = payload[off++];
+                sl |= (uint32_t)(b & 0x7f) << shift;
+                if (!(b & 0x80))
+                    break;
+                shift += 7;
+                if (shift > 28) {
+                    okLen = false;
+                    break;
+                }
+            }
+            if (!okLen || off + sl > payload.size()) {
                 utils::MainLogger::get().warn("Truncated sub-packet in batch from " + ip);
                 break;
             }

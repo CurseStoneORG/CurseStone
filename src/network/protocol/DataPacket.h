@@ -113,6 +113,17 @@ class CS_API PacketReader {
     bool readVarU64(uint64_t& v);
     bool readVarI32(int32_t& v);
     bool readVarI64(int64_t& v);
+    // 1.1.x block position: zigzag varint x, unsigned varint y, zigzag varint z.
+    bool readBlockCoords(int32_t& x, int32_t& y, int32_t& z);
+    // Fully signed variant (three zigzag varints), used by explosion records.
+    bool readSignedBlockCoords(int32_t& x, int32_t& y, int32_t& z);
+    // 1.1.x UUID: four little-endian ints in part1, part0, part3, part2 order.
+    // Returns the canonical dashed lowercase hex form.
+    bool readUuid(std::string& out);
+    // 1.1.x item stack: zigzag varint id (<=0 is air), zigzag varint aux
+    // ((damage << 8) | count), LE u16 NBT length + NBT, then the
+    // canPlaceOn / canDestroy varint string lists. Air consumes one byte.
+    bool readItemSlot(uint16_t& id, uint16_t& damage, int& count, std::string& nbt);
 
   private:
     const uint8_t* data_;
@@ -237,6 +248,37 @@ class CS_API PacketWriter {
     void writeVarI64(int64_t v) {
         writeVarU64(mcp_varint_zigzag_i64(v));
     }
+    // 1.1.x block position: zigzag varint x, unsigned varint y, zigzag varint z.
+    void writeBlockCoords(int32_t x, int32_t y, int32_t z) {
+        writeVarI32(x);
+        writeVarU32((uint32_t)y);
+        writeVarI32(z);
+    }
+    // Fully signed variant (three zigzag varints), used by explosion records.
+    void writeSignedBlockCoords(int32_t x, int32_t y, int32_t z) {
+        writeVarI32(x);
+        writeVarI32(y);
+        writeVarI32(z);
+    }
+    // 1.1.x UUID: four little-endian ints in part1, part0, part3, part2 order.
+    // Accepts the canonical dashed (or brace-wrapped) hex form.
+    void writeUuid(const std::string& uuid);
+    // 1.1.x item stack: zigzag varint id (id 0 serializes as a single zero
+    // varint), zigzag varint aux ((damage << 8) | count), LE u16 NBT length +
+    // NBT, then the canPlaceOn / canDestroy varint string lists.
+    void writeItemSlot(uint16_t id, uint16_t damage, int count, const std::string& nbt = "") {
+        if (id == 0) {
+            writeVarU32(0);
+            return;
+        }
+        writeVarI32((int32_t)id);
+        writeVarI32((int32_t)(((uint32_t)(damage & 0x7fff) << 8) | ((uint32_t)count & 0xff)));
+        writeU16LE((uint16_t)nbt.size());
+        reserveBulk(nbt.size());
+        out_.insert(out_.end(), nbt.begin(), nbt.end());
+        writeVarU32(0); // canPlaceOn entry count
+        writeVarU32(0); // canDestroy entry count
+    }
 
   private:
     // Bulk appends reserve their exact destination size so a large payload
@@ -250,5 +292,40 @@ class CS_API PacketWriter {
     }
     std::vector<uint8_t>& out_;
 };
+
+// 1.1.x entity metadata value types (Entity::DATA_TYPE_*).
+namespace metadata {
+constexpr uint8_t TYPE_BYTE = 0;
+constexpr uint8_t TYPE_SHORT = 1;
+constexpr uint8_t TYPE_INT = 2;
+constexpr uint8_t TYPE_FLOAT = 3;
+constexpr uint8_t TYPE_STRING = 4;
+constexpr uint8_t TYPE_SLOT = 5;
+constexpr uint8_t TYPE_POS = 6;
+constexpr uint8_t TYPE_LONG = 7;
+constexpr uint8_t TYPE_VECTOR3F = 8;
+} // namespace metadata
+
+// One entity metadata property. Shared by SetEntityData, AddPlayer,
+// AddEntity and AddItemEntity — the 1.1.x wire block is a count prefix
+// followed by (varint key, varint type, typed value) entries.
+struct CS_API EntityMetadataEntry {
+    uint32_t index = 0;
+    uint8_t type = metadata::TYPE_BYTE;
+    int64_t ival = 0;               // BYTE / SHORT / INT / LONG
+    float fval = 0.0f;              // FLOAT / VECTOR3F (fx, fy, fz)
+    float fy = 0.0f, fz = 0.0f;     // VECTOR3F secondary components
+    std::string sval;               // STRING
+    int32_t px = 0, py = 0, pz = 0; // POS (block coordinates)
+    uint16_t slotId = 0;            // SLOT value
+    uint16_t slotDamage = 0;
+    int slotCount = 0;
+};
+
+// Serialize the 1.1.x metadata block (count + entries) into `out`.
+void CS_API writeEntityMetadata(std::vector<uint8_t>& out,
+                                const std::vector<EntityMetadataEntry>& entries);
+// Parse the 1.1.x metadata block starting at the reader cursor.
+bool CS_API readEntityMetadata(PacketReader& r, std::vector<EntityMetadataEntry>& entries);
 
 } // namespace cursestone::network::protocol
