@@ -31,6 +31,16 @@ int log_error(lua_State* L);
 int server_broadcast(lua_State* L);
 int server_players(lua_State* L);
 int server_getplayer(lua_State* L);
+int server_ip(lua_State* L);
+int server_port(lua_State* L);
+int server_motd(lua_State* L);
+int server_maxplayers(lua_State* L);
+int server_tps(lua_State* L);
+int server_mspt(lua_State* L);
+int server_currenttick(lua_State* L);
+int server_dispatch(lua_State* L);
+int server_broadcasttip(lua_State* L);
+int server_broadcastpopup(lua_State* L);
 
 // ---- PlayerApi (global `player`, name-keyed) ---------------------------
 int player_message(lua_State* L);

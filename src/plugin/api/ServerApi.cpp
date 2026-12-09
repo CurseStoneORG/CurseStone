@@ -109,6 +109,16 @@ void Server::broadcast(const std::string& msg) const {
     raw_->broadcastMessage(msg);
 }
 
+void Server::broadcastTip(const std::string& msg) const {
+    for (const auto& p : raw_->playersSnapshot())
+        p->sendTip(msg);
+}
+
+void Server::broadcastPopup(const std::string& msg) const {
+    for (const auto& p : raw_->playersSnapshot())
+        p->sendPopup(msg);
+}
+
 bool Server::dispatchCommand(const std::string& line) const {
     if (line.empty())
         return false;
@@ -132,6 +142,14 @@ Plugin* Server::getPlugin(const std::string& name) const {
 
 std::string Server::getMotd() const {
     return raw_->getMotd();
+}
+
+std::string Server::getIp() const {
+    return raw_->ip();
+}
+
+int Server::getPort() const {
+    return (int)raw_->port();
 }
 
 int Server::getMaxPlayers() const {

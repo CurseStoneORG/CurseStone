@@ -106,6 +106,8 @@
 #include "plugin/support/PathSafe.h"
 #include "Server.h"
 #include "Player.h"
+#include "command/CommandMap.h"
+#include "command/ConsoleCommandSender.h"
 #include "inventory/PlayerInventory.h"
 #include "item/ItemNbt.h"
 #include "network/protocol/MovePlayerPacket.h"
@@ -199,6 +201,65 @@ int server_getplayer(lua_State* L) {
     luaL_getmetatable(L, kPlayerMeta);
     lua_setmetatable(L, -2);
     return 1;
+}
+
+// Server identity and performance getters (Genisys parity): they read
+// the live singleton, so a config reload or a drifting tick cost shows
+// up on the next call.
+int server_ip(lua_State* L) {
+    lua_pushstring(L, Server::getInstance().ip().c_str());
+    return 1;
+}
+int server_port(lua_State* L) {
+    lua_pushinteger(L, (lua_Integer)Server::getInstance().port());
+    return 1;
+}
+int server_motd(lua_State* L) {
+    lua_pushstring(L, Server::getInstance().getMotd().c_str());
+    return 1;
+}
+int server_maxplayers(lua_State* L) {
+    lua_pushinteger(L, (lua_Integer)Server::getInstance().maxPlayers());
+    return 1;
+}
+int server_tps(lua_State* L) {
+    lua_pushinteger(L, (lua_Integer)Server::getInstance().getTPS());
+    return 1;
+}
+int server_mspt(lua_State* L) {
+    lua_pushnumber(L, (lua_Number)Server::getInstance().getMSPT());
+    return 1;
+}
+int server_currenttick(lua_State* L) {
+    lua_pushinteger(L, (lua_Integer)Server::getInstance().getCurrentTick());
+    return 1;
+}
+// dispatchCommand(line) -> bool. Runs "/line" as the console through
+// the real command map; false on an empty line or a failed command.
+int server_dispatch(lua_State* L) {
+    const char* line = luaL_checkstring(L, 1);
+    if (!line[0]) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    cursestone::ConsoleCommandSender sender;
+    cursestone::CommandMap* map = Server::getInstance().getCommandMap();
+    lua_pushboolean(L, map && map->dispatch(&sender, line) ? 1 : 0);
+    return 1;
+}
+// broadcastTip / broadcastPopup: the per-player tip/popup pushed to
+// every connected player through the thread-safe snapshot.
+int server_broadcasttip(lua_State* L) {
+    const char* msg = luaL_checkstring(L, 1);
+    for (const auto& p : Server::getInstance().playersSnapshot())
+        p->sendTip(msg);
+    return 0;
+}
+int server_broadcastpopup(lua_State* L) {
+    const char* msg = luaL_checkstring(L, 1);
+    for (const auto& p : Server::getInstance().playersSnapshot())
+        p->sendPopup(msg);
+    return 0;
 }
 
 // ---------- player (pattern: look for by name in each call) ----------

@@ -60,7 +60,17 @@ CS_DESC_GLOBAL(Server, "server")
     XB(Server, "defaultWorld",  Sandbox, server_defaultworld)                                \
     XB(Server, "loadWorld",     Sandbox, server_loadworld)                                   \
     XB(Server, "unloadWorld",   Sandbox, server_unloadworld)                                  \
-    XB(Server, "isWorldLoaded", Sandbox, server_isworldloaded)
+    XB(Server, "isWorldLoaded", Sandbox, server_isworldloaded)                               \
+    XB(Server, "ip",            Sandbox, server_ip)                                          \
+    XB(Server, "port",          Sandbox, server_port)                                        \
+    XB(Server, "motd",          Sandbox, server_motd)                                        \
+    XB(Server, "maxPlayers",    Sandbox, server_maxplayers)                                  \
+    XB(Server, "tps",           Sandbox, server_tps)                                         \
+    XB(Server, "mspt",          Sandbox, server_mspt)                                        \
+    XB(Server, "currentTick",   Sandbox, server_currenttick)                                 \
+    XB(Server, "dispatchCommand", Trusted, server_dispatch)                                  \
+    XB(Server, "broadcastTip",  Trusted, server_broadcasttip)                                \
+    XB(Server, "broadcastPopup", Trusted, server_broadcastpopup)
 
 // ---- PlayerApi (global `player` — the NAME-KEYED surface; every call
 // resolves the live player from the string argument, so a stale name

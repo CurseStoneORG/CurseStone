@@ -117,10 +117,18 @@ class CS_API Server {
     // ---- misc surface ----
     /** @brief Chat line to every connected player. */
     void broadcast(const std::string& msg) const;
+    /** @brief Tip line to every connected player. */
+    void broadcastTip(const std::string& msg) const;
+    /** @brief Popup line to every connected player. */
+    void broadcastPopup(const std::string& msg) const;
     /** @brief Runs "/line" as the console; false when the command failed. */
     bool dispatchCommand(const std::string& line) const;
     /** @brief Configured MOTD. */
     std::string getMotd() const;
+    /** @brief The bind address the RakNet listener accepts on. */
+    std::string getIp() const;
+    /** @brief The UDP port the RakNet listener accepts on. */
+    int getPort() const;
     /** @brief Configured maximum player count. */
     int getMaxPlayers() const;
     /** @brief Rolling TPS (0..20) and mean tick cost in milliseconds. */
