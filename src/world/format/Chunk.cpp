@@ -787,12 +787,11 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
 //   + 256*4 = 1024 bytes heightmap (big-endian int32)
 //   + 1 byte extra (0x00 — historical "premium" flag)
 // Total: 132353 bytes typical.
-// Shared transposition core of the wire serializer. Both entry points —
-// mcp_chunk_network_serialize (live chunk; main tick thread only) and
-// mcp_chunk_snapshot_network_serialize (immutable snapshot; any thread) —
-// project their source into sec/biomes/heights and call this, so their
-// output bytes are identical by construction.
-static uint8_t* chunk_wire_serialize_core(const mcp_chunk_section_t* const* sec,
+// Column transposition core of the MCPE LevelDB legacy terrain record
+// (the 0.15/1.1.x disk format: 32768-byte id grid + 128-height columns).
+// The 110-113 wire does not use this layout anymore — the network
+// serializers below emit the subchunk format instead.
+static uint8_t* chunk_column_serialize_core(const mcp_chunk_section_t* const* sec,
                                           const uint8_t* biomes,
                                           const int32_t* heights, size_t* out_len,
                                           bool include_wire_tail) {
@@ -1012,6 +1011,88 @@ static uint8_t* chunk_wire_serialize_core(const mcp_chunk_section_t* const* sec,
     return buf;
 }
 
+// MCPE 1.1.x subchunk wire format (FullChunkDataPacket payload):
+//   1 byte: section count (highest allocated section index + 1)
+//   per section: 1 byte storage version 0x00 (legacy, non-paletted),
+//                4096 block ids, 2048 meta nibbles, 2048 sky nibbles,
+//                2048 block-light nibbles (10241 bytes)
+//   512 bytes: heightmap (256 x little-endian short)
+//   256 bytes: raw biome ids (one byte per column; the client computes
+//              the grass tint itself)
+//   1 byte: border block array count (always 0)
+//   varint: extra-data count (always 0)
+// Tile spawn compounds are appended by the caller (PlayerChunks) in the
+// 1.1.x network NBT flavor.
+static uint8_t* chunk_network_serialize_113(const mcp_chunk_section_t* const* sec,
+                                            const uint8_t* biomes,
+                                            const int32_t* heights, size_t* out_len) {
+    if (!sec || !out_len)
+        return NULL;
+
+    int count = 0;
+    for (int i = 7; i >= 0; --i) {
+        if (sec[i]) {
+            count = i + 1;
+            break;
+        }
+    }
+    if (count == 0)
+        count = 1; // a chunk always sends at least the bottom section
+
+    const size_t kIds = 4096, kNibbles = 2048;
+    const size_t per_section = 1 + kIds + kNibbles * 3;
+    const size_t kHeightMap = 256 * 2;
+    const size_t kBiomes = 256;
+    size_t total = 1 + (size_t)count * per_section + kHeightMap + kBiomes + 1 + 1;
+    uint8_t* buf = (uint8_t*)calloc(total, 1);
+    if (!buf)
+        return NULL;
+
+    size_t off = 0;
+    buf[off++] = (uint8_t)count;
+    for (int sy = 0; sy < count; ++sy) {
+        const mcp_chunk_section_t* s = sec[sy];
+        buf[off++] = 0x00; // storage version: legacy, non-paletted
+        if (s && s->blocks)
+            memcpy(buf + off, s->blocks, kIds);
+        off += kIds;
+        if (s && s->data)
+            memcpy(buf + off, s->data, kNibbles);
+        off += kNibbles;
+        if (s && s->sky_light)
+            memcpy(buf + off, s->sky_light, kNibbles);
+        else
+            memset(buf + off, 0xFF, kNibbles); // unallocated section = open sky
+        off += kNibbles;
+        if (s && s->block_light)
+            memcpy(buf + off, s->block_light, kNibbles);
+        off += kNibbles;
+    }
+
+    // Heightmap: 256 little-endian shorts.
+    for (int i = 0; i < 256; ++i) {
+        int32_t h = heights ? heights[i] : 0;
+        if (h < 0)
+            h = 0;
+        if (h > 32767)
+            h = 32767;
+        buf[off + (size_t)i * 2] = (uint8_t)(h & 0xFF);
+        buf[off + (size_t)i * 2 + 1] = (uint8_t)((h >> 8) & 0xFF);
+    }
+    off += kHeightMap;
+
+    // Biomes: one raw id byte per column; defaults to plains (1).
+    for (int i = 0; i < 256; ++i)
+        buf[off + (size_t)i] = biomes ? biomes[i] : 1;
+    off += kBiomes;
+
+    buf[off++] = 0x00; // border block array count
+    buf[off++] = 0x00; // extra data count (single-byte varint zero)
+
+    *out_len = off;
+    return buf;
+}
+
 uint8_t* mcp_chunk_network_serialize(const mcp_chunk_t* c, size_t* out_len) {
     if (!c || !out_len)
         return NULL;
@@ -1019,9 +1100,8 @@ uint8_t* mcp_chunk_network_serialize(const mcp_chunk_t* c, size_t* out_len) {
     // the only writer of resident chunk data (generation workers build a
     // chunk before publishing it and never touch it again). See the wire
     // snapshot contract in Chunk.h for the async path.
-    return chunk_wire_serialize_core((const mcp_chunk_section_t* const*)c->sections,
-                                     c->biomes, c->height_map, out_len,
-                                     /*include_wire_tail=*/true);
+    return chunk_network_serialize_113((const mcp_chunk_section_t* const*)c->sections,
+                                       c->biomes, c->height_map, out_len);
 }
 
 // Copies @p n bytes into a fresh malloc block, or NULL on OOM.
@@ -1113,8 +1193,7 @@ uint8_t* mcp_chunk_snapshot_network_serialize(const mcp_chunk_wire_snapshot_t* s
         shims[i].block_light = s->section_light[i];
         sec[i] = &shims[i];
     }
-    return chunk_wire_serialize_core(sec, s->biomes, s->height_map, out_len,
-                                     /*include_wire_tail=*/true);
+    return chunk_network_serialize_113(sec, s->biomes, s->height_map, out_len);
 }
 
 uint8_t* mcp_chunk_snapshot_legacy_terrain_serialize(
@@ -1140,6 +1219,6 @@ uint8_t* mcp_chunk_snapshot_legacy_terrain_serialize(
         shims[i].block_light = s->section_light[i];
         sec[i] = &shims[i];
     }
-    return chunk_wire_serialize_core(sec, s->biomes, s->height_map, out_len,
+    return chunk_column_serialize_core(sec, s->biomes, s->height_map, out_len,
                                      /*include_wire_tail=*/false);
 }

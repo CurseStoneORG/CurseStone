@@ -185,7 +185,6 @@ void Player::openChestAt(int x, int y, int z) {
     auto op = std::make_shared<network::protocol::ContainerOpenPacket>();
     op->windowid = container_window_id_;
     op->type = network::protocol::ContainerOpenPacket::TYPE_CONTAINER;
-    op->slots = (int16_t)slotCount;
     op->x = x;
     op->y = y;
     op->z = z;
@@ -391,7 +390,6 @@ void Player::openFurnaceAt(int x, int y, int z) {
     // BurnDuration/Items[]) now rides the chunk stream, so the screen
     // binds before the open record arrives — the reference flow works.
     op->type = network::protocol::ContainerOpenPacket::TYPE_FURNACE;
-    op->slots = 3;
     op->x = x;
     op->y = y;
     op->z = z;
@@ -465,7 +463,9 @@ void Player::handleSignEdit(network::protocol::BlockEntityDataPacket& pk) {
     if (pk.namedtag.empty())
         return;
 
-    utils::TagGuard root(cursestone::nbt::read(pk.namedtag.data(), pk.namedtag.size(), /*little_endian=*/true));
+    // The 1.1.x client serializes this compound in the network flavor
+    // (varint names, zigzag-varint ints).
+    utils::TagGuard root(cursestone::nbt::read_network(pk.namedtag.data(), pk.namedtag.size()));
     if (!root)
         return;
 
@@ -523,7 +523,7 @@ void Player::sendBlockEntityData(int32_t x, int32_t y, int32_t z, tile::Tile& t,
     // crashed the client on furnace open.
     t.writeSpawnNBT(tag.get());
     std::vector<uint8_t> bbuf;
-    cursestone::nbt::write(tag.get(), /*little_endian=*/true, bbuf);
+    cursestone::nbt::write_network(tag.get(), bbuf);
     if (bbuf.empty())
         return;
 

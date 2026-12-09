@@ -223,7 +223,7 @@ void Player::appendTileSpawnPayload(int32_t cx, int32_t cz,
         // CookTime vs save fields, chest lean id/x/y/z compound).
         t->writeSpawnNBT(tag.get());
         compound.clear();
-        cursestone::nbt::write(tag.get(), /*little_endian=*/true, compound);
+        cursestone::nbt::write_network(tag.get(), compound);
         blob.insert(blob.end(), compound.begin(), compound.end());
     }
 }
