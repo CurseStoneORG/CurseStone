@@ -82,6 +82,7 @@ RakLibInterface::RakLibInterface(Server* server) : server_(server) {
     instance_.on_packet_receive = &RakLibInterface::c_onPacket;
     instance_.on_raw_packet = &RakLibInterface::c_onRaw;
     instance_.on_tick = &RakLibInterface::c_onTick;
+    instance_.on_ping_update = &RakLibInterface::c_onPing;
 }
 
 RakLibInterface::~RakLibInterface() {
@@ -531,6 +532,12 @@ void RakLibInterface::onOpenSession(const std::string& ip, uint16_t port, int64_
 
 void RakLibInterface::onCloseSession(const std::string& ip, uint16_t port,
                                      const std::string& reason) {
+    // The session is gone: drop its published RTT so a future player on
+    // the same endpoint never answers with the previous session's value.
+    {
+        std::lock_guard<std::mutex> lk(ping_mtx_);
+        ping_by_endpoint_.erase(ip + ":" + std::to_string(port));
+    }
     RakLibEvent event;
     event.type = RakLibEventType::SESSION_CLOSE;
     event.ip = ip;
@@ -586,6 +593,24 @@ void RakLibInterface::c_onRaw(void* impl, const char* ip, uint16_t port, const u
 }
 void RakLibInterface::c_onTick(void* impl) {
     static_cast<RakLibInterface*>(impl)->onTick();
+}
+void RakLibInterface::c_onPing(void* impl, const char* ip, uint16_t port, uint32_t rtt_ms) {
+    static_cast<RakLibInterface*>(impl)->onPingUpdate(ip, port, rtt_ms);
+}
+
+// RakLib thread side of the RTT handoff: the pong handler calls this on
+// every keepalive answer (roughly one write per session every two
+// seconds), so the mutex costs nothing measurable on either side.
+void RakLibInterface::onPingUpdate(const std::string& ip, uint16_t port, uint32_t rtt_ms) {
+    std::lock_guard<std::mutex> lk(ping_mtx_);
+    ping_by_endpoint_[ip + ":" + std::to_string(port)] = rtt_ms;
+}
+
+// Main thread side: plugins reach this through Player::getPing().
+uint32_t RakLibInterface::sessionPing(const std::string& ip, uint16_t port) {
+    std::lock_guard<std::mutex> lk(ping_mtx_);
+    auto it = ping_by_endpoint_.find(ip + ":" + std::to_string(port));
+    return it == ping_by_endpoint_.end() ? 0 : it->second;
 }
 
 } // namespace network

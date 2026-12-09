@@ -44,5 +44,7 @@ typedef struct mcp_server_instance {
                           size_t len);
     // Called periodically so the main thread can tick.
     void (*on_tick)(void* impl);
+    // Called when a keepalive PONG refreshes a session's RTT estimate.
+    void (*on_ping_update)(void* impl, const char* ip, uint16_t port, uint32_t rtt_ms);
 } mcp_server_instance_t;
 

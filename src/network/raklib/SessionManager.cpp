@@ -1851,6 +1851,15 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
                 s->rtt_ms = (uint32_t)(pong_now - s->keepalive_ping_sent_ms);
                 s->diag_keepalive_pongs++;
                 s->keepalive_ping_id = 0;
+                // Publish the fresh RTT to the main thread: rtt_ms itself
+                // is RakLib-thread-owned, so this callback is the only
+                // race-free channel a plugin-facing reader can rely on.
+                if (sm->instance && sm->instance->on_ping_update) {
+                    snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1],
+                             s->ip[2], s->ip[3]);
+                    sm->instance->on_ping_update(sm->instance->impl, ipStr, s->port,
+                                                 s->rtt_ms);
+                }
             }
             return;
         }
