@@ -2,7 +2,6 @@
  _____                     _____ _
 /  __ \                   /  ___| |
 | /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
-| |   | | | | '__/ __|/ _ \`--. \ __/ _ \| '_ \ / _ \
 | \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
  \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___|
 
@@ -21,15 +20,23 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// RCONInstance — single listening socket + accept loop. C++.
-// Stub for now: actual TCP listen + per-connection thread will be
-// implemented in Phase 21 (full server wiring).
+// RCONInstance — Source RCON listener over TCP. One listener thread
+// accepts a small pool of clients; every client runs on its own thread
+// that frames packets, authenticates once and dispatches console
+// commands. Command execution is deferred to the main thread through
+// the sync scheduler, so the remote console never touches game state
+// off the tick thread.
 #pragma once
 #include "cursestone/CsExport.h"
 
 #include "../../CurseStone.h"
 #include <memory>
 #include <atomic>
+#include <string>
+#include <thread>
+#include <mutex>
+#include <vector>
+#include <cstdint>
 
 namespace cursestone {
 class CS_API Server;
@@ -38,24 +45,39 @@ namespace network {
 
 class CS_API RCONInstance {
   public:
-    explicit RCONInstance(Server* server) : server_(server) {
-    }
-    ~RCONInstance() {
-        shutdown();
-    }
+    RCONInstance(Server* server, std::string password, uint16_t port);
+    ~RCONInstance();
 
-    void start() {
-        running_ = true;
-    }
-    void shutdown() {
-        running_ = false;
-    }
-    void tick() { /* TODO: accept TCP connections, parse packets */
+    RCONInstance(const RCONInstance&) = delete;
+    RCONInstance& operator=(const RCONInstance&) = delete;
+
+    void start();
+    void shutdown();
+    // Connections are serviced by their own threads; nothing to pump
+    // from the tick loop.
+    void tick() {
     }
 
   private:
+    struct Client {
+        int fd = -1;
+        std::atomic<bool> done{false};
+        std::thread thread;
+    };
+
+    void listenLoop();
+    void clientLoop(int fd, const std::string& peer);
+    bool readFull(int fd, uint8_t* buf, size_t len, int64_t& lastActivity);
+    bool dispatchCommand(const std::string& line, std::string* out);
+    void reapClients();
+
     Server* server_;
+    std::string password_;
+    uint16_t port_;
     std::atomic<bool> running_{false};
+    std::thread listener_;
+    std::mutex clientsMtx_;
+    std::vector<std::unique_ptr<Client>> clients_;
 };
 
 } // namespace network

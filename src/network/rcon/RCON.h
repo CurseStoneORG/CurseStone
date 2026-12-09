@@ -41,7 +41,7 @@ class CS_API RCONInstance;
 
 class CS_API RCON : public SourceInterface {
   public:
-    explicit RCON(Server* server);
+    RCON(Server* server, std::string password, uint16_t port);
     ~RCON() override;
 
     std::string getName() const override {
@@ -53,6 +53,8 @@ class CS_API RCON : public SourceInterface {
 
   private:
     Server* server_;
+    std::string password_;
+    uint16_t port_;
     std::unique_ptr<RCONInstance> instance_;
 };
 
