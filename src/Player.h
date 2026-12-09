@@ -603,6 +603,23 @@ class CS_API Player : public IPlayer,
     std::string getAddress() const {
         return cfg_.ip;
     }
+    /**
+     * @brief Last measured keepalive round-trip time of this player's
+     *        session.
+     * @return The RTT in milliseconds; 0 while no keepalive pong has
+     *         arrived for the session yet.
+     */
+    uint32_t getPing() const {
+        return adv_iface_ ? adv_iface_->sessionPing(cfg_.ip, cfg_.port) : 0;
+    }
+    /**
+     * @brief The client UUID string the login packet carried.
+     * @return The UUID exactly as the client sent it; empty before the
+     *         login packet is processed.
+     */
+    const std::string& getUniqueId() const {
+        return cfg_.uuid;
+    }
     int64_t getClientId() const {
         return std::stoll(cfg_.client_id.empty() ? "0" : cfg_.client_id);
     }

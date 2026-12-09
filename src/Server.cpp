@@ -73,6 +73,8 @@
 #include "event/world/WorldUnloadEvent.h"
 #include "network/Network.h"
 #include "network/RakLibInterface.h"
+#include "network/rcon/RCON.h"
+#include "network/protocol/SetDifficultyPacket.h"
 #include "nbt/NBT.h"
 #include "nbt/tag/CompoundTag.h"
 #include "nbt/tag/Tag.h"
@@ -407,6 +409,29 @@ bool Server::openNetwork() {
         return false;
     }
     DiagEngine::stage("listening on " + ip_ + ":" + std::to_string(port_));
+
+    // Remote console: opt-in through the rcon settings. An empty password
+    // keeps it off even when enabled, and a bind failure only disables the
+    // console (the game listener above decides the boot).
+    utils::Config props;
+    props.loadIni(dataPath_ + "/server.properties");
+    if (readBool(props, "rcon.enabled", false)) {
+        const int rconPort = props.getInt("rcon.port", 25575);
+        const std::string rconPassword = props.getString("rcon.password", "");
+        if (rconPort < 1 || rconPort > 65535) {
+            utils::MainLogger::get().warn("RCON port out of range (" + std::to_string(rconPort) +
+                                          "); remote console stays off.");
+        } else if (rconPassword.empty()) {
+            utils::MainLogger::get().warn("RCON enabled but rcon.password is empty; "
+                                          "remote console stays off.");
+        } else {
+            auto rcon = std::make_unique<network::RCON>(this, rconPassword, (uint16_t)rconPort);
+            // Keep a raw pointer to start the interface after transferring ownership.
+            auto* rcon_ptr = rcon.get();
+            network_->registerInterface(std::move(rcon));
+            rcon_ptr->start();
+        }
+    }
     return true;
 }
 
@@ -2176,6 +2201,21 @@ World* Server::getWorldByName(const std::string& name) const {
 void Server::onPlayerLogin(Player* /*player*/) {
     // The era reference callback for successful player login.
     // Login handling and broadcasts are implemented in player::handleLogin.
+}
+
+void Server::setDifficulty(int difficulty) {
+    difficulty = std::clamp(difficulty, 0, 3);
+    if (difficulty_ == difficulty)
+        return;
+    difficulty_ = difficulty;
+    // Difficulty drives mob aggression, hunger and damage on the client's
+    // own simulation, so every connected client gets the new value.
+    auto packet = std::make_shared<network::protocol::SetDifficultyPacket>();
+    packet->difficulty = difficulty_;
+    for (const auto& p : playersSnapshotRef()) {
+        if (p)
+            p->sendPacket(packet, true);
+    }
 }
 
 std::string Server::getConfigString(const std::string& key, const std::string& def) const {

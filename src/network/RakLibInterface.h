@@ -47,6 +47,7 @@
 #include "raklib/SessionManager.h"
 #include "../CurseStone.h"
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <thread>
 #include <atomic>
@@ -109,6 +110,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     void sendRawPacket(const std::string& ip, uint16_t port, std::vector<uint8_t> data,
                        WireStream stream = WireStream::Unordered) override;
     void closeSession(const std::string& ip, uint16_t port, const std::string& reason) override;
+    uint32_t sessionPing(const std::string& ip, uint16_t port) override;
 
     void setServerName(const std::string& motd);
 
@@ -118,6 +120,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     void onPacketReceive(const std::string& ip, uint16_t port, const uint8_t* data, size_t len);
     void onRawPacket(const std::string& ip, uint16_t port, const uint8_t* data, size_t len);
     void onTick();
+    void onPingUpdate(const std::string& ip, uint16_t port, uint32_t rtt_ms);
 
     int64_t getServerId() const {
         return serverId_;
@@ -137,6 +140,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
                            size_t len);
     static void c_onRaw(void* impl, const char* ip, uint16_t port, const uint8_t* data, size_t len);
     static void c_onTick(void* impl);
+    static void c_onPing(void* impl, const char* ip, uint16_t port, uint32_t rtt_ms);
 
     // RakLib thread loop — runs at ~100Hz
     void raklibThreadLoop();
@@ -175,6 +179,13 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     std::mutex motd_mtx_;
     std::string pending_motd_;
     std::atomic<bool> motd_changed_{false};
+
+    // Published keepalive RTTs keyed by "ip:port". The RakLib thread
+    // writes on every pong (once per keepalive interval per session) and
+    // erases on close; the main thread reads through sessionPing(). One
+    // mutex is fine at that rate and keeps the handoff race-free.
+    std::mutex ping_mtx_;
+    std::unordered_map<std::string, uint32_t> ping_by_endpoint_;
 };
 
 } // namespace network

@@ -272,6 +272,14 @@ const Config::Node* Config::lookup(const std::string& dottedKey) const {
     if (!root_)
         return nullptr;
     const Node* cur = root_.get();
+    // Exact key first: INI keys may carry dots themselves ("rcon.enabled"
+    // is one flat key, not the path rcon -> enabled).
+    if (cur->type == Node::Type::Map) {
+        auto exact = std::find_if(cur->map.begin(), cur->map.end(),
+                                  [&](const auto& p) { return p.first == dottedKey; });
+        if (exact != cur->map.end())
+            return exact->second.get();
+    }
     size_t start = 0;
     while (start < dottedKey.size()) {
         size_t dot = dottedKey.find('.', start);

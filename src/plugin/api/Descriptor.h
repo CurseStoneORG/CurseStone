@@ -60,7 +60,22 @@ CS_DESC_GLOBAL(Server, "server")
     XB(Server, "defaultWorld",  Sandbox, server_defaultworld)                                \
     XB(Server, "loadWorld",     Sandbox, server_loadworld)                                   \
     XB(Server, "unloadWorld",   Sandbox, server_unloadworld)                                  \
-    XB(Server, "isWorldLoaded", Sandbox, server_isworldloaded)
+    XB(Server, "isWorldLoaded", Sandbox, server_isworldloaded)                               \
+    XB(Server, "ip",            Sandbox, server_ip)                                          \
+    XB(Server, "port",          Sandbox, server_port)                                        \
+    XB(Server, "motd",          Sandbox, server_motd)                                        \
+    XB(Server, "maxPlayers",    Sandbox, server_maxplayers)                                  \
+    XB(Server, "tps",           Sandbox, server_tps)                                         \
+    XB(Server, "mspt",          Sandbox, server_mspt)                                        \
+    XB(Server, "currentTick",   Sandbox, server_currenttick)                                 \
+    XB(Server, "dispatchCommand", Trusted, server_dispatch)                                  \
+    XB(Server, "broadcastTip",  Trusted, server_broadcasttip)                                \
+    XB(Server, "broadcastPopup", Trusted, server_broadcastpopup)                              \
+    XB(Server, "shutdown",          Trusted, server_shutdown)                                \
+    XB(Server, "getDifficulty",     Sandbox, server_getdifficulty)                           \
+    XB(Server, "setDifficulty",     Trusted, server_setdifficulty)                           \
+    XB(Server, "getDefaultGamemode", Sandbox, server_getdefaultgamemode)                     \
+    XB(Server, "plugins",           Sandbox, server_plugins)
 
 // ---- PlayerApi (global `player` — the NAME-KEYED surface; every call
 // resolves the live player from the string argument, so a stale name
@@ -92,6 +107,12 @@ CS_DESC_GLOBAL(PlayerApi, "player")
     XB(PlayerApi, "playSound",      Sandbox, player_playSound)                                \
     XB(PlayerApi, "kill",           Trusted, player_kill)                                     \
     XB(PlayerApi, "getSkin",        Sandbox, player_getSkin)                                  \
+    XB(PlayerApi, "getAddress",     Trusted, player_getaddress)                               \
+    XB(PlayerApi, "getPort",        Trusted, player_getport)                                  \
+    XB(PlayerApi, "getPing",        Trusted, player_getping)                                  \
+    XB(PlayerApi, "getUniqueId",    Trusted, player_getuniqueid)                              \
+    XB(PlayerApi, "getGamemode",    Sandbox, player_getgamemode)                              \
+    XB(PlayerApi, "setGamemode",    Trusted, player_setgamemode)                              \
     XB(PlayerApi, "addEffect",      Trusted, player_addEffect)                                \
     XB(PlayerApi, "removeEffect",   Trusted, player_removeEffect)                             \
     XB(PlayerApi, "hasEffect",      Sandbox, player_hasEffect)                                \
@@ -253,11 +274,20 @@ CS_DESC_ALIAS(World, "CS.World")
     X(Player, "name",         Sandbox, std::string, (),                                        getName) \
     X(Player, "isOnline",     Sandbox, bool,        (),                                         isOnline) \
     X(Player, "isOp",         Sandbox, bool,        (),                                         isOp) \
+    X(Player, "kick",         Trusted, void,        (std::string reason),                       kick) \
     X(Player, "sendMessage",  Sandbox, void,        (std::string msg),                          sendMessage) \
+    X(Player, "tip",          Sandbox, void,        (std::string msg),                          sendTip) \
+    X(Player, "popup",        Sandbox, void,        (std::string msg),                          sendPopup) \
     X(Player, "position",     Sandbox, Vec3,        (),                                         position) \
     X(Player, "health",       Sandbox, float,       (),                                         health) \
     X(Player, "setHealth",    Trusted, void,        (int32_t hp),                               setHealth) \
     X(Player, "teleport",     Trusted, void,        (double x, double y, double z),             teleport) \
     X(Player, "playSound",    Sandbox, bool,        (std::string sound, double x, double y, double z, float pitch), playSound) \
     X(Player, "world",        Trusted, WorldPtr,    (),                                         getWorld) \
+    X(Player, "address",      Trusted, std::string, (),                                         getAddress) \
+    X(Player, "port",         Trusted, uint16_t,    (),                                         port) \
+    X(Player, "ping",         Trusted, uint32_t,    (),                                         getPing) \
+    X(Player, "uniqueId",     Trusted, std::string, (),                                         getUniqueId) \
+    X(Player, "gamemode",     Sandbox, int32_t,     (),                                         gamemode) \
+    X(Player, "setGamemode",  Trusted, void,        (int32_t gm),                               setGamemode) \
     CSX_HIDE(Player, "forwardLoginPacket")

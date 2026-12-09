@@ -30,7 +30,8 @@
 namespace cursestone {
 namespace network {
 
-RCON::RCON(Server* server) : server_(server) {
+RCON::RCON(Server* server, std::string password, uint16_t port)
+    : server_(server), password_(std::move(password)), port_(port) {
 }
 
 RCON::~RCON() {
@@ -40,7 +41,7 @@ RCON::~RCON() {
 void RCON::start() {
     if (instance_)
         return;
-    instance_ = std::make_unique<RCONInstance>(server_);
+    instance_ = std::make_unique<RCONInstance>(server_, password_, port_);
     instance_->start();
 }
 

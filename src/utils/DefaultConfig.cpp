@@ -50,6 +50,13 @@ const char* const kDefaultServerProperties = "# CurseStone server properties (ba
                                              "# chunks players actually have loaded, so this bounds\n"
                                              "# worst-case memory (~200 bytes per record), not tick cost.\n"
                                              "max-mobs=1000000\n"
+                                             "\n"
+                                             "# Remote console (Source RCON over TCP). It only listens when\n"
+                                             "# rcon.enabled=true AND rcon.password is set; an empty password\n"
+                                             "# keeps it off.\n"
+                                             "rcon.enabled=false\n"
+                                             "rcon.port=25575\n"
+                                             "rcon.password=\n"
                                              "world-name=world\n"
                                              "# Empty or 0 selects a random seed.\n"
                                              "world-seed=\n";

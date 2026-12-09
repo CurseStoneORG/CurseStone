@@ -84,6 +84,9 @@ class CS_API AdvancedSourceInterface : public SourceInterface {
     // Close a session immediately, optionally sending a DisconnectPacket first.
     virtual void closeSession(const std::string& ip, uint16_t port,
                               const std::string& reason = "") = 0;
+    // Last keepalive RTT (milliseconds) measured for that endpoint, or 0
+    // while no keepalive pong has come back for it yet.
+    virtual uint32_t sessionPing(const std::string& ip, uint16_t port) { return 0; }
 };
 
 } // namespace network
