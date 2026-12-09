@@ -274,7 +274,10 @@ CS_DESC_ALIAS(World, "CS.World")
     X(Player, "name",         Sandbox, std::string, (),                                        getName) \
     X(Player, "isOnline",     Sandbox, bool,        (),                                         isOnline) \
     X(Player, "isOp",         Sandbox, bool,        (),                                         isOp) \
+    X(Player, "kick",         Trusted, void,        (std::string reason),                       kick) \
     X(Player, "sendMessage",  Sandbox, void,        (std::string msg),                          sendMessage) \
+    X(Player, "tip",          Sandbox, void,        (std::string msg),                          sendTip) \
+    X(Player, "popup",        Sandbox, void,        (std::string msg),                          sendPopup) \
     X(Player, "position",     Sandbox, Vec3,        (),                                         position) \
     X(Player, "health",       Sandbox, float,       (),                                         health) \
     X(Player, "setHealth",    Trusted, void,        (int32_t hp),                               setHealth) \
