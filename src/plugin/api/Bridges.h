@@ -41,6 +41,11 @@ int server_currenttick(lua_State* L);
 int server_dispatch(lua_State* L);
 int server_broadcasttip(lua_State* L);
 int server_broadcastpopup(lua_State* L);
+int server_shutdown(lua_State* L);
+int server_getdifficulty(lua_State* L);
+int server_setdifficulty(lua_State* L);
+int server_getdefaultgamemode(lua_State* L);
+int server_plugins(lua_State* L);
 
 // ---- PlayerApi (global `player`, name-keyed) ---------------------------
 int player_message(lua_State* L);

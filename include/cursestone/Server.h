@@ -136,6 +136,14 @@ class CS_API Server {
     double getMspt() const;
     /** @brief Server uptime in ticks (20 per second of running time). */
     unsigned long long getCurrentTick() const;
+    /** @brief The world difficulty (0 peaceful .. 3 hard). */
+    int getDifficulty() const;
+    /** @brief Sets the world difficulty and re-syncs every connected client. */
+    void setDifficulty(int difficulty) const;
+    /** @brief The gamemode new players spawn into (0 survival .. 3 spectator). */
+    int getDefaultGamemode() const;
+    /** @brief Stops the server: players are disconnected and worlds saved. */
+    void shutdown() const;
 
   private:
     cursestone::Server* raw_;

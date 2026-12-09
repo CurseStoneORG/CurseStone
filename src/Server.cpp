@@ -74,6 +74,7 @@
 #include "network/Network.h"
 #include "network/RakLibInterface.h"
 #include "network/rcon/RCON.h"
+#include "network/protocol/SetDifficultyPacket.h"
 #include "nbt/NBT.h"
 #include "nbt/tag/CompoundTag.h"
 #include "nbt/tag/Tag.h"
@@ -2200,6 +2201,21 @@ World* Server::getWorldByName(const std::string& name) const {
 void Server::onPlayerLogin(Player* /*player*/) {
     // The era reference callback for successful player login.
     // Login handling and broadcasts are implemented in player::handleLogin.
+}
+
+void Server::setDifficulty(int difficulty) {
+    difficulty = std::clamp(difficulty, 0, 3);
+    if (difficulty_ == difficulty)
+        return;
+    difficulty_ = difficulty;
+    // Difficulty drives mob aggression, hunger and damage on the client's
+    // own simulation, so every connected client gets the new value.
+    auto packet = std::make_shared<network::protocol::SetDifficultyPacket>();
+    packet->difficulty = difficulty_;
+    for (const auto& p : playersSnapshotRef()) {
+        if (p)
+            p->sendPacket(packet, true);
+    }
 }
 
 std::string Server::getConfigString(const std::string& key, const std::string& def) const {

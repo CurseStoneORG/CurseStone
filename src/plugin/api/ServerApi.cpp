@@ -168,4 +168,20 @@ unsigned long long Server::getCurrentTick() const {
     return raw_->getCurrentTick();
 }
 
+int Server::getDifficulty() const {
+    return raw_->difficulty();
+}
+
+void Server::setDifficulty(int difficulty) const {
+    raw_->setDifficulty(difficulty);
+}
+
+int Server::getDefaultGamemode() const {
+    return raw_->gamemode();
+}
+
+void Server::shutdown() const {
+    raw_->shutdown();
+}
+
 } // namespace cs

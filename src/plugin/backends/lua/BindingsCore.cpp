@@ -108,6 +108,7 @@
 #include "Player.h"
 #include "command/CommandMap.h"
 #include "command/ConsoleCommandSender.h"
+#include "plugin/PluginManager.h"
 #include "inventory/PlayerInventory.h"
 #include "item/ItemNbt.h"
 #include "network/protocol/MovePlayerPacket.h"
@@ -203,9 +204,9 @@ int server_getplayer(lua_State* L) {
     return 1;
 }
 
-// Server identity and performance getters (Genisys parity): they read
-// the live singleton, so a config reload or a drifting tick cost shows
-// up on the next call.
+// Server identity and performance getters: they read the live
+// singleton, so a config reload or a drifting tick cost shows up on the
+// next call.
 int server_ip(lua_State* L) {
     lua_pushstring(L, Server::getInstance().ip().c_str());
     return 1;
@@ -260,6 +261,52 @@ int server_broadcastpopup(lua_State* L) {
     for (const auto& p : Server::getInstance().playersSnapshot())
         p->sendPopup(msg);
     return 0;
+}
+
+// Stops the server through the same path the /stop command uses: the
+// tick loop finishes the current tick, players are disconnected and
+// worlds are saved.
+int server_shutdown(lua_State* L) {
+    Server::getInstance().shutdown();
+    return 0;
+}
+int server_getdifficulty(lua_State* L) {
+    lua_pushinteger(L, (lua_Integer)Server::getInstance().difficulty());
+    return 1;
+}
+// setDifficulty(diff): the value is clamped to 0..3 inside the server;
+// every connected client receives a SetDifficultyPacket with the new
+// value.
+int server_setdifficulty(lua_State* L) {
+    int diff = (int)luaL_checkinteger(L, 1);
+    Server::getInstance().setDifficulty(diff);
+    return 0;
+}
+int server_getdefaultgamemode(lua_State* L) {
+    lua_pushinteger(L, (lua_Integer)Server::getInstance().gamemode());
+    return 1;
+}
+// plugins() -> array of { name, author, version, kind, enabled } for
+// every loaded plugin, Lua and native alike.
+int server_plugins(lua_State* L) {
+    auto list = PluginManager::get().list();
+    lua_createtable(L, (int)list.size(), 0);
+    int i = 1;
+    for (const auto& info : list) {
+        lua_createtable(L, 0, 5);
+        lua_pushlstring(L, info.name.c_str(), info.name.size());
+        lua_setfield(L, -2, "name");
+        lua_pushlstring(L, info.author.c_str(), info.author.size());
+        lua_setfield(L, -2, "author");
+        lua_pushlstring(L, info.version.c_str(), info.version.size());
+        lua_setfield(L, -2, "version");
+        lua_pushlstring(L, info.kind.c_str(), info.kind.size());
+        lua_setfield(L, -2, "kind");
+        lua_pushboolean(L, info.enabled ? 1 : 0);
+        lua_setfield(L, -2, "enabled");
+        lua_rawseti(L, -2, i++);
+    }
+    return 1;
 }
 
 // ---------- player (pattern: look for by name in each call) ----------
@@ -527,7 +574,7 @@ int player_getSkin(lua_State* L) {
     return 1;
 }
 
-// Identity getters (Genisys parity): the values read straight off the
+// Identity getters: the values read straight off the
 // live player's login data. nil when the name is not online.
 int player_getaddress(lua_State* L) {
     Player* p = findPlayer(L, 1);

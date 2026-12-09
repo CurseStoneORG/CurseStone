@@ -280,6 +280,14 @@ class CS_API Server {
     int difficulty() const {
         return difficulty_;
     }
+    /**
+     * @brief Changes the world difficulty and re-syncs every connected
+     *        client.
+     *
+     * @param difficulty Target difficulty, clamped to 0 (peaceful) .. 3
+     *                   (hard).
+     */
+    void setDifficulty(int difficulty);
     bool whitelistEnabled() const {
         return whitelist_;
     }

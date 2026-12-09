@@ -70,7 +70,12 @@ CS_DESC_GLOBAL(Server, "server")
     XB(Server, "currentTick",   Sandbox, server_currenttick)                                 \
     XB(Server, "dispatchCommand", Trusted, server_dispatch)                                  \
     XB(Server, "broadcastTip",  Trusted, server_broadcasttip)                                \
-    XB(Server, "broadcastPopup", Trusted, server_broadcastpopup)
+    XB(Server, "broadcastPopup", Trusted, server_broadcastpopup)                              \
+    XB(Server, "shutdown",          Trusted, server_shutdown)                                \
+    XB(Server, "getDifficulty",     Sandbox, server_getdifficulty)                           \
+    XB(Server, "setDifficulty",     Trusted, server_setdifficulty)                           \
+    XB(Server, "getDefaultGamemode", Sandbox, server_getdefaultgamemode)                     \
+    XB(Server, "plugins",           Sandbox, server_plugins)
 
 // ---- PlayerApi (global `player` — the NAME-KEYED surface; every call
 // resolves the live player from the string argument, so a stale name
