@@ -30,8 +30,8 @@
 #pragma once
 
 #ifndef CURSESTONE_API
-    /** @brief Server plugin API this SDK is built against, e.g. "2.0.0". */
-    #define CURSESTONE_API "2.0.0"
+    /** @brief Server plugin API this SDK is built against, e.g. "2.0.1". */
+    #define CURSESTONE_API "2.0.1"
 #endif
 
 // The macro stays defined (empty) so external plugin projects that

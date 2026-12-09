@@ -50,7 +50,7 @@
 // and the plugin API version are one and the same number. CMake derives
 // the project version from this define and every versioned surface (the
 // C API table, plugin descriptor stamping, /version) reads it here.
-#define CURSESTONE_API "2.0.0"
+#define CURSESTONE_API "2.0.1"
 #define CURSESTONE_NAME "CurseStone"
 
 // Minecraft compatibility.
