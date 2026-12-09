@@ -54,9 +54,10 @@
 
 namespace cursestone::plugin {
 
+World* bridgeWorld(lua_State* L, int idx);
+
 namespace csbridge {
 Player* findPlayer(lua_State* L, int idx);
-World* bridgeWorld(lua_State* L, int idx);
 } // namespace csbridge
 
 namespace {
