@@ -54,6 +54,9 @@
 #include "network/protocol/BlockEntityDataPacket.h"
 #include "network/protocol/ItemFrameDropItemPacket.h"
 #include "network/protocol/AdventureSettingsPacket.h"
+#include "network/protocol/ResourcePackClientResponsePacket.h"
+#include "network/protocol/LevelSoundEventPacket.h"
+#include "network/protocol/CommandStepPacket.h"
 #include "tile/TileChest.h"
 #include "tile/TileFurnace.h"
 #include "inventory/CreativeItems.h"
@@ -84,14 +87,13 @@ void sendBatchWire(cursestone::network::AdvancedSourceInterface* iface, const st
     for (auto& sub : subs)
         batch.addSubPacket(sub);
 
-    // The batch envelope is written straight into the wire buffer. The old
-    // path compressed into an intermediate vector and then copied the whole
+    // The batch envelope is written straight into the wire buffer: the 1.1.x
+    // wire frame is [0xfe][zlib stream], nothing else. The old path
+    // compressed into an intermediate vector and then copied the whole
     // compressed payload twice more (batchBody -> wire) before the socket.
     std::vector<uint8_t> wire;
-    wire.push_back(0xFE);                                        // Game packet marker
-    wire.push_back(cursestone::network::protocol::BATCH_PACKET); // 0x06
-    batch.encode(wire);
-    if (wire.size() <= 2)
+    batch.writePacket(wire);
+    if (wire.size() <= 1)
         return;
 
     iface->sendRawPacket(ip, port, std::move(wire), stream);
@@ -859,6 +861,25 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
                 (void)ifr;
             }
             break;
+        case network::protocol::RESOURCE_PACK_CLIENT_RESPONSE_PACKET:
+            // Second leg of the 1.1.x login: the client acknowledges the pack stack.
+            if (auto* rp = dynamic_cast<network::protocol::ResourcePackClientResponsePacket*>(&p)) {
+                handleResourcePackClientResponse(*rp);
+            }
+            break;
+        case network::protocol::COMMAND_STEP_PACKET:
+            // A 1.1.x client routes typed commands here once the command
+            // registry has been delivered.
+            if (auto* cs = dynamic_cast<network::protocol::CommandStepPacket*>(&p)) {
+                handleCommandStep(*cs);
+            }
+            break;
+        case network::protocol::LEVEL_SOUND_EVENT_PACKET:
+            // Clients emit sounds locally; relay each event to the neighbors.
+            if (auto* ls = dynamic_cast<network::protocol::LevelSoundEventPacket*>(&p)) {
+                relaySoundEvent(*ls);
+            }
+            break;
         default: {
             // Log unknown packet IDs at debug level.
             char hex[8];
@@ -1002,17 +1023,16 @@ void Player::sendTranslatable(const std::string& key, const std::string& fallbac
 }
 
 void Player::sendSettings() {
+    using AS = network::protocol::AdventureSettingsPacket;
     auto as = std::make_shared<network::protocol::AdventureSettingsPacket>();
     uint32_t flags = 0;
-    flags |= 0x02;
-    flags |= 0x04;
-    flags |= 0x08;
-    flags |= 0x40;
+    flags |= AS::FLAG_NO_PVP;
+    flags |= AS::FLAG_NO_PVM;
+    flags |= AS::FLAG_NO_MVP;
     if ((cfg_.gamemode & 1) != 0)
-        flags |= 0x80;
+        flags |= AS::FLAG_ALLOW_FLIGHT;
     as->flags = flags;
-    as->userPermission = 2;
-    as->globalPermission = 2;
+    as->userPermission = isOp() ? AS::PERMISSION_OPERATOR : AS::PERMISSION_NORMAL;
     sendPacket(as);
 }
 bool Player::batchDataPacket(const std::vector<uint8_t>& data) {

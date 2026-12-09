@@ -62,6 +62,9 @@ class CS_API DataPacket;
 class CS_API LoginPacket;
 class CS_API DropItemPacket;
 class CS_API BlockEntityDataPacket;
+class CS_API ResourcePackClientResponsePacket;
+class CS_API CommandStepPacket;
+class CS_API LevelSoundEventPacket;
 // Forward-declared: the violation record only appears by reference in the
 // Player interface (PlayerNetwork.cpp includes the full header).
 struct CS_API SanitizeViolation;
@@ -221,6 +224,9 @@ class CS_API Player : public IPlayer,
     // wire tail. Called from close() for every non-clean disconnect.
     void handleClientLost(const std::string& reason);
     void handleLogin(network::protocol::LoginPacket& p);
+    void handleResourcePackClientResponse(network::protocol::ResourcePackClientResponsePacket& p);
+    void handleCommandStep(network::protocol::CommandStepPacket& p);
+    void relaySoundEvent(network::protocol::LevelSoundEventPacket& p);
     void handleMovePlayer(double x, double y, double z, float yaw, float pitch, bool onGround);
     // Updates hunger and environmental damage each tick.
     void tickHungerAndDamage(uint64_t current_tick);
@@ -471,6 +477,8 @@ class CS_API Player : public IPlayer,
 
     // --- Spawning ---
     void doFirstSpawn();
+    void completeLoginSequence();
+    void sendCommandData();
     void sendChunksAroundSpawn();
     // Lifts a join position the terrain no longer fits (feet or head cell
     // solid — terrain regenerated differently, blocks placed over the

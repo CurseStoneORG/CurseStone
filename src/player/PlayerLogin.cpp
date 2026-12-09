@@ -46,9 +46,17 @@
 #include "network/protocol/MovePlayerPacket.h"
 #include "network/protocol/EntityEventPacket.h"
 #include "network/protocol/SetEntityDataPacket.h"
+#include "network/protocol/ResourcePacksInfoPacket.h"
+#include "network/protocol/ResourcePackStackPacket.h"
+#include "network/protocol/ResourcePackClientResponsePacket.h"
+#include "network/protocol/LevelSoundEventPacket.h"
+#include "network/protocol/AvailableCommandsPacket.h"
+#include "network/protocol/CommandStepPacket.h"
 
 #include "inventory/CraftingManager.h"
 #include "inventory/PlayerInventory.h"
+#include "command/Command.h"
+#include "command/CommandMap.h"
 
 #include "event/EventManager.h"
 #include "event/player/PlayerJoinEvent.h"
@@ -108,7 +116,7 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
     }
 
     // Check protocol compatibility.
-    if (pk.protocol != network::protocol::CURRENT_PROTOCOL) {
+    if (!network::protocol::isAcceptedProtocol(pk.protocol)) {
         auto resp = std::make_shared<network::protocol::PlayStatusPacket>();
 
         if (pk.protocol < network::protocol::CURRENT_PROTOCOL) {
@@ -505,6 +513,20 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
     ps->status = network::protocol::PlayStatusPacket::LOGIN_SUCCESS;
     sendPacket(ps, true);
 
+    // The 1.1.x client blocks on the resource pack announcement before it
+    // accepts any world content; the session stays parked here until the
+    // client answers ResourcePackClientResponsePacket (handled in
+    // handleResourcePackClientResponse). This server ships no packs, so
+    // the exchange collapses to info -> HAVE_ALL_PACKS -> stack ->
+    // COMPLETED -> completeLoginSequence().
+    auto rpi = std::make_shared<network::protocol::ResourcePacksInfoPacket>();
+    rpi->mustAccept = false;
+    sendPacket(rpi, true);
+}
+
+// The second half of the login: everything from StartGame to the first
+// chunk batch. Runs once the client acknowledges the (empty) pack stack.
+void Player::completeLoginSequence() {
     // Initialize the game session.
     auto sg = std::make_shared<network::protocol::StartGamePacket>();
 
@@ -514,8 +536,10 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
         sg->seed = (int32_t)lvl->seed();
         sg->dimension = lvl->dimension();
         sg->generator = 1;
-        sg->gamemode = cfg_.gamemode & 0x01;
-        sg->eid = static_cast<int64_t>(runtimeId());
+        sg->playerGamemode = cfg_.gamemode;
+        sg->worldGamemode = cfg_.gamemode;
+        sg->entityUniqueId = static_cast<int64_t>(runtimeId());
+        sg->entityRuntimeId = sg->entityUniqueId;
 
         auto sp = lvl->spawn();
 
@@ -527,13 +551,16 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
         // On the wire the client's OWN entity rides at eye height — the
         // same convention the MovePlayer resets (teleport, respawn,
         // dimension switch) already use. Feeding the StartGame packet the
-        // feet Y made the 0.15.10 client interpret it as the eye line and
-        // spawn every joining player 1.62 blocks INSIDE the terrain they
-        // had been standing on (the "buried on join" report).
+        // feet Y made the client interpret it as the eye line and spawn
+        // every joining player 1.62 blocks INSIDE the terrain they had
+        // been standing on (the "buried on join" report).
         sg->y = (float)(pos_.y + kEyeHeight);
         sg->z = (float)pos_.z;
 
-        sg->unknown = lvl->name();
+        sg->pitch = pitch_;
+        sg->yaw = yaw_;
+        sg->levelId = lvl->name();
+        sg->worldName = lvl->name();
     }
 
     sendPacket(sg, true);
@@ -543,7 +570,6 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
         auto st = std::make_shared<network::protocol::SetTimePacket>();
 
         st->time = getWorld()->time();
-        st->started = true;
 
         sendPacket(st, true);
     }
@@ -559,6 +585,7 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
 
         auto ssp = std::make_shared<network::protocol::SetSpawnPositionPacket>();
 
+        ssp->spawnType = network::protocol::SetSpawnPositionPacket::TYPE_WORLD_SPAWN;
         ssp->x = (int32_t)sp.x;
         ssp->y = (int32_t)sp.y;
         ssp->z = (int32_t)sp.z;
@@ -584,6 +611,10 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
         sendPacket(sh, true);
     }
 
+    // The 1.1.x client only sends typed commands when the command registry
+    // (AvailableCommandsPacket) has been delivered.
+    sendCommandData();
+
     // Login line: name, world and IP:port — the one user-facing join event
     // before the join broadcast fires at first spawn.
     const std::string worldPart =
@@ -593,6 +624,139 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
 
     // Load chunks around the spawn point.
     sendChunksAroundSpawn();
+}
+
+// Drives the resource pack handshake: HAVE_ALL_PACKS asks for the stack,
+// COMPLETED releases the play sequence, REFUSED ends the session.
+void Player::handleResourcePackClientResponse(
+    network::protocol::ResourcePackClientResponsePacket& pk) {
+    using RPR = network::protocol::ResourcePackClientResponsePacket;
+    switch (pk.status) {
+    case RPR::STATUS_HAVE_ALL_PACKS: {
+        auto stack = std::make_shared<network::protocol::ResourcePackStackPacket>();
+        stack->mustAccept = false;
+        sendPacket(stack, true);
+        break;
+    }
+    case RPR::STATUS_COMPLETED:
+        completeLoginSequence();
+        break;
+    case RPR::STATUS_REFUSED:
+        kick("disconnectionScreen.refusedResourcePack");
+        break;
+    default:
+        break;
+    }
+}
+
+// Executes a command typed on a 1.1.x client. The client routes typed
+// commands here once the AvailableCommandsPacket registry is delivered;
+// inputJson carries the typed arguments as {"input": "..."}.
+void Player::handleCommandStep(network::protocol::CommandStepPacket& pk) {
+    if (!srv_ || !srv_->getCommandMap())
+        return;
+    // Naive "input" string extraction — the argument payload is produced by
+    // the client itself and is always a flat object.
+    std::string needle = "\"input\":\"";
+    std::string args;
+    auto pos = pk.inputJson.find(needle);
+    if (pos != std::string::npos) {
+        pos += needle.size();
+        auto end = pk.inputJson.find('"', pos);
+        if (end != std::string::npos)
+            args = pk.inputJson.substr(pos, end - pos);
+    }
+    std::string line = pk.command;
+    if (!args.empty())
+        line += " " + args;
+    if (line.empty())
+        return;
+    srv_->getCommandMap()->dispatch(this, line);
+}
+
+// Relays a client-triggered sound event to nearby players; every client
+// plays its own sounds locally, so the sender is excluded.
+void Player::relaySoundEvent(network::protocol::LevelSoundEventPacket& pk) {
+    if (!srv_)
+        return;
+    std::vector<uint8_t> body;
+    pk.writePacket(body);
+    if (body.empty())
+        return;
+    for (auto& other : srv_->playersSnapshotRef()) {
+        if (!other || other.get() == this)
+            continue;
+        if (other->isPendingRemoval() || !other->spawned())
+            continue;
+        if (other->getWorld() != getWorld())
+            continue;
+        const math::Vector3 otherPos = other->getNextPosition();
+        const double dx = otherPos.x - pos_.x;
+        const double dz = otherPos.z - pos_.z;
+        if (dx * dx + dz * dz > 32.0 * 32.0)
+            continue;
+        other->sendEncodedBody(body, pk.pid(), false);
+    }
+}
+
+// Builds and sends the 1.1.x command registry JSON: one object keyed by
+// command name, each carrying a single "versions" entry with a rawtext
+// argument overload. Permission enforcement stays server-side on dispatch.
+void Player::sendCommandData() {
+    if (!srv_ || !srv_->getCommandMap())
+        return;
+    const auto commands = srv_->getCommandMap()->allCommands();
+    if (commands.empty())
+        return;
+    auto escapeJson = [](const std::string& in) {
+        std::string out;
+        out.reserve(in.size() + 8);
+        for (char c : in) {
+            switch (c) {
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            default:
+                if ((unsigned char)c < 0x20)
+                    out += ' ';
+                else
+                    out += c;
+                break;
+            }
+        }
+        return out;
+    };
+    std::string json = "{";
+    bool first = true;
+    for (const Command* cmd : commands) {
+        if (!cmd)
+            continue;
+        if (!first)
+            json += ',';
+        first = false;
+        json += '"' + escapeJson(cmd->name()) + "\":{\"versions\":[{\"aliases\":[],"
+                "\"description\":\"" +
+                escapeJson(cmd->description()) +
+                "\",\"overloads\":{\"default\":{\"input\":{\"parameters\":["
+                "{\"name\":\"args\",\"type\":\"rawtext\",\"optional\":true}]},"
+                "\"output\":{}}},\"permission\":\"any\"}]}}";
+    }
+    json += '}';
+    auto pk = std::make_shared<network::protocol::AvailableCommandsPacket>();
+    pk->commands = std::move(json);
+    sendPacket(pk, true);
 }
 
 void Player::doFirstSpawn() {
@@ -613,32 +777,31 @@ void Player::doFirstSpawn() {
     // generates and never blocks.
     settleJoinPosition();
 
-    // Configure adventure settings and permissions.
+    // Configure adventure settings and permissions (1.1.x bit layout).
     {
+        using AS = network::protocol::AdventureSettingsPacket;
         auto as = std::make_shared<network::protocol::AdventureSettingsPacket>();
 
         uint32_t flags = 0;
 
         if (cfg_.gamemode == 2 || cfg_.gamemode == 3) {
-            flags |= 0x01;
+            flags |= AS::FLAG_WORLD_IMMUTABLE;
         }
 
-        flags |= 0x02;
-        flags |= 0x04;
-        flags |= 0x08;
-        flags |= 0x40;
+        flags |= AS::FLAG_NO_PVP;
+        flags |= AS::FLAG_NO_PVM;
+        flags |= AS::FLAG_NO_MVP;
 
         if (cfg_.gamemode == 1 || cfg_.gamemode == 3) {
-            flags |= 0x80;
+            flags |= AS::FLAG_ALLOW_FLIGHT;
         }
 
         if (cfg_.gamemode == 3) {
-            flags |= 0x100;
+            flags |= AS::FLAG_NO_CLIP;
         }
 
         as->flags = flags;
-        as->userPermission = 2;
-        as->globalPermission = 2;
+        as->userPermission = isOp() ? AS::PERMISSION_OPERATOR : AS::PERMISSION_NORMAL;
 
         sendPacket(as);
     }
@@ -669,7 +832,6 @@ void Player::doFirstSpawn() {
     if (getWorld()) {
         auto st = std::make_shared<network::protocol::SetTimePacket>();
         st->time = getWorld()->time();
-        st->started = true;
         sendPacket(st);
     }
 
@@ -998,8 +1160,12 @@ void Player::sendFullEntityData(Player* viewer) {
     auto pose = std::make_shared<network::protocol::SetEntityDataPacket>();
     pose->eid = runtimeId();
 
-    pose->entries.push_back(
-        makePoseFlagEntry(sneaking_, sprinting_, bow_pose_active_, isOnFire(), invisible_));
+    // Nametag visibility lives in the 1.1.x flag bits 14/15 (can show +
+    // always show); NoAI and silent stay unset for a real player.
+    const int64_t nametagBits =
+        getNameTag().empty() ? 0 : ((int64_t)1 << 14 | (int64_t)1 << 15);
+    pose->entries.push_back(makePoseFlagEntry(sneaking_, sprinting_, bow_pose_active_,
+                                              isOnFire(), invisible_, nametagBits));
 
     network::protocol::SetEntityDataPacket::Entry air;
     air.index = network::protocol::SetEntityDataPacket::PROP_AIR;
@@ -1013,35 +1179,11 @@ void Player::sendFullEntityData(Player* viewer) {
     nametag.sval = getNameTag();
     pose->entries.push_back(nametag);
 
-    network::protocol::SetEntityDataPacket::Entry showTag;
-    showTag.index = network::protocol::SetEntityDataPacket::PROP_SHOW_NAMETAG;
-    showTag.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
-    showTag.ival = 1;
-    pose->entries.push_back(showTag);
-
-    network::protocol::SetEntityDataPacket::Entry silent;
-    silent.index = network::protocol::SetEntityDataPacket::PROP_SILENT;
-    silent.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
-    silent.ival = 0;
-    pose->entries.push_back(silent);
-
-    network::protocol::SetEntityDataPacket::Entry noAi;
-    noAi.index = network::protocol::SetEntityDataPacket::PROP_NO_AI;
-    noAi.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
-    noAi.ival = 0;
-    pose->entries.push_back(noAi);
-
     network::protocol::SetEntityDataPacket::Entry leadHolder;
     leadHolder.index = network::protocol::SetEntityDataPacket::PROP_LEAD_HOLDER;
     leadHolder.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
     leadHolder.ival = -1;
     pose->entries.push_back(leadHolder);
-
-    network::protocol::SetEntityDataPacket::Entry lead;
-    lead.index = network::protocol::SetEntityDataPacket::PROP_LEAD;
-    lead.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
-    lead.ival = 0;
-    pose->entries.push_back(lead);
 
     if (uint32_t color = blendedEffectColor()) {
         network::protocol::SetEntityDataPacket::Entry col;
