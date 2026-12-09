@@ -20,24 +20,17 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// SPDX-License-Identifier: LGPL-3.0-or-later
 // MobEquipmentPacket — client→server hotbar selection / item equip.
 //
-// MCPE protocol 84 (MCPE 0.15.10) wire format — the era reference
-// MobEquipmentPacket::decode (the era reference, network/
-// protocol/MobEquipmentPacket):
+// Protocol 113 wire format:
 //
 //   [1 byte  ID 0x1b]
-//   [Long BE] eid           — getEntityId()
-//   [Slot]    item          — getSlot()
-//   [Byte]    slot          — getByte() — hotbar slot index 0..8
-//   [Byte]    selectedSlot  — getByte() — selected slot on the client's
-//                             hotbar UI (0..8)
-//
-// NOTE: the era reference (0.15.10, protocol 84) reads NO "unknown1" int32 here —
-// that extra int32 only exists in the old pre-0.15 the reference server packet,
-// which is exactly why the previous decoder failed with
-// "decode() fallo para ID 0x1b".
+//   [zigzag varint] eid
+//   [Slot]          item — writeItemSlot (air serializes as one zero
+//                   varint; NBT rides the LE u16 length form)
+//   [Uint8]         hotbarSlot — hotbar slot index 0..8
+//   [Uint8]         selectedSlot — selected slot on the client's hotbar UI
+//   [Uint8]         windowId
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -64,9 +57,11 @@ class CS_API MobEquipmentPacket : public DataPacket {
     std::string itemNbt;
     // Hotbar slot the player is now holding (0..8).
     uint8_t hotbarSlot = 0;
-    // Second byte sent by the client (selectedSlot in the reference server). Kept for
+    // Second slot byte sent by the client (selectedSlot). Kept for
     // protocol fidelity; the server only acts on hotbarSlot.
     uint8_t selectedSlot = 0;
+    // Inventory window the equip came from (0 = none/main).
+    int windowId = 0;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

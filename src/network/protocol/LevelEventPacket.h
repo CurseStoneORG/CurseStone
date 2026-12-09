@@ -23,32 +23,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // LevelEventPacket — broadcast particles + sounds to nearby players.
 //
-// The reference server wire format (protocol 84) — LevelEventPacket::encode:
-//   [1 byte ID 0x16]
-//   [Int16 BE] evid   event code (sound id or particle id, see below)
-//   [Float BE] x      position
-//   [Float BE] y
-//   [Float BE] z
-//   [Int32 BE] data   event-specific payload
+// Wire format (MCPE 1.1.x, id 0x1a):
+//   [1 byte ID 0x1a]
+//   [Zigzag VarInt] evid  event code (sound id or particle id, see below)
+//   [Float32 LE  ] x      position
+//   [Float32 LE  ] y
+//   [Float32 LE  ] z
+//   [Zigzag VarInt] data  event-specific payload
 //
-// NOTE: The reference server `putShort` is big-endian (pack "n"), so `evid` is a 2-byte
-// BE signed short — NOT a 4-byte int. This is critical: encoding evid as
-// int32 BE shifts every subsequent field by 2 bytes and the client sees
-// a garbage evid, which causes particles/sounds to not show up.
-//
-// IMPORTANT (from the reference server source comment in DestroyBlockParticle):
-//   "NOTE: This is also the destroy block SOUND."
-// On protocol 84 there is NO separate break-sound packet — sending a single
-// LevelEventPacket with evid=EVENT_PARTICLE_DESTROY (2001) plays BOTH the
-// particle effect AND the dig sound at the client.
-//
-// Data encoding (verbatim from the reference server):
-//   - For EVENT_PARTICLE_DESTROY: data = blockId | (blockMeta << 12)
-//   - For EVENT_SOUND_BLOCK_PLACE: data = blockId  (no meta bits)
-//
-// Position encoding (verbatim from the reference server):
-//   - For break particle: BLOCK CENTER  = x+0.5, y+0.5, z+0.5
-//   - For place sound:    BLOCK CORNER  = x, y, z  (no +0.5)
+// 1.1.x adds many new event ids on top of the protocol-84 set (level
+// sound events moved to their own packet); the constants below are the
+// subset this server emits. On 1.1.x the break dig sound still rides
+// EVENT_PARTICLE_DESTROY (2001) alongside the particle.
 #pragma once
 #include "cursestone/CsExport.h"
 

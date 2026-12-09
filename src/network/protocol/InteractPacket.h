@@ -21,11 +21,10 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// InteractPacket — serverbound. El cliente lo envia al hacer click
-// (izq/der) sobre una entidad. Wire format (protocol 84, mirrors
-// The reference server legacy InteractPacket):
-//   [Byte]     action
-//   [Int64 BE] target (runtime eid de la entidad clickeada)
+// InteractPacket — serverbound. The client sends it when clicking
+// (left/right) on an entity. Wire format (protocol 113):
+//   [Uint8]         action
+//   [zigzag varint] target (runtime eid of the clicked entity)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -44,6 +43,8 @@ class CS_API InteractPacket : public DataPacket {
     static constexpr uint8_t ACTION_RIGHT_CLICK = 1;
     static constexpr uint8_t ACTION_LEFT_CLICK = 2;
     static constexpr uint8_t ACTION_LEAVE_VEHICLE = 3;
+    static constexpr uint8_t ACTION_MOUSEOVER = 4;
+    static constexpr uint8_t ACTION_OPEN_INVENTORY = 6;
 
     uint8_t action = 0;
     int64_t target = 0;

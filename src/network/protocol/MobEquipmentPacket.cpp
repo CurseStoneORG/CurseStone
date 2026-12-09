@@ -21,82 +21,42 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// MobEquipmentPacket.cpp — decode/encode (protocol 84).
+// MobEquipmentPacket.cpp — decode/encode.
 //
-// the era reference MobEquipmentPacket (0.15.10) field order:
-//   putEntityId(eid) | putSlot(item) | putByte(slot) | putByte(selectedSlot)
-//
-// putEntityId() writes a big-endian int64; putSlot() writes
-// short(id) + byte(count) + short(damage) + short(nbtLen) [+ nbt].
+// Protocol 113 field order: zigzag varint eid, item slot (writeItemSlot),
+// then the hotbarSlot / selectedSlot / windowId bytes.
 #include "MobEquipmentPacket.h"
 
 namespace cursestone::network::protocol {
 
-namespace {
-
-// Shared slot reader — same encoding as ContainerSetSlotPacket::getSlot().
-// The NBT blob (custom item names) is captured into `nbt` instead of
-// skipped, so a re-broadcast of the held item keeps the name.
-bool readSlot(PacketReader& r, int16_t& id, uint8_t& count, int16_t& damage, std::string& nbt) {
-    if (!r.readI16BE(id))
-        return false;
-    count = 0;
-    damage = 0;
-    nbt.clear();
-    if (id <= 0) {
-        id = 0;
-        return true;
-    } // empty/air slot: nothing follows
-    if (!r.readU8(count))
-        return false;
-    if (!r.readI16BE(damage))
-        return false;
-    uint16_t nbtLen = 0;
-    if (!r.readU16LE(nbtLen))
-        return false;
-    if (nbtLen > 0) {
-        nbt.assign(nbtLen, '\0');
-        if (!r.readBytes(reinterpret_cast<uint8_t*>(&nbt[0]), nbtLen)) {
-            nbt.clear();
-            return false;
-        }
-    }
-    return true;
-}
-
-void writeSlot(PacketWriter& w, int16_t id, uint8_t count, int16_t damage, const std::string& nbt) {
-    if (id <= 0) {
-        w.writeI16BE(0); // air: just the zeroed id
-        return;
-    }
-    w.writeI16BE(id);
-    w.writeU8(count);
-    w.writeI16BE(damage);
-    w.writeU16LE((uint16_t)nbt.size()); // nbtLen (LE)
-    if (!nbt.empty())
-        w.writeBytes((const uint8_t*)nbt.data(), nbt.size());
-}
-
-} // namespace
-
 void MobEquipmentPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI64BE(eid);
-    writeSlot(w, itemId, itemCount, itemDamage, itemNbt);
+    w.writeVarI64(eid);
+    w.writeItemSlot((uint16_t)itemId, (uint16_t)itemDamage, itemCount, itemNbt);
     w.writeU8(hotbarSlot);
     w.writeU8(selectedSlot);
+    w.writeU8((uint8_t)windowId);
 }
 
 bool MobEquipmentPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readI64BE(eid))
+    if (!r.readVarI64(eid))
         return false;
-    if (!readSlot(r, itemId, itemCount, itemDamage, itemNbt))
+    uint16_t id = 0, damage = 0;
+    int count = 0;
+    if (!r.readItemSlot(id, damage, count, itemNbt))
         return false;
+    itemId = (int16_t)id;
+    itemDamage = (int16_t)damage;
+    itemCount = (uint8_t)count;
     if (!r.readU8(hotbarSlot))
         return false;
     if (!r.readU8(selectedSlot))
         return false;
+    uint8_t window = 0;
+    if (!r.readU8(window))
+        return false;
+    windowId = window;
     return true;
 }
 

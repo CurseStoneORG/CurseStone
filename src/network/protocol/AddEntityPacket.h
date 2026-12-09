@@ -23,16 +23,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Sends a non-player entity spawn packet to the client.
 //
-// Protocol 84 wire format:
-//   [Long  BE] Entity ID
-//   [Int   BE] Entity type
-//   [Float BE] Position (x, y, z)
-//   [Float BE] Velocity (x, y, z)
-//   [Float BE] Yaw
-//   [Float BE] Pitch
-//   [Int   BE] Modifiers
-//   [Metadata] Entity metadata
-//   [Short BE] Link count and links
+// Protocol 113 wire format:
+//   [zigzag varint x2] Entity ID (EntityUniqueID then EntityRuntimeID;
+//             the class keeps one eid field, written for both)
+//   [unsigned varint]  Entity type
+//   [F32 LE]           Position (x, y, z)
+//   [F32 LE]           Velocity (x, y, z)
+//   [F32 LE]           Pitch, then yaw (plain degrees, no byte packing)
+//   [unsigned varint]  Attribute count (0 — empty attributes block)
+//   [metadata]         entry count + typed entries (writeEntityMetadata)
+//   [unsigned varint]  Link count (0)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -49,7 +49,7 @@ class CS_API AddEntityPacket : public DataPacket {
         return ADD_ENTITY_PACKET;
     }
 
-    // Entity network IDs for protocol 84.
+    // Entity network IDs for protocol 113.
     static constexpr int32_t TYPE_LIGHTNING = 93;
     static constexpr int32_t TYPE_ARROW = 80;
     static constexpr int32_t TYPE_THROWN_POTION = 86;
@@ -69,11 +69,9 @@ class CS_API AddEntityPacket : public DataPacket {
     float x = 0, y = 0, z = 0;
     float speedX = 0, speedY = 0, speedZ = 0;
     float yaw = 0, pitch = 0;
-    int32_t modifiers = 0;
-    bool yawPitchScaled = true; // Scale yaw and pitch by 0.71111.
-    // Optional metadata encoded as a type/index key, value, and 0x7F terminator.
-    // Falling blocks include DATA_BLOCK_INFO (20) to identify the rendered block.
-    // Empty metadata preserves the single-byte 0x00 payload used by other entities.
+    // Spawn metadata encoded as the shared count + typed-entry block.
+    // Falling blocks include PROP_BLOCK_INFO to identify the rendered
+    // block; the empty list serializes as a bare zero count.
     std::vector<SetEntityDataPacket::Entry> metadata;
 
     void encode(std::vector<uint8_t>& out) const override;

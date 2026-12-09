@@ -22,19 +22,23 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetDifficultyPacket.cpp — encode/decode.
-// the reference: putInt(difficulty).
+// 1.1.x: difficulty travels as an unsigned varint.
 #include "SetDifficultyPacket.h"
 
 namespace cursestone::network::protocol {
 
 void SetDifficultyPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(difficulty);
+    w.writeVarU32(static_cast<uint32_t>(difficulty));
 }
 
 bool SetDifficultyPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    return r.readI32BE(difficulty);
+    uint32_t d = 0;
+    if (!r.readVarU32(d))
+        return false;
+    difficulty = static_cast<int32_t>(d);
+    return true;
 }
 
 } // namespace cursestone::network::protocol

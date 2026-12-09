@@ -23,26 +23,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ContainerSetContentPacket — server→client full inventory contents.
 //
-// The reference server wire format (protocol 84) — ContainerSetContentPacket::encode:
-//   [1 byte ID 0x2e]
-//   [Uint8]    windowid   (0=main, 0x78=armor, 0x79=creative, 0x7a=hotbar)
-//   [Int16 BE] count      number of slots
-//   [Slot[count]] slots   each slot = id BE + count + damage BE + nbtLen LE + nbt
-//   [Int16 BE] hotbarCount (always 0 unless windowid==0)
-//   [Int32 BE hotbar[count]] hotbar link indices (only when windowid==0)
+// Wire format (MCPE 1.1.x, id 0x34) — varints + 1.1.x item slots:
+//   [1 byte ID 0x34]
+//   [Unsigned VarInt] windowid   (0=main, 0x78=armor, 0x79=creative,
+//                                 0x7a=hotbar)
+//   [Zigzag VarI64  ] targetEid  entity the window belongs to (0 = self)
+//   [Unsigned VarInt] count      number of slots
+//   [Slot[count]    ] slots      each slot = writeItemSlot shape: zigzag id
+//                                 (0 = empty, nothing else), zigzag
+//                                 ((damage << 8) | count), LE u16 nbt
+//                                 length + nbt, canPlaceOn/canDestroy lists
+//   [Unsigned VarInt] hotbarCount (hotbar link count when windowid==0 and
+//                                 the hotbar list is non-empty, else 0)
+//   [Zigzag VarInt hotbarCount] hotbar link indices (only for windowid==0)
 //
-// The reference server Slot (BinaryStream::putSlot):
-//   if (id == 0)  write ONLY putShort(0) — 2 bytes total.
-//   else:
-//     putShort(id)         // 2 bytes BE
-//     putByte(count)       // 1 byte
-//     putShort(damage)     // 2 bytes BE
-//     putLShort(nbtLen)    // 2 bytes LE  ← mixed endianness!
-//     put(nbt)             // nbtLen bytes
-//
-// Empty slot has NO further bytes after the 0 id. This is critical:
-// writing 5+ bytes for an empty slot shifts every subsequent slot's id
-// by 3+ bytes, producing "duplicate Stone Shovels" / wrong items.
+// The trailing hotbar count MUST be written even when it is zero (the
+// spectator creative case). Forgetting it desyncs the next packet.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -66,6 +62,8 @@ class CS_API ContainerSetContentPacket : public DataPacket {
     static constexpr uint8_t SPECIAL_HOTBAR = 0x7a;
 
     uint8_t windowid = 0;
+    // Entity the window belongs to (0 = the receiving player itself).
+    int64_t targetEid = 0;
     std::vector<cursestone::item::ItemStack> slots;
     std::vector<int32_t> hotbar; // only used when windowid == SPECIAL_INVENTORY
 

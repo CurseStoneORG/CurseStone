@@ -23,17 +23,21 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // MovePlayerPacket.h — client→server player movement.
 //
-// Wire format (protocol 84) — the reference server MovePlayerPacket:
+// Wire format (protocol 113):
 //   [1 byte ID 0x10]
-//   [Int64 BE] eid
-//   [Float BE] x
-//   [Float BE] y
-//   [Float BE] z
-//   [Float BE] yaw
-//   [Float BE] bodyYaw
-//   [Float BE] pitch
-//   [Uint8]    mode       (0=normal, 1=reset, 2=rotation)
-//   [Uint8]    onGround   (0/1)
+//   [zigzag varint] eid
+//   [F32 LE]        x
+//   [F32 LE]        y
+//   [F32 LE]        z
+//   [F32 LE]        pitch
+//   [F32 LE]        yaw
+//   [F32 LE]        bodyYaw    (1.1.x order: pitch, yaw, bodyYaw)
+//   [Uint8]         mode       (0=normal, 1=reset, 2=teleport, 3=pitch)
+//   [Uint8]         onGround   (0/1)
+//   [zigzag varint] ridingEid  (0 when not riding)
+//   teleport mode only:
+//   [U32 LE]        teleportCause
+//   [U32 LE]        teleportItem
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -51,7 +55,8 @@ class CS_API MovePlayerPacket : public DataPacket {
 
     static constexpr uint8_t MODE_NORMAL = 0;
     static constexpr uint8_t MODE_RESET = 1;
-    static constexpr uint8_t MODE_ROTATION = 2;
+    static constexpr uint8_t MODE_TELEPORT = 2;
+    static constexpr uint8_t MODE_PITCH = 3;
 
     int64_t eid = 0;
     float x = 0.0f;
@@ -62,6 +67,11 @@ class CS_API MovePlayerPacket : public DataPacket {
     float pitch = 0.0f;
     uint8_t mode = MODE_NORMAL;
     bool onGround = false;
+    // Runtime id of the entity being ridden (0 when on foot).
+    int64_t ridingEid = 0;
+    // Teleport metadata, serialized only in MODE_TELEPORT.
+    int teleportCause = 0;
+    int teleportItem = 0;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

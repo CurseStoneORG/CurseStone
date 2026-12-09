@@ -21,36 +21,44 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// MobEffectPacket implementation (protocol 84).
+// MobEffectPacket implementation.
+// Protocol 113 body: zigzag varint eid, event byte, zigzag varints for
+// effectId/amplifier/duration, particles byte.
 #include "MobEffectPacket.h"
 
 namespace cursestone::network::protocol {
 
 void MobEffectPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeU64BE(eid);
+    w.writeVarI64((int64_t)eid);
     w.writeU8(eventId);
-    w.writeU8(effectId);
-    w.writeU8(amplifier);
+    w.writeVarI32((int32_t)effectId);
+    w.writeVarI32((int32_t)amplifier);
     w.writeU8(particles ? 1 : 0);
-    w.writeI32BE(duration);
+    w.writeVarI32(duration);
 }
 
 bool MobEffectPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readU64BE(eid))
+    int64_t id = 0;
+    if (!r.readVarI64(id))
         return false;
+    eid = (uint64_t)id;
     if (!r.readU8(eventId))
         return false;
-    if (!r.readU8(effectId))
+    int32_t effect = 0;
+    if (!r.readVarI32(effect))
         return false;
-    if (!r.readU8(amplifier))
+    effectId = (uint8_t)effect;
+    int32_t amp = 0;
+    if (!r.readVarI32(amp))
         return false;
+    amplifier = (uint8_t)amp;
     uint8_t particles_byte = 1;
     if (!r.readU8(particles_byte))
         return false;
     particles = particles_byte != 0;
-    return r.readI32BE(duration);
+    return r.readVarI32(duration);
 }
 
 } // namespace cursestone::network::protocol

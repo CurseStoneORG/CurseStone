@@ -70,24 +70,24 @@ bool GamemodeCommand::execute(CommandSender* sender, const std::string&,
     }
     target->setGamemode(gm);
     auto sg = std::make_shared<network::protocol::SetPlayerGameTypePacket>();
-    sg->gamemode = gm & 0x01;
+    sg->gamemode = gm;
     target->sendPacket(sg);
-    // Send AdventureSettings with correct flags (mirror the reference server sendSettings)
+    // Send AdventureSettings with correct flags (mirror the reference server sendSettings;
+    // 1.1.x bit layout)
+    using AS = network::protocol::AdventureSettingsPacket;
     auto as = std::make_shared<network::protocol::AdventureSettingsPacket>();
     uint32_t flags = 0;
     if (gm == 2 || gm == 3)
-        flags |= 0x01; // world_immutable (adventure)
-    flags |= 0x02;     // no_pvp
-    flags |= 0x04;     // no_pvm
-    flags |= 0x08;     // no_mvp
-    flags |= 0x40;     // auto_jump
+        flags |= AS::FLAG_WORLD_IMMUTABLE;
+    flags |= AS::FLAG_NO_PVP;
+    flags |= AS::FLAG_NO_PVM;
+    flags |= AS::FLAG_NO_MVP;
     if (gm == 1 || gm == 3)
-        flags |= 0x80; // allow_fly
+        flags |= AS::FLAG_ALLOW_FLIGHT;
     if (gm == 3)
-        flags |= 0x100; // noclip
+        flags |= AS::FLAG_NO_CLIP;
     as->flags = flags;
-    as->userPermission = 2;   // host
-    as->globalPermission = 2; // host
+    as->userPermission = target->isOp() ? AS::PERMISSION_OPERATOR : AS::PERMISSION_NORMAL;
     target->sendPacket(as);
     // The vanilla gamemode names ride as the last parameter; the client
     // templates slot them at %3$s (commands.gamemode.success.self/other).

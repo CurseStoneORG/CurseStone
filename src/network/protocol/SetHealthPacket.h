@@ -23,9 +23,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetHealthPacket.h — sync player health to client.
 //
-// Wire format (protocol 84):
+// Wire format (protocol 113):
 //   [1 byte ID 0x25]
-//   [Int32 BE] health (0..20)
+//   [zigzag varint] health (0..20)
 #pragma once
 #include "cursestone/CsExport.h"
 

@@ -22,19 +22,19 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ChunkRadiusUpdatedPacket.cpp — encode/decode.
-// the reference: putInt(radius).
+// 1.1.x: radius travels as a zigzag varint.
 #include "ChunkRadiusUpdatedPacket.h"
 
 namespace cursestone::network::protocol {
 
 void ChunkRadiusUpdatedPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(radius);
+    w.writeVarI32(radius);
 }
 
 bool ChunkRadiusUpdatedPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    return r.readI32BE(radius);
+    return r.readVarI32(radius);
 }
 
 } // namespace cursestone::network::protocol

@@ -21,12 +21,14 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// DropItemPacket — cliente→servidor. El jugador suelta el item del slot
-// seleccionado (Q, o arrastrar fuera del inventario con ventana abierta).
+// DropItemPacket — client→server. The player drops the held item
+// (Q, or dragging out of the inventory with a window open).
 //
-// Wire format (protocolo 84, mirrors the era reference DropItemPacket):
-//   [Byte] type                     // 0 = drop, 1 = drop all (Q vs Ctrl+Q)
-//   [Slot] item                     // id/damage/count of the dropped item
+// Wire format (MCPE 1.1.x, id 0x2e):
+//   [Uint8] type   // 0 = drop, 1 = drop all (Q vs Ctrl+Q)
+//   [Slot ] item   // 1.1.x item stack: zigzag id, zigzag
+//                  // ((damage << 8) | count), LE u16 nbt length + nbt,
+//                  // canPlaceOn / canDestroy string lists
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -43,7 +45,7 @@ class CS_API DropItemPacket : public DataPacket {
     }
 
     uint8_t type = 0;
-    // Slot (ItemStack) — mismo formato que ContainerSetSlotPacket.
+    // 1.1.x item stack fields (same shapes as ContainerSetSlotPacket).
     int16_t itemId = 0;
     uint8_t itemCount = 0;
     int16_t itemDamage = 0;

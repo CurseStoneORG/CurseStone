@@ -68,17 +68,27 @@ void FloatingTextParticle::rebuildMetaPacket() {
     meta_ = std::make_shared<network::protocol::SetEntityDataPacket>();
     meta_->eid = id_;
     // The invisible flag is what hides the body; the nametag is the only
-    // part the client keeps drawing. NoAI + the leash pair mirror the
-    // metadata face every real player of this server spawns with.
-    meta_->entries = {
-        {Meta::PROP_FLAGS, Meta::TYPE_BYTE, (int64_t)(1 << Meta::FLAG_BIT_INVISIBLE),
-         0.0f, std::string()},
-        {Meta::PROP_NAMETAG, Meta::TYPE_STRING, 0, 0.0f, combinedText()},
-        {Meta::PROP_SHOW_NAMETAG, Meta::TYPE_BYTE, 1, 0.0f, std::string()},
-        {Meta::PROP_NO_AI, Meta::TYPE_BYTE, 1, 0.0f, std::string()},
-        {Meta::PROP_LEAD_HOLDER, Meta::TYPE_LONG, -1, 0.0f, std::string()},
-        {Meta::PROP_LEAD, Meta::TYPE_BYTE, 0, 0.0f, std::string()},
-    };
+    // part the client keeps drawing. On the 1.1.x table nametag visibility
+    // and NoAI are flag bits inside the LONG flags property; the leash
+    // holder pins the client copy's state.
+    Meta::Entry flags;
+    flags.index = Meta::PROP_FLAGS;
+    flags.type = Meta::TYPE_LONG;
+    flags.ival = (int64_t)1 << Meta::FLAG_BIT_INVISIBLE | (int64_t)1 << 14 |
+                 (int64_t)1 << 15 | (int64_t)1 << Meta::PROP_NO_AI;
+    Meta::Entry tag;
+    tag.index = Meta::PROP_NAMETAG;
+    tag.type = Meta::TYPE_STRING;
+    tag.sval = combinedText();
+    Meta::Entry lead;
+    lead.index = Meta::PROP_LEAD_HOLDER;
+    lead.type = Meta::TYPE_LONG;
+    lead.ival = -1;
+    Meta::Entry scale;
+    scale.index = Meta::PROP_SCALE;
+    scale.type = Meta::TYPE_FLOAT;
+    scale.fval = 1.0f;
+    meta_->entries = {flags, tag, lead, scale};
 }
 
 void FloatingTextParticle::rebuildSpawnFace() {
@@ -121,8 +131,11 @@ void FloatingTextParticle::sendNametagUpdate() {
     using Meta = network::protocol::SetEntityDataPacket;
     auto upd = std::make_shared<network::protocol::SetEntityDataPacket>();
     upd->eid = id_;
-    upd->entries.push_back(
-        Meta::Entry{Meta::PROP_NAMETAG, Meta::TYPE_STRING, 0, 0.0f, combinedText()});
+    Meta::Entry tagEntry;
+    tagEntry.index = Meta::PROP_NAMETAG;
+    tagEntry.type = Meta::TYPE_STRING;
+    tagEntry.sval = combinedText();
+    upd->entries.push_back(tagEntry);
     sendToViewers(upd);
 }
 

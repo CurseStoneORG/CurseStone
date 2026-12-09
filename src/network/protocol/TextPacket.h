@@ -23,12 +23,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // TextPacket.h — chat / popup / tip / system message.
 //
-// Wire format (protocol 84):
-//   [1 byte ID 0x07]
+// Wire format (MCPE 1.1.x, id 0x09) — every string is an unsigned-varint
+// length prefix + bytes, no fixed-width fields:
+//   [1 byte ID 0x09]
 //   [Uint8] type
-//   if (type == CHAT or POPUP): [BE String] source
-//   if (type != TRANSLATION):   [BE String] message
-//   if (type == TRANSLATION):   [BE String] message, [Uint8] count, [BE String]*count
+//   if (type == CHAT, POPUP or WHISPER): [String] source
+//   if (type != TRANSLATION):            [String] message
+//   if (type == TRANSLATION):            [String] message, [VarUInt] count,
+//                                        [String]*count parameters
 //
 // Type constants (mirror the reference server):
 //   TYPE_RAW        = 0
@@ -37,6 +39,7 @@
 //   TYPE_POPUP      = 3  (requires `source`)
 //   TYPE_TIP        = 4
 //   TYPE_SYSTEM     = 5
+//   TYPE_WHISPER    = 6  (requires `source`)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -59,6 +62,7 @@ class CS_API TextPacket : public DataPacket {
     static constexpr uint8_t TYPE_POPUP = 3;
     static constexpr uint8_t TYPE_TIP = 4;
     static constexpr uint8_t TYPE_SYSTEM = 5;
+    static constexpr uint8_t TYPE_WHISPER = 6;
 
     // Colors a translated line WITHOUT touching the key: the client only
     // resolves a key that arrives exactly as-is, so a color prefix in front of

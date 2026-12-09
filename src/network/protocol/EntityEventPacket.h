@@ -21,14 +21,12 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// EntityEventPacket — clientbound. Dispara animaciones/eventos
-// cliente-side atados a una entidad (golpe recibido, muerte, etc).
-// Wire format (protocol 84, mirrors the reference server EntityEventPacket;
-// the 0.15.10 client EntityEventPacket::read decodes exactly this shape:
-// a 64-bit eid, the 8-bit event and a trailing 32-bit data word):
-//   [Int64 BE] eid
-//   [Byte]     event
-//   [Int32 BE] data   (event payload; 0 for the animation events)
+// EntityEventPacket — clientbound. Fires client-side animations/events
+// bound to an entity (hurt flash, death, etc).
+// Wire format (protocol 113):
+//   [zigzag varint] eid
+//   [Uint8]         event
+//   [zigzag varint] data   (event payload; 0 for the animation events)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -62,9 +60,8 @@ class CS_API EntityEventPacket : public DataPacket {
     static constexpr uint8_t AMBIENT_SOUND = 16;
     static constexpr uint8_t RESPAWN = 17;
     // NOTE: vanilla EntityEvent::GROUND_DUST (38) is deliberately absent.
-    // The 0.15.10 client does not render it, so landing dust travels as
-    // the protocol-84 break-particle LevelEvent instead — see
-    // World::broadcastBlockParticles().
+    // The 1.1.x client does not render it, so landing dust travels as the
+    // break-particle LevelEvent instead — see World::broadcastBlockParticles().
 
     int64_t eid = 0;
     uint8_t event = 0;

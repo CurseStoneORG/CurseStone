@@ -23,37 +23,36 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetEntityMotionPacket.cpp — encode/decode.
 //
-// the 0.15.0 reference server: a flat run of {putLong(eid), putFloat(x), putFloat(y),
-// putFloat(z)} records, with no count and no terminator.
+// Protocol 113 carries exactly one {zigzag varint eid, LE motX/motY/motZ}
+// record per packet — encode() serializes the first record of `entities`
+// (callers push exactly one), decode() reads a single record back.
 #include "SetEntityMotionPacket.h"
 
 namespace cursestone::network::protocol {
 
 void SetEntityMotionPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    for (const Motion& m : entities) {
-        w.writeI64BE(m.eid);
-        w.writeF32BE(m.motX);
-        w.writeF32BE(m.motY);
-        w.writeF32BE(m.motZ);
-    }
+    // Degenerate empty list still emits a well-formed zero record.
+    const Motion* m = entities.empty() ? nullptr : &entities.front();
+    w.writeVarI64(m ? m->eid : 0);
+    w.writeF32LE(m ? m->motX : 0.0f);
+    w.writeF32LE(m ? m->motY : 0.0f);
+    w.writeF32LE(m ? m->motZ : 0.0f);
 }
 
 bool SetEntityMotionPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
     entities.clear();
-    while (r.remaining() >= 20) {
-        Motion m;
-        if (!r.readI64BE(m.eid))
-            return false;
-        if (!r.readF32BE(m.motX))
-            return false;
-        if (!r.readF32BE(m.motY))
-            return false;
-        if (!r.readF32BE(m.motZ))
-            return false;
-        entities.push_back(m);
-    }
+    Motion m;
+    if (!r.readVarI64(m.eid))
+        return false;
+    if (!r.readF32LE(m.motX))
+        return false;
+    if (!r.readF32LE(m.motY))
+        return false;
+    if (!r.readF32LE(m.motZ))
+        return false;
+    entities.push_back(m);
     return true;
 }
 

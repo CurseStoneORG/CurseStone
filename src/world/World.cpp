@@ -767,7 +767,6 @@ void World::broadcastTimeSync() {
 
     auto pk = std::make_shared<network::protocol::SetTimePacket>();
     pk->time = cfg_.time;
-    pk->started = true;
     for (size_t i = 0; i < n; ++i)
         targets[i]->sendPacket(pk);
     if (overflow) {
@@ -2041,27 +2040,43 @@ void makeHumanBodyUuid(int64_t eid, std::array<uint8_t, 16>& out) {
 }
 
 // The F10 metadata face every plugin entity spawns with: nametag (when the
-// object carries one), show-nametag, NoAI, invisible and the leash pair
-// that pins the client copy's state.
+// object carries one), show-nametag, NoAI, invisible and the leash holder
+// that pins the client copy's state. On the 1.1.x table the nametag
+// visibility, NoAI and silent switches are flag bits inside the LONG
+// flags property, not standalone byte properties.
 std::vector<network::protocol::SetEntityDataPacket::Entry>
 buildPluginEntityMetadata(const entity::Entity& obj) {
     using Meta = network::protocol::SetEntityDataPacket;
     std::vector<Meta::Entry> meta;
-    meta.push_back(Meta::Entry{Meta::PROP_FLAGS, Meta::TYPE_BYTE,
-                               obj.invisible() ? (int64_t)(1 << Meta::FLAG_BIT_INVISIBLE) : 0,
-                               0.0f, std::string()});
+    int64_t flags = 0;
+    if (obj.invisible())
+        flags |= (int64_t)1 << Meta::FLAG_BIT_INVISIBLE;
+    if (!obj.getNameTag().empty())
+        flags |= (int64_t)1 << 14 | (int64_t)1 << 15;
+    if (obj.noAi())
+        flags |= (int64_t)1 << Meta::PROP_NO_AI;
+    Meta::Entry flagEntry;
+    flagEntry.index = Meta::PROP_FLAGS;
+    flagEntry.type = Meta::TYPE_LONG;
+    flagEntry.ival = flags;
+    meta.push_back(flagEntry);
     if (!obj.getNameTag().empty()) {
-        meta.push_back(
-            Meta::Entry{Meta::PROP_NAMETAG, Meta::TYPE_STRING, 0, 0.0f, obj.getNameTag()});
-        meta.push_back(Meta::Entry{Meta::PROP_SHOW_NAMETAG, Meta::TYPE_BYTE, 1, 0.0f,
-                                   std::string()});
+        Meta::Entry tag;
+        tag.index = Meta::PROP_NAMETAG;
+        tag.type = Meta::TYPE_STRING;
+        tag.sval = obj.getNameTag();
+        meta.push_back(tag);
     }
-    meta.push_back(Meta::Entry{Meta::PROP_NO_AI, Meta::TYPE_BYTE, obj.noAi() ? 1 : 0, 0.0f,
-                               std::string()});
-    meta.push_back(Meta::Entry{Meta::PROP_LEAD_HOLDER, Meta::TYPE_LONG, -1, 0.0f,
-                               std::string()});
-    meta.push_back(
-        Meta::Entry{Meta::PROP_LEAD, Meta::TYPE_BYTE, 0, 0.0f, std::string()});
+    Meta::Entry lead;
+    lead.index = Meta::PROP_LEAD_HOLDER;
+    lead.type = Meta::TYPE_LONG;
+    lead.ival = -1;
+    meta.push_back(lead);
+    Meta::Entry scale;
+    scale.index = Meta::PROP_SCALE;
+    scale.type = Meta::TYPE_FLOAT;
+    scale.fval = 1.0f;
+    meta.push_back(scale);
     return meta;
 }
 
@@ -2822,9 +2837,21 @@ bool World::setEntityNameTag(int64_t eid, const std::string& tag) {
     using Meta = network::protocol::SetEntityDataPacket;
     auto upd = std::make_shared<Meta>();
     upd->eid = eid;
-    upd->entries.push_back(Meta::Entry{Meta::PROP_NAMETAG, Meta::TYPE_STRING, 0, 0.0f, tag});
-    upd->entries.push_back(
-        Meta::Entry{Meta::PROP_SHOW_NAMETAG, Meta::TYPE_BYTE, 1, 0.0f, std::string()});
+    Meta::Entry tagEntry;
+    tagEntry.index = Meta::PROP_NAMETAG;
+    tagEntry.type = Meta::TYPE_STRING;
+    tagEntry.sval = tag;
+    upd->entries.push_back(tagEntry);
+    // Nametag visibility rides the LONG flags property on 1.1.x: bits 14/15
+    // request the tag and keep it shown; the entity's own flags are
+    // preserved so the update never clobbers invisibility or NoAI.
+    Meta::Entry flags;
+    flags.index = Meta::PROP_FLAGS;
+    flags.type = Meta::TYPE_LONG;
+    flags.ival = (int64_t)1 << 14 | (int64_t)1 << 15 |
+                 (obj->invisible() ? (int64_t)1 << Meta::FLAG_BIT_INVISIBLE : 0) |
+                 (obj->noAi() ? (int64_t)1 << Meta::PROP_NO_AI : 0);
+    upd->entries.push_back(flags);
     sendToChunkViewers(this, copy.cx, copy.cz, upd);
     return true;
 }
@@ -2846,8 +2873,14 @@ bool World::setEntityNoAi(int64_t eid, bool noAi) {
     using Meta = network::protocol::SetEntityDataPacket;
     auto upd = std::make_shared<Meta>();
     upd->eid = eid;
-    upd->entries.push_back(
-        Meta::Entry{Meta::PROP_NO_AI, Meta::TYPE_BYTE, noAi ? 1 : 0, 0.0f, std::string()});
+    // NoAI is flag bit 16 on the 1.1.x LONG flags property; the entity's
+    // other client-facing bits are preserved.
+    Meta::Entry flags;
+    flags.index = Meta::PROP_FLAGS;
+    flags.type = Meta::TYPE_LONG;
+    flags.ival = (noAi ? (int64_t)1 << Meta::PROP_NO_AI : 0) |
+                 (obj->invisible() ? (int64_t)1 << Meta::FLAG_BIT_INVISIBLE : 0);
+    upd->entries.push_back(flags);
     sendToChunkViewers(this, copy.cx, copy.cz, upd);
     return true;
 }

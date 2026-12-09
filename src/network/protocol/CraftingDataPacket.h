@@ -21,52 +21,47 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// CraftingDataPacket — server→client recipe list (MCPE protocol 84).
+// CraftingDataPacket — server→client recipe list (MCPE 1.1.x, id 0x35).
 //
-// Wire format verificado BYTE A BYTE contra the reference implementation
-// (network/protocol/CraftingDataPacket, protocolo 84 /
-// MCPE 0.15.10) y cross-checkeado con the 2016-era reference server (mismo formato):
-//
-//   putInt(BE)   count(entries)          <- 32-bit big-endian
+// Wire format (varints + 1.1.x item slots, NO per-entry length prefix —
+// the client reads each entry's body inline):
+//   [Unsigned VarInt] count(entries)
 //   foreach entry:
-//     putInt(BE)   entryType
-//     putInt(BE)   strlen(body)          <- LENGTH-PREFIX por entrada
-//     <body crudo>
-//   putByte     cleanRecipes
-//
-// The per-entry length prefix is CRITICAL: the client uses it to
-// delimit each body and skip unknown entries. Without it, the
-// primer campo del cuerpo se interpreta como el type de la siguiente
-// entrada y todo el packet se parsea como basura (kick/crash del APK).
+//     [Zigzag VarInt] entryType
+//     <body, written inline>
+//   [Uint8] cleanRecipes
 //
 // Entry bodies:
 //   ENTRY_SHAPELESS (0):
-//     putInt(BE) ingredientCount; putSlot(each);
-//     putInt(BE) 1; putSlot(result);
-//     putUUID(16 raw bytes)
+//     [VarUInt] ingredientCount; [Slot]*ingredientCount;
+//     [VarUInt] 1 (result count); [Slot] result; [UUID] recipe uuid
 //   ENTRY_SHAPED (1):
-//     putInt(BE) width; putInt(BE) height;
-//     putSlot(width*height celdas, fila-por-fila: z<Height exterior,
-//             inner x<Width — identical to the reference server,
-//             and the pattern is row-major anchored top-left, like
+//     [VarInt] width; [VarInt] height;
+//     [Slot]*width*height (row-major, anchored top-left, no padding —
+//             identical orientation to the protocol-84 reference and to
 //             Recipe::grid)
-//     putInt(BE) 1; putSlot(result);
-//     putUUID(16 raw bytes)
-//   ENTRY_FURNACE (2):   putInt(BE) inputId; putSlot(result);
+//     [VarUInt] 1 (result count); [Slot] result; [UUID] recipe uuid
+//   ENTRY_FURNACE (2):   [VarInt] inputId; [Slot] result;
 //   ENTRY_FURNACE_DATA (3):
-//     putInt(BE) (inputId << 16) | inputDamage;   <- UN solo int, no dos
-//     putSlot(result);
+//     [VarInt] inputId; [VarInt] inputDamage; [Slot] result;
+//   (types 4 MULTI and 5 SHULKER_BOX exist on 1.1.x but are not emitted.)
 //
-// putSlot (BinaryStream::putSlot p84 — shorts BIG-endian, no varints):
-//   id==0  -> putShort(0)                       (2 bytes, nothing else)
-//   resto  → putShort(id) + putByte(count) + putShort(damage)
-//            + putLShort(nbtLen) + nbt   (nbtLen=0 here; LShort is LE)
-//   damage -1 ("any damage") viaja como 0xFFFF en el short BE.
+// [Slot] = the 1.1.x writeItemSlot shape: zigzag id (0 = empty, one
+// varint, nothing else), zigzag ((damage << 8) | count), LE u16 nbt
+// length + nbt, then the canPlaceOn / canDestroy varint string lists.
+// Damage -1 ("any damage") encodes as 0xffff, which the slot writer
+// maps to the 0x7fff "unknown damage" marker the client expands to any.
 //
-// cleanRecipes: The reference server lo mandan en true (generateRecipeList
-// pone cleanRecipes = true). El cliente borra sus recetas por
-// defecto y usa SOLO las nuestras — con la lista completa que manda el
-// CraftingManager es lo correcto.
+// [UUID] = the recipe's 16-byte id, written through writeUuid as the
+// canonical dashed hex string (swapped-LE on the wire). The bytes come
+// from Recipe::uuidBytes, assigned deterministically per recipe index by
+// CraftingManager::buildIndex — never random, stable across restarts.
+// The client echoes them back in CraftingEventPacket and the server
+// matches recipes by those exact bytes.
+//
+// cleanRecipes: sent as true (the reference generateRecipeList also
+// sends true). The client wipes its default recipes and uses ONLY ours —
+// correct with the full CraftingManager list.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -85,6 +80,8 @@ namespace cursestone::network::protocol {
 // Una entrada de receta lista para serializar — copia ligera de
 // inventory::Recipe (el manager puede recargarse mientras el packet
 // queued for output, so the packet owns its own copy).
+// Recipe uuid: the 16 canonical-order bytes from Recipe::uuidBytes;
+// encode() writes them via writeUuid in their canonical hex form.
 struct CS_API CraftingEntry {
     inventory::RecipeType type = inventory::RECIPE_SHAPED;
     cursestone::item::ItemStack result;

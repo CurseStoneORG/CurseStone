@@ -22,19 +22,20 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // CraftingEventPacket — client->server "the player crafted this" (MCPE
-// protocol 84).
+// 1.1.x, id 0x36).
 //
-// Formato p84 verificado contra the reference implementation + the 2016-era reference server —
-// getInt BE y slots de shorts BE (NO varints, NO putString):
-//   getByte()      windowId
-//   getInt(BE)     type
-//   get(16)        id (UUID binario de la receta — el mismo que el
-//                  server wrote in CraftingDataPacket)
-//   getInt(BE) size; getSlot() x size    (input, max 128)
-//   getInt(BE) size; getSlot() x size    (output, max 128)
+// Wire format (varints + 1.1.x item slots):
+//   [1 byte ID 0x36]
+//   [Uint8        ] windowId
+//   [Zigzag VarInt] type
+//   [UUID         ] recipe uuid — the canonical-hex UUID the server sent
+//                  in CraftingDataPacket, read back via readUuid (the
+//                  swapped-LE wire form of the 16 recipe-id bytes)
+//   [VarUInt] size; [Slot] x size    (input, capped at 128)
+//   [VarUInt] size; [Slot] x size    (output, capped at 128)
 //
-// The server NEVER encodes this packet (the era reference encode() is empty) —
-// el flujo se cierra con ContainerSetContentPacket windowid=0.
+// The server NEVER encodes this packet (encode stays a no-op) — the
+// flow closes with ContainerSetContentPacket windowid=0.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -56,14 +57,16 @@ class CS_API CraftingEventPacket : public DataPacket {
 
     uint8_t windowId = 0;
     int32_t type = 0;
-    // UUID binario de la receta — 16 bytes crudos en el mismo orden que
-    // se escribieron en CraftingDataPacket. El match contra recetas va
-    // por estos bytes.
+    // Recipe uuid in its canonical dashed hex form, as read from the
+    // wire (readUuid round-trips the string CraftingDataPacket wrote).
+    std::string uuid;
+    // The same uuid as the 16 canonical-order bytes — the exact bytes
+    // CraftingDataPacket sent; the recipe lookup matches on these.
     std::array<uint8_t, 16> id{};
     std::vector<cursestone::item::ItemStack> input;
     std::vector<cursestone::item::ItemStack> output;
 
-    void encode(std::vector<uint8_t>& out) const override; // no-op (the reference server)
+    void encode(std::vector<uint8_t>& out) const override; // no-op (serverbound only)
     bool decode(const uint8_t* data, size_t len) override;
 };
 

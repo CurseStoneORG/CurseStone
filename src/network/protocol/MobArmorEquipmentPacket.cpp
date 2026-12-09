@@ -21,52 +21,50 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// MobArmorEquipmentPacket.cpp — decode (client→server).
+// MobArmorEquipmentPacket.cpp — decode/encode (client→server).
+//
+// Protocol 113 body: zigzag varint eid, then four item slots in helmet,
+// chestplate, leggings, boots order.
 #include "MobArmorEquipmentPacket.h"
 
 namespace cursestone::network::protocol {
 
-namespace {
-bool readSlot(PacketReader& r, int16_t& id, uint8_t& count, int16_t& damage) {
-    if (!r.readI16BE(id))
-        return false;
-    count = 0;
-    damage = 0;
-    if (id <= 0) {
-        id = 0;
-        return true;
-    }
-    if (!r.readU8(count))
-        return false;
-    if (!r.readI16BE(damage))
-        return false;
-    uint16_t nbtLen;
-    if (!r.readU16LE(nbtLen))
-        return false;
-    if (nbtLen > 0) {
-        if (!r.skipBytes(nbtLen))
-            return false;
-    }
-    return true;
-}
-} // namespace
-
 void MobArmorEquipmentPacket::encode(std::vector<uint8_t>& out) const {
-    (void)out;
+    PacketWriter w(out);
+    w.writeVarI64(eid);
+    w.writeItemSlot((uint16_t)helmetId, (uint16_t)helmetDamage, helmetCount);
+    w.writeItemSlot((uint16_t)chestplateId, (uint16_t)chestplateDamage, chestplateCount);
+    w.writeItemSlot((uint16_t)leggingsId, (uint16_t)leggingsDamage, leggingsCount);
+    w.writeItemSlot((uint16_t)bootsId, (uint16_t)bootsDamage, bootsCount);
 }
 
 bool MobArmorEquipmentPacket::decode(const uint8_t* buf, size_t len) {
     PacketReader r(buf, len);
-    if (!r.readI64BE(eid))
+    if (!r.readVarI64(eid))
         return false;
-    if (!readSlot(r, helmetId, helmetCount, helmetDamage))
+    std::string nbt;
+    uint16_t id = 0, damage = 0;
+    int count = 0;
+    if (!r.readItemSlot(id, damage, count, nbt))
         return false;
-    if (!readSlot(r, chestplateId, chestplateCount, chestplateDamage))
+    helmetId = (int16_t)id;
+    helmetDamage = (int16_t)damage;
+    helmetCount = (uint8_t)count;
+    if (!r.readItemSlot(id, damage, count, nbt))
         return false;
-    if (!readSlot(r, leggingsId, leggingsCount, leggingsDamage))
+    chestplateId = (int16_t)id;
+    chestplateDamage = (int16_t)damage;
+    chestplateCount = (uint8_t)count;
+    if (!r.readItemSlot(id, damage, count, nbt))
         return false;
-    if (!readSlot(r, bootsId, bootsCount, bootsDamage))
+    leggingsId = (int16_t)id;
+    leggingsDamage = (int16_t)damage;
+    leggingsCount = (uint8_t)count;
+    if (!r.readItemSlot(id, damage, count, nbt))
         return false;
+    bootsId = (int16_t)id;
+    bootsDamage = (int16_t)damage;
+    bootsCount = (uint8_t)count;
     return true;
 }
 

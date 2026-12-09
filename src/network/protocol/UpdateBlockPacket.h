@@ -23,36 +23,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // UpdateBlockPacket.h — server→client block change broadcast.
 //
-// Wire format (protocol 84) — the 0.15.0 reference server UpdateBlockPacket::encode:
+// Wire format (MCPE 1.1.x, id 0x16) — one record per packet:
+//   [BlockCoords     ] x, y, z  (zigzag x, unsigned y, zigzag z)
+//   [Unsigned VarInt ] blockId
+//   [Unsigned VarInt ] (flags << 4) | blockData   <-- ONE varint
 //
-//   for each record:
-//       [Int32 BE] x
-//       [Int32 BE] z
-//       [Byte]     y
-//       [Byte]     blockId
-//       [Byte]     (flags << 4) | blockData   <-- ONE byte
+// *** flags AND blockData still share the low byte (flags in the HIGH
+// nibble, block data in the LOW nibble) — same packing as protocol 84,
+// now carried in an unsigned varint. ***
 //
-// *** flags AND blockData share the SAME byte ***
-//
-// This project used to write them as two separate bytes
-// (putByte(blockData); putByte(flags)), which produced a body one byte
-// too long and — much worse — put a *different value in every field*:
-//
-//   * the client read the packed byte (our blockData) and derived
-//     flags = byte >> 4, data = byte & 0x0F. For a break we send
-//     blockData = 0, so the client derived flags = 0x0 = FLAG_NONE:
-//     no neighbour rebuild, no network/mesh update. The receiving
-//     client kept rendering the destroyed block and — because its
-//     collision mesh was never rebuilt — let players walk straight
-//     through it ("ghost block"). Only the breaker saw the change,
-//     because their own client predicts block edits locally.
-//   * for any block whose damage value was >= 16 the extra byte shifted
-//     nothing useful either, it was simply appended past the fields the
-//     client parses.
-//
-// Flag values themselves follow the era reference, which uses FLAG_ALL_PRIORITY
-// (0x0B) for both useBreakOn (Level) and block placement
-// (Level).
+// Flag values follow the era reference, which uses FLAG_ALL_PRIORITY
+// (0x0B) for both useBreakOn (Level) and block placement (Level).
 #pragma once
 #include "cursestone/CsExport.h"
 

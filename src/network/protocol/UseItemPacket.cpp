@@ -2,7 +2,6 @@
  _____                     _____ _
 /  __ \                   /  ___| |
 | /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
-| |   | | | | '__/ __|/ _ \`--. \ __/ _ \| '_ \ / _ \
 | \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
  \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___|
 
@@ -23,43 +22,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // UseItemPacket.cpp — encode/decode.
 //
-// The reference server: putInt(x)+putInt(y)+putInt(z)+putByte(face)
-//       +putFloat(fx)+putFloat(fy)+putFloat(fz)
-//       +putFloat(posX)+putFloat(posY)+putFloat(posZ)
-//       +putInt(slot)+Slot item
-// All multi-byte fields are big-endian EXCEPT the nbtLen inside the Slot
-// which is little-endian (16-bit little-endian).
+// 1.1.x body: block coords, blockId varint, face varint, cursor + player
+// positions as little-endian floats, slot varint, then the 1.1.x item
+// slot (readItemSlot: zigzag id, zigzag (damage<<8)|count, LE u16 nbt
+// length + nbt, canPlaceOn / canDestroy lists).
 #include "UseItemPacket.h"
 
 namespace cursestone::network::protocol {
-
-namespace {
-// The reference server Slot decoder (BinaryStream::getSlot).
-//   id (Int16 BE); if id <= 0 → done. Otherwise:
-//   count (Uint8), damage (Int16 BE), nbtLen (Uint16 LE), nbt (nbtLen bytes)
-bool readSlot(PacketReader& r, int16_t& id, uint8_t& count, int16_t& damage) {
-    if (!r.readI16BE(id))
-        return false;
-    count = 0;
-    damage = 0;
-    if (id <= 0) {
-        id = 0;
-        return true;
-    }
-    if (!r.readU8(count))
-        return false;
-    if (!r.readI16BE(damage))
-        return false;
-    uint16_t nbtLen;
-    if (!r.readU16LE(nbtLen))
-        return false;
-    if (nbtLen > 0) {
-        if (!r.skipBytes(nbtLen))
-            return false;
-    }
-    return true;
-}
-} // namespace
 
 void UseItemPacket::encode(std::vector<uint8_t>& out) const {
     // Serverbound only — nothing to encode.
@@ -68,29 +37,38 @@ void UseItemPacket::encode(std::vector<uint8_t>& out) const {
 
 bool UseItemPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readI32BE(x))
+    if (!r.readBlockCoords(x, y, z))
         return false;
-    if (!r.readI32BE(y))
+    if (!r.readVarU32(blockId))
         return false;
-    if (!r.readI32BE(z))
+    int32_t faceVal = 0;
+    if (!r.readVarI32(faceVal))
         return false;
-    if (!r.readU8(face))
+    face = (uint8_t)faceVal;
+    if (!r.readF32LE(fx))
         return false;
-    if (!r.readF32BE(fx))
+    if (!r.readF32LE(fy))
         return false;
-    if (!r.readF32BE(fy))
+    if (!r.readF32LE(fz))
         return false;
-    if (!r.readF32BE(fz))
+    if (!r.readF32LE(posX))
         return false;
-    if (!r.readF32BE(posX))
+    if (!r.readF32LE(posY))
         return false;
-    if (!r.readF32BE(posY))
+    if (!r.readF32LE(posZ))
         return false;
-    if (!r.readF32BE(posZ))
+    if (!r.readVarI32(slot))
         return false;
-    if (!r.readI32BE(slot))
+    uint16_t id = 0;
+    uint16_t damage = 0;
+    int count = 0;
+    std::string nbt; // the used item's NBT blob — decoded, not consumed
+    if (!r.readItemSlot(id, damage, count, nbt))
         return false;
-    return readSlot(r, itemId, itemCount, itemDamage);
+    itemId = (int16_t)id;
+    itemDamage = (int16_t)damage;
+    itemCount = (uint8_t)(count & 0xff);
+    return true;
 }
 
 } // namespace cursestone::network::protocol

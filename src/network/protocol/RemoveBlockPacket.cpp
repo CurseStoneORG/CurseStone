@@ -23,9 +23,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // RemoveBlockPacket.cpp — encode/decode.
 //
-// The reference server: putLong(eid) + putInt(x) + putInt(z) + putByte(y)
-// All multi-byte fields are big-endian. Note that y is a single byte
-// (0..255), which is fine because the world is 256 blocks tall.
+// 1.1.x: the body is only the block position (zigzag x, unsigned y,
+// zigzag z); the protocol-84 eid long no longer travels on this packet.
 #include "RemoveBlockPacket.h"
 
 namespace cursestone::network::protocol {
@@ -37,13 +36,7 @@ void RemoveBlockPacket::encode(std::vector<uint8_t>& out) const {
 
 bool RemoveBlockPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readI64BE(eid))
-        return false;
-    if (!r.readI32BE(x))
-        return false;
-    if (!r.readI32BE(z))
-        return false;
-    return r.readU8(y);
+    return r.readBlockCoords(x, y, z);
 }
 
 } // namespace cursestone::network::protocol

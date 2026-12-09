@@ -22,25 +22,30 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetSpawnPositionPacket.cpp — encode/decode.
-// The reference server: putInt x 3 (BE).
+// 1.1.x: spawnType varint, block coords as (zigzag x, unsigned y,
+// zigzag z) via writeBlockCoords, then the forced flag byte.
 #include "SetSpawnPositionPacket.h"
 
 namespace cursestone::network::protocol {
 
 void SetSpawnPositionPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(x);
-    w.writeI32BE(y);
-    w.writeI32BE(z);
+    w.writeVarI32(spawnType);
+    w.writeBlockCoords(x, y, z);
+    w.writeU8(spawnForced ? 1 : 0);
 }
 
 bool SetSpawnPositionPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readI32BE(x))
+    if (!r.readVarI32(spawnType))
         return false;
-    if (!r.readI32BE(y))
+    if (!r.readBlockCoords(x, y, z))
         return false;
-    return r.readI32BE(z);
+    uint8_t forced = 0;
+    if (!r.readU8(forced))
+        return false;
+    spawnForced = (forced != 0);
+    return true;
 }
 
 } // namespace cursestone::network::protocol

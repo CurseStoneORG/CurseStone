@@ -23,13 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ExplodePacket.h — client-side explosion/shockwave effect.
 //
-// Wire format (protocol 84, verified against the reference implementation
-// ExplodePacket):
-//   [Float BE] x, y, z
-//   [Float BE] radius
-//   [Int   BE] records count
-//   [Int   BE] record x, y, z   — per record, the destroyed block offset
-//                                from the blast source cell
+// Wire format (protocol 113):
+//   [F32 LE]          x, y, z
+//   [zigzag varint]   radius as fixed point (radius * 32)
+//   [unsigned varint] record count
+//   per record:       destroyed-block offset from the blast source cell
+//                     (three zigzag varints)
 // The client renders the whole blast from this one packet (the shockwave
 // plus the per-record destruction effects), so a blast costs one packet
 // regardless of how many blocks it removed.

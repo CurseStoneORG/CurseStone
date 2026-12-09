@@ -21,11 +21,11 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// SetPlayerGameTypePacket — MCPE protocol 84 packet.
+// SetPlayerGameTypePacket — MCPE 1.1.x packet (id 0x3e).
 //
-// Wire format (protocol 84):
-//   [1 byte ID 0x21]
-//   [Int32 BE] gamemode  (0 = survival, 1 = creative, 2 = adventure)
+// Wire format (MCPE 1.1.x, id 0x3e):
+//   [1 byte ID 0x3e]
+//   [Zigzag VarInt] gamemode  (0 = survival, 1 = creative, 2 = adventure)
 #pragma once
 #include "cursestone/CsExport.h"
 

@@ -23,11 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ContainerSetDataPacket — implementation (encode server->client).
 //
-// Formato p84 (the era reference): shorts BIG-endian,
-// NO varints:
-//   putByte(windowid)
-//   putShort(BE) property
-//   putShort(BE) value
+// 1.1.x: windowid byte, then property and value as zigzag varints.
 #include "ContainerSetDataPacket.h"
 
 namespace cursestone::network::protocol {
@@ -35,15 +31,17 @@ namespace cursestone::network::protocol {
 void ContainerSetDataPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
     w.writeU8(windowid);
-    w.writeI16BE(static_cast<int16_t>(property));
-    w.writeI16BE(static_cast<int16_t>(value));
+    w.writeVarI32(property);
+    w.writeVarI32(value);
 }
 
 bool ContainerSetDataPacket::decode(const uint8_t* data, size_t len) {
-    // Server->client only — like the reference, empty decode.
-    (void)data;
-    (void)len;
-    return true;
+    PacketReader r(data, len);
+    if (!r.readU8(windowid))
+        return false;
+    if (!r.readVarI32(property))
+        return false;
+    return r.readVarI32(value);
 }
 
 } // namespace cursestone::network::protocol

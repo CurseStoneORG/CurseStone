@@ -21,24 +21,20 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// BlockEventPacket — MCPE protocol 84 packet.
+// BlockEventPacket — MCPE 1.1.x packet (id 0x1b).
 //
-// Server->client block-level event. The 0.15.10 client drives the
-// chest lid animation AND the chest open/close sounds from this packet
+// Server->client block-level event. The 1.1.x client drives the chest
+// lid animation AND the chest open/close sounds from this packet
 // addressed to the chest's block position. case1 is the event kind:
 // ALWAYS 1 for a chest (the lid/viewer event). case2 is the event
 // payload: 2 = lid up (open animation + open sound), 0 = lid down
 // (close animation + close sound). Any other case1 is not a chest
-// event and the client drops it. This matches the payload the era
-// reference servers put on the wire for real 0.15.10 clients
-// (the 0.15-era server software) and later the era reference versions.
+// event and the client drops it.
 //
-// Wire layout (big-endian, no varints):
-//   [Int BE] x
-//   [Int BE] y
-//   [Int BE] z
-//   [Int BE] case1
-//   [Int BE] case2
+// Wire layout (varints + block coords):
+//   [BlockCoords   ] x, y, z  (zigzag x, unsigned y, zigzag z)
+//   [Zigzag VarInt ] case1
+//   [Zigzag VarInt ] case2
 #pragma once
 #include "cursestone/CsExport.h"
 

@@ -22,19 +22,19 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetHealthPacket.cpp — encode/decode.
-// the reference: putInt(health).
+// Protocol 113: writeVarI32(health).
 #include "SetHealthPacket.h"
 
 namespace cursestone::network::protocol {
 
 void SetHealthPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(health);
+    w.writeVarI32(health);
 }
 
 bool SetHealthPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    return r.readI32BE(health);
+    return r.readVarI32(health);
 }
 
 } // namespace cursestone::network::protocol

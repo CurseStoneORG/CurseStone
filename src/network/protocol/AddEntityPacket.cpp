@@ -21,77 +21,31 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// AddEntityPacket.cpp — encoder per the reference server AddEntityPacket.
+// AddEntityPacket.cpp — encoder per the 1.1.x AddEntityPacket layout:
+// eid twice as zigzag varints, unsigned-varint type, LE floats (pitch
+// before yaw, plain degrees), empty attributes block, metadata block,
+// empty link list.
 #include "AddEntityPacket.h"
 
 namespace cursestone::network::protocol {
 
 void AddEntityPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI64BE(eid);
-    w.writeI32BE(type);
-    w.writeF32BE(x);
-    w.writeF32BE(y);
-    w.writeF32BE(z);
-    w.writeF32BE(speedX);
-    w.writeF32BE(speedY);
-    w.writeF32BE(speedZ);
-    // Reference encoder: yaw written as float(yaw * 0.71111) — the 0.15.x
-    // client expects the packed 0..255 rotation representation.
-    constexpr float kRotScale = 0.71111f;
-    w.writeF32BE(yawPitchScaled ? yaw * kRotScale : yaw);
-    w.writeF32BE(yawPitchScaled ? pitch * kRotScale : pitch);
-    w.writeI32BE(modifiers);
-    if (metadata.empty()) {
-        // Empty metadata: the reference server Binary::writeMetadata always
-        // appends the 0x7f terminator, even with zero entries. A plain 0
-        // byte parses as a BYTE/FLAGS entry and the client then consumes
-        // the trailing link bytes as garbage (this glitched the arrow
-        // spawn on other clients).
-        w.writeU8(SetEntityDataPacket::TERMINATOR);
-    } else {
-        // The reference server Binary::writeMetadata: key byte (type << 5) | index,
-        // then the value — INT is LITTLE-endian (writeLInt) on protocol
-        // 84 — then the 0x7F terminator.
-        for (const SetEntityDataPacket::Entry& e : metadata) {
-            w.writeU8((uint8_t)(((e.type & 0x07) << 5) | (e.index & 0x1F)));
-            switch (e.type) {
-            case SetEntityDataPacket::TYPE_BYTE:
-                w.writeU8((uint8_t)(e.ival & 0xFF));
-                break;
-            case SetEntityDataPacket::TYPE_SHORT:
-                w.writeU16LE((uint16_t)(e.ival & 0xFFFF));
-                break;
-            case SetEntityDataPacket::TYPE_INT:
-                w.writeU32LE((uint32_t)e.ival);
-                break;
-            case SetEntityDataPacket::TYPE_LONG:
-                // Binary::writeLLong — little-endian like every other
-                // metadata value.
-                w.writeU64LE((uint64_t)e.ival);
-                break;
-            case SetEntityDataPacket::TYPE_FLOAT:
-                // Binary::writeLFloat.
-                w.writeF32LE(e.fval);
-                break;
-            case SetEntityDataPacket::TYPE_STRING:
-                // Binary::writeMetadata string: little-endian length.
-                w.writeU16LE((uint16_t)e.sval.size());
-                w.writeBytes(reinterpret_cast<const uint8_t*>(e.sval.data()), e.sval.size());
-                break;
-            case SetEntityDataPacket::TYPE_POS:
-                w.writeU32LE((uint32_t)e.px);
-                w.writeU32LE((uint32_t)e.py);
-                w.writeU32LE((uint32_t)e.pz);
-                break;
-            default:
-                break;
-            }
-        }
-        w.writeU8(SetEntityDataPacket::TERMINATOR);
-    }
-    // No entity links.
-    w.writeI16BE(0);
+    // EntityUniqueID then EntityRuntimeID — one field written for both.
+    w.writeVarI64(eid);
+    w.writeVarI64(eid);
+    w.writeVarU32((uint32_t)type);
+    w.writeF32LE(x);
+    w.writeF32LE(y);
+    w.writeF32LE(z);
+    w.writeF32LE(speedX);
+    w.writeF32LE(speedY);
+    w.writeF32LE(speedZ);
+    w.writeF32LE(pitch);
+    w.writeF32LE(yaw);
+    w.writeVarU32(0); // empty attributes block
+    writeEntityMetadata(out, metadata);
+    w.writeVarU32(0); // no entity links
 }
 
 bool AddEntityPacket::decode(const uint8_t* data, size_t len) {

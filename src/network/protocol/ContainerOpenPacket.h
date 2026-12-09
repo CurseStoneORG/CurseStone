@@ -23,21 +23,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ContainerOpenPacket — server->client "show this container UI" packet.
 //
-// Wire format (protocol 84, the 1.6-era reference implementation ContainerOpenPacket::encode):
-//   putByte(windowid)
-//   putByte(type)        // container "window type" (0 = chest, 2 = furnace)
-//   putShort(slots)      // slot count (27 for a single chest, 3 furnace)
-//   putInt(x)
-//   putInt(y)
-//   putInt(z)
+// Wire format (MCPE 1.1.x, id 0x30):
+//   [1 byte ID 0x30]
+//   [Uint8        ] windowid
+//   [Uint8        ] type     // container "window type" (0 = chest, 2 = furnace)
+//   [BlockCoords  ] x, y, z  // block actor the UI binds to (zigzag x,
+//                            // unsigned y, zigzag z)
+//   [Zigzag VarI64] entityId // owning entity id, -1 = none
 //
-// There is NO trailing entityId long in the protocol-84 reference encode
-// (the 1.6-era reference implementation). the reference server's 0.15-era packet
-// appended one; this encode matches the reference layout. A type=2 open
-// binds the furnace screen to the block actor at the coords, so the
-// tile's client compound (BurnTime/CookTime/BurnDuration/Items) must
-// already sit on the client when the record lands — see
-// Player::openFurnaceAt for the open batch order.
+// The slot count of protocol 84 is gone — the client derives the layout
+// from the window type. A type=2 open binds the furnace screen to the
+// block actor at the coords, so the tile's client compound
+// (BurnTime/CookTime/BurnDuration/Items) must already sit on the client
+// when the record lands — see Player::openFurnaceAt for the open batch
+// order.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -63,8 +62,9 @@ class CS_API ContainerOpenPacket : public DataPacket {
 
     uint8_t windowid = 0;
     uint8_t type = TYPE_CONTAINER;
-    int16_t slots = 0;
     int32_t x = 0, y = 0, z = 0;
+    // Entity that owns the container UI; -1 = none (block-bound window).
+    int64_t entityId = -1;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

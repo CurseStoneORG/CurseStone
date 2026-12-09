@@ -23,14 +23,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // RemoveBlockPacket.h — client→server block break confirmation.
 //
-// Wire format (protocol 84) — the reference server RemoveBlockPacket::decode:
-//   [1 byte ID 0x12]
-//   [Int64 BE] eid
-//   [Int32 BE] x
-//   [Int32 BE] z         (note: z, not y — see the reference server order)
-//   [Uint8]    y
-//
-// Yes, MCPE protocol 84 quirks: x and z are Int32 BE, y is a single byte.
+// Wire format (MCPE 1.1.x, id 0x15) — the protocol-84 eid field is gone;
+// the body is only the block position (zigzag x, unsigned y, zigzag z):
+//   [BlockCoords] x, y, z
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -46,9 +41,7 @@ class CS_API RemoveBlockPacket : public DataPacket {
         return REMOVE_BLOCK_PACKET;
     }
 
-    int64_t eid = 0;
-    int32_t x = 0, z = 0;
-    uint8_t y = 0;
+    int32_t x = 0, y = 0, z = 0;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

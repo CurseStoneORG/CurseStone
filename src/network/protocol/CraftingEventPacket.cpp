@@ -2,7 +2,6 @@
  _____                     _____ _
 /  __ \                   /  ___| |
 | /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
-| |   | | | | '__/ __|/ _ \`--. \ __/ _ \| '_ \ / _ \
 | \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
  \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___|
 
@@ -23,91 +22,92 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // CraftingEventPacket — implementation (decode client->server).
 //
-// Formato verificado contra el CraftingEventPacket de
-// the reference implementation (protocolo 84) + the 2016-era reference server — p84 usa getInt BE y
-// slots de shorts BE, NO varints:
-//   getByte()      windowId
-//   getInt(BE)     type
-//   get(16)        id (UUID binario de la receta)
-//   getInt(BE) size; getSlot() x size    (input, max 128)
-//   getInt(BE) size; getSlot() x size    (output, max 128)
-//
-// p84 getSlot (reference server, symmetric to CraftingDataPacket's
-// putSlot): id = getShort BE; id <= 0 -> empty slot and nothing else is
-// read;
-//   si no → getByte count + getShort BE damage + getLShort LE nbtLen
-//   + nbt.
-//
-// The item lists are capped at 128 entries per side, like
-// que el servidor de referencia, para que un packet malicioso no fuerce un vector
-// gigante.
+// 1.1.x body: windowId byte, zigzag-varint type, the recipe UUID via
+// readUuid (canonical dashed hex; hex-parsed back into the 16 raw bytes
+// the recipe lookup matches on), then two varint-length item-slot lists
+// (input, output) capped at 128 entries per side so a hostile packet
+// cannot force a giant vector.
 #include "CraftingEventPacket.h"
 
 namespace cursestone::network::protocol {
 namespace {
 
-// BinaryStream::getSlot de protocolo 84 (formato shorts BE).
-bool readSlot(PacketReader& r, cursestone::item::ItemStack& out) {
-    int16_t id = 0;
-    if (!r.readI16BE(id))
-        return false;
-    if (id <= 0) {
-        // Empty slot: only the 2 short bytes — the client does not
-        // write count/damage/nbt for empty slots either.
-        out = cursestone::item::ItemStack::EMPTY();
-        return true;
+// Cap on the per-list entry counts, mirroring the reference server.
+constexpr int32_t kMaxCraftingItems = 128;
+
+// Dashed canonical hex form -> 16 canonical-order bytes (the inverse of
+// the uuidToCanonical shaping CraftingDataPacket applies before
+// writeUuid; readUuid returns the same string that was written).
+bool canonicalToUuid(const std::string& s, std::array<uint8_t, 16>& out) {
+    std::string hex;
+    hex.reserve(32);
+    for (char c : s) {
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))
+            hex.push_back(c);
     }
-    uint8_t count = 0;
-    if (!r.readU8(count))
+    if (hex.size() < 32)
         return false;
-    uint16_t damageRaw = 0;
-    if (!r.readU16BE(damageRaw))
+    auto nib = [](char c) -> uint8_t {
+        if (c >= '0' && c <= '9')
+            return (uint8_t)(c - '0');
+        return (uint8_t)((c | 0x20) - 'a' + 10);
+    };
+    for (int i = 0; i < 16; ++i)
+        out[i] = (uint8_t)((nib(hex[i * 2]) << 4) | nib(hex[i * 2 + 1]));
+    return true;
+}
+
+// 1.1.x item slot -> ItemStack (readItemSlot shape).
+bool readSlot(PacketReader& r, cursestone::item::ItemStack& out) {
+    uint16_t id = 0;
+    uint16_t damage = 0;
+    int count = 0;
+    std::string nbt;
+    if (!r.readItemSlot(id, damage, count, nbt))
         return false;
-    uint16_t nbtLen = 0;
-    if (!r.readU16LE(nbtLen))
-        return false; // getLShort = LE
-    if (nbtLen > 0 && !r.skipBytes(nbtLen))
-        return false;
-    out.id = static_cast<uint16_t>(id);
-    out.count = count;
-    out.meta = static_cast<uint8_t>(static_cast<int16_t>(damageRaw) & 0xFF);
+    out.id = id;
+    out.count = (uint8_t)(count & 0xff);
+    out.meta = (uint8_t)(damage & 0xff);
+    out.nbt = nbt;
     return true;
 }
 
 } // namespace
 
 void CraftingEventPacket::encode(std::vector<uint8_t>&) const {
-    // No-op — igual que el servidor de referencia: el server nunca manda este packet.
+    // No-op — the server never sends this packet.
 }
 
 bool CraftingEventPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
     if (!r.readU8(windowId))
         return false;
-    if (!r.readI32BE(type))
-        return false; // getInt = BE con signo
-    if (!r.readBytes(id.data(), 16))
+    if (!r.readVarI32(type))
+        return false;
+    if (!r.readUuid(uuid))
+        return false;
+    if (!canonicalToUuid(uuid, id))
         return false;
 
-    int32_t n = 0;
-    if (!r.readI32BE(n) || n < 0)
+    uint32_t n = 0;
+    if (!r.readVarU32(n))
         return false;
     input.clear();
-    for (int32_t i = 0; i < n && i < 128; ++i) {
+    for (uint32_t i = 0; i < n && i < (uint32_t)kMaxCraftingItems; ++i) {
         cursestone::item::ItemStack s;
         if (!readSlot(r, s))
             return false;
-        input.push_back(s);
+        input.push_back(std::move(s));
     }
 
-    if (!r.readI32BE(n) || n < 0)
+    if (!r.readVarU32(n))
         return false;
     output.clear();
-    for (int32_t i = 0; i < n && i < 128; ++i) {
+    for (uint32_t i = 0; i < n && i < (uint32_t)kMaxCraftingItems; ++i) {
         cursestone::item::ItemStack s;
         if (!readSlot(r, s))
             return false;
-        output.push_back(s);
+        output.push_back(std::move(s));
     }
     return true;
 }

@@ -22,18 +22,19 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetPlayerGameTypePacket implementation.
+// 1.1.x: gamemode travels as a zigzag varint.
 #include "SetPlayerGameTypePacket.h"
 
 namespace cursestone::network::protocol {
 
 void SetPlayerGameTypePacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(gamemode);
+    w.writeVarI32(gamemode);
 }
 
 bool SetPlayerGameTypePacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    return r.readI32BE(gamemode);
+    return r.readVarI32(gamemode);
 }
 
 } // namespace cursestone::network::protocol

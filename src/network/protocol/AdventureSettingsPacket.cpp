@@ -21,26 +21,27 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// AdventureSettingsPacket.cpp — encode/decode.
-// The reference server: putInt x 3 (BE).
+// AdventureSettingsPacket.cpp — encode/decode (two unsigned varints).
 #include "AdventureSettingsPacket.h"
 
 namespace cursestone::network::protocol {
 
 void AdventureSettingsPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeU32BE(flags);
-    w.writeI32BE(userPermission);
-    w.writeI32BE(globalPermission);
+    w.writeVarU32(flags);
+    w.writeVarU32(userPermission);
 }
 
 bool AdventureSettingsPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readU32BE(flags))
+    uint32_t f = 0, p = 0;
+    if (!r.readVarU32(f))
         return false;
-    if (!r.readI32BE(userPermission))
+    if (!r.readVarU32(p))
         return false;
-    return r.readI32BE(globalPermission);
+    flags = f;
+    userPermission = p;
+    return true;
 }
 
 } // namespace cursestone::network::protocol

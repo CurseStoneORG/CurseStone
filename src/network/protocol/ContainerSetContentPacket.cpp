@@ -23,97 +23,78 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ContainerSetContentPacket.cpp — encode (server→client).
 //
-// The reference server encode (verbatim):
-//   putByte(windowid)
-//   putShort(count(slots))
-//   foreach slot: putSlot(slot)        <- see header for full slot format
-//   if windowid == 0 && count(hotbar) > 0:
-//       putShort(count(hotbar))
-//       foreach hotbar: putInt(slot)
-//   else:
-//       putShort(0)                     <- THIS IS MANDATORY for windowid != 0
-//
-// The trailing putShort(0) MUST be sent even when slots is empty (the
-// spectator creative case). Forgetting it desyncs the next packet.
+// 1.1.x body: varint windowid, varint targetEid, varint slot count,
+// each slot via writeItemSlot (id 0 serializes as a single zero varint,
+// so empty slots stay one byte), then the hotbar tail — link indices
+// only for windowid 0 with a non-empty hotbar list, otherwise a bare 0
+// count. That trailing 0 is mandatory even with no slots.
 #include "ContainerSetContentPacket.h"
 
 namespace cursestone::network::protocol {
 
 void ContainerSetContentPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeU8(windowid);
-    w.writeU16BE(static_cast<uint16_t>(slots.size()));
+    w.writeVarU32(static_cast<uint32_t>(windowid));
+    w.writeVarI64(targetEid);
+    w.writeVarU32(static_cast<uint32_t>(slots.size()));
     for (const auto& s : slots) {
-        // The reference server putSlot:
-        //   if id == 0: putShort(0) ONLY (2 bytes).
-        //   else: putShort(id) + putByte(count) + putShort(damage) +
-        //         putLShort(nbtLen) [+ nbt bytes]
-        if (s.id == 0 || s.count <= 0) {
-            w.writeI16BE(0); // empty slot — 2 bytes only
-        } else {
-            w.writeI16BE(static_cast<int16_t>(s.id));
-            w.writeU8(static_cast<uint8_t>(s.count & 0xFF));
-            w.writeI16BE(static_cast<int16_t>(s.meta));
-            w.writeU16LE(static_cast<uint16_t>(s.nbt.size()));
-            if (!s.nbt.empty()) {
-                w.writeBytes(reinterpret_cast<const uint8_t*>(s.nbt.data()), s.nbt.size());
-            }
-        }
+        // writeItemSlot: id 0 -> single zero varint (empty slot); else
+        // zigzag id, zigzag ((damage << 8) | count), LE u16 nbt length +
+        // nbt, then the two empty canPlaceOn / canDestroy lists. The
+        // stack's raw NBT rides along so named items keep their label.
+        w.writeItemSlot(s.id, s.meta, s.count, s.nbt);
     }
     // Trailing hotbar count.
     if (windowid == SPECIAL_INVENTORY && !hotbar.empty()) {
-        w.writeU16BE(static_cast<uint16_t>(hotbar.size()));
+        w.writeVarU32(static_cast<uint32_t>(hotbar.size()));
         for (int32_t v : hotbar)
-            w.writeI32BE(v);
+            w.writeVarI32(v);
     } else {
-        w.writeU16BE(0);
+        w.writeVarU32(0);
     }
 }
 
 bool ContainerSetContentPacket::decode(const uint8_t* buf, size_t len) {
     PacketReader r(buf, len);
-    if (!r.readU8(windowid))
+    uint32_t wid = 0;
+    if (!r.readVarU32(wid))
         return false;
-    uint16_t n;
-    if (!r.readU16BE(n))
+    windowid = (uint8_t)wid;
+    if (!r.readVarI64(targetEid))
+        return false;
+    uint32_t n = 0;
+    if (!r.readVarU32(n))
+        return false;
+    // Same u16 bound the protocol-84 decoder had: a hostile varint count
+    // must not reach reserve().
+    if (n > 65535)
         return false;
     slots.clear();
     slots.reserve(n);
-    for (uint16_t i = 0; i < n; ++i) {
-        int16_t id;
-        if (!r.readI16BE(id))
+    for (uint32_t i = 0; i < n; ++i) {
+        uint16_t id = 0;
+        uint16_t damage = 0;
+        int count = 0;
+        std::string nbt;
+        if (!r.readItemSlot(id, damage, count, nbt))
             return false;
         cursestone::item::ItemStack s;
-        if (id <= 0) {
-            s = cursestone::item::ItemStack::EMPTY();
-        } else {
-            uint8_t cnt;
-            int16_t dmg;
-            uint16_t nbtLen;
-            if (!r.readU8(cnt))
-                return false;
-            if (!r.readI16BE(dmg))
-                return false;
-            if (!r.readU16LE(nbtLen))
-                return false;
-            if (nbtLen > 0) {
-                if (!r.skipBytes(nbtLen))
-                    return false;
-            }
-            s.id = static_cast<uint16_t>(id);
-            s.count = cnt;
-            s.meta = static_cast<uint8_t>(dmg & 0xFF);
-        }
-        slots.push_back(s);
+        s.id = id;
+        s.count = (uint8_t)(count & 0xff);
+        s.meta = (uint8_t)(damage & 0xff);
+        s.nbt = nbt;
+        slots.push_back(std::move(s));
     }
-    uint16_t hn;
-    if (!r.readU16BE(hn))
+    uint32_t hn = 0;
+    if (!r.readVarU32(hn))
+        return false;
+    if (hn > 65535)
         return false;
     hotbar.clear();
     hotbar.reserve(hn);
-    for (uint16_t i = 0; i < hn; ++i) {
-        int32_t v;
-        if (!r.readI32BE(v))
+    for (uint32_t i = 0; i < hn; ++i) {
+        int32_t v = 0;
+        if (!r.readVarI32(v))
             return false;
         hotbar.push_back(v);
     }

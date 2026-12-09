@@ -30,34 +30,35 @@ namespace cursestone {
 // Player eye height used to convert between eye and feet coordinates.
 constexpr double kEyeHeight = 1.62;
 
-// Compose the pose flags byte for DATA_FLAGS (protocol 84): bit 0 ONFIRE,
-// 1 SNEAKING, 3 SPRINTING, 4 ACTION (bow draw), 5 INVISIBLE. Callers must
-// always send the whole byte — the receiving client replaces the property.
-inline uint8_t poseFlagByte(bool sneaking, bool sprinting, bool action = false,
+// Compose the pose flags for DATA_FLAGS (protocol 110-113: LONG property):
+// bit 0 ONFIRE, 1 SNEAKING, 2 RIDING, 3 SPRINTING, 4 ACTION (bow draw),
+// 5 INVISIBLE. Callers must always send the whole value — the receiving
+// client replaces the property.
+inline int64_t poseFlagByte(bool sneaking, bool sprinting, bool action = false,
                             bool onFire = false, bool invisible = false) {
     using Set = network::protocol::SetEntityDataPacket;
-    uint8_t flags = 0;
+    int64_t flags = 0;
     if (onFire)
-        flags |= (1 << Set::FLAG_BIT_ONFIRE);
+        flags |= ((int64_t)1 << Set::FLAG_BIT_ONFIRE);
     if (sneaking)
-        flags |= (1 << Set::FLAG_BIT_SNEAKING);
+        flags |= ((int64_t)1 << Set::FLAG_BIT_SNEAKING);
     if (sprinting)
-        flags |= (1 << Set::FLAG_BIT_SPRINTING);
+        flags |= ((int64_t)1 << Set::FLAG_BIT_SPRINTING);
     if (action)
-        flags |= (1 << Set::FLAG_BIT_ACTION);
+        flags |= ((int64_t)1 << Set::FLAG_BIT_ACTION);
     if (invisible)
-        flags |= (1 << Set::FLAG_BIT_INVISIBLE);
+        flags |= ((int64_t)1 << Set::FLAG_BIT_INVISIBLE);
     return flags;
 }
 
-// Build the metadata entry for player pose flags.
+// Build the metadata entry for player pose flags (LONG on 1.1.x).
 inline network::protocol::SetEntityDataPacket::Entry
 makePoseFlagEntry(bool sneaking, bool sprinting, bool action = false, bool onFire = false,
-                  bool invisible = false) {
+                  bool invisible = false, int64_t extraFlagBits = 0) {
     network::protocol::SetEntityDataPacket::Entry e;
     e.index = network::protocol::SetEntityDataPacket::PROP_FLAGS;
-    e.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
-    e.ival = poseFlagByte(sneaking, sprinting, action, onFire, invisible);
+    e.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
+    e.ival = poseFlagByte(sneaking, sprinting, action, onFire, invisible) | extraFlagBits;
     return e;
 }
 } // namespace cursestone

@@ -22,26 +22,26 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // RespawnPacket.cpp — encode/decode.
-// The reference server: putFloat(x) + putFloat(y) + putFloat(z). Clientbound only in
-// practice, decode() implemented for symmetry/tests.
+// Protocol 113: writeF32LE(x) + writeF32LE(y) + writeF32LE(z).
+// Clientbound only in practice, decode() implemented for symmetry/tests.
 #include "RespawnPacket.h"
 
 namespace cursestone::network::protocol {
 
 void RespawnPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeF32BE(x);
-    w.writeF32BE(y);
-    w.writeF32BE(z);
+    w.writeF32LE(x);
+    w.writeF32LE(y);
+    w.writeF32LE(z);
 }
 
 bool RespawnPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readF32BE(x))
+    if (!r.readF32LE(x))
         return false;
-    if (!r.readF32BE(y))
+    if (!r.readF32LE(y))
         return false;
-    return r.readF32BE(z);
+    return r.readF32LE(z);
 }
 
 } // namespace cursestone::network::protocol

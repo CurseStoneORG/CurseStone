@@ -23,9 +23,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // RequestChunkRadiusPacket.h — client→server request for view-distance radius.
 //
-// Wire format (protocol 84):
-//   [1 byte ID 0x3d]
-//   [Int32 BE] radius  (the reference server: getInt)
+// Wire format (MCPE 1.1.x, id 0x45):
+//   [1 byte ID 0x45]
+//   [Zigzag VarInt] radius
 #pragma once
 #include "cursestone/CsExport.h"
 

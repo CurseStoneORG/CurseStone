@@ -23,22 +23,21 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // AddPlayerPacket.h — server→clients broadcast when a player enters view.
 //
-// Wire format (protocol 84) — the reference server AddPlayerPacket::encode:
-//   [1 byte ID 0x0a]
-//   [16 bytes] uuid           (putUUID — raw 128-bit UUID bytes, LE for MCPE)
-//   [BE String] username
-//   [Int64 BE] eid
-//   [Float BE] x, y, z
-//   [Float BE] speedX, speedY, speedZ
-//   [Float BE] yaw, headYaw (= yaw), pitch
-//   [Slot]    item    — the player's currently held item, so viewers
-//                     render it from the very first spawn packet (an
-//                     empty slot serialises as just the zeroed id)
-//   [Metadata] metadata  (empty blob = the 0x7f terminator byte)
-//
-// Note: The reference server writes UUID as the raw 16 bytes from UUID::toBinary().
-// MCPE uses little-endian byte order for the UUID, so we store the
-// 16 bytes from the string-form UUID accordingly.
+// Wire format (protocol 113):
+//   [UUID]    identity — 4 little-endian i32 in part1, part0, part3,
+//             part2 order (PacketWriter::writeUuid; the stored 16 raw
+//             bytes are the canonical-form UUID bytes, same layout the
+//             PlayerList entry and the login identity use)
+//   [String]  username (varint length + bytes)
+//   [zigzag varint x2] eid — EntityUniqueID then EntityRuntimeID (the
+//             class keeps one eid field, written for both)
+//   [F32 LE]  x, y, z
+//   [F32 LE]  speedX, speedY, speedZ
+//   [F32 LE]  pitch, headYaw, yaw  (note the 1.1.x field order)
+//   [Slot]    held item — viewers render it from the very first spawn
+//             packet (writeItemSlot; an empty stack serializes as one
+//             zero varint)
+//   [metadata] entry count + typed entries (writeEntityMetadata)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -56,7 +55,9 @@ class CS_API AddPlayerPacket : public DataPacket {
         return ADD_PLAYER_PACKET;
     }
 
-    std::array<uint8_t, 16> uuid{}; // 16 raw UUID bytes (MCPE LE order)
+    // 16 raw canonical-form UUID bytes; encode() rewrites them into the
+    // 1.1.x LE-i32 wire order. Callers fill these via Player::parseUuidBytes.
+    std::array<uint8_t, 16> uuid{};
     std::string username;
     int64_t eid = 0;
     float x = 0.0f;
@@ -73,6 +74,8 @@ class CS_API AddPlayerPacket : public DataPacket {
     uint8_t itemCount = 0;
     int16_t itemDamage = 0;
     std::string itemNbt;
+    // Spawn metadata the client applies with the body (nametag, flags...).
+    std::vector<EntityMetadataEntry> entries;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

@@ -23,21 +23,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetEntityMotionPacket — server→client entity velocity (knockback).
 //
-// Wire format (protocol 84) — the 0.15.0 reference server
-// SetEntityMotionPacket::encode:
+// Wire format (protocol 113) — exactly ONE record per packet:
 //
-//     for each entity:
-//         [Int64 BE] eid
-//         [Float BE] motionX
-//         [Float BE] motionY
-//         [Float BE] motionZ
+//     [zigzag varint] eid
+//     [F32 LE]        motX, motY, motZ
 //
-// No count field, no terminator — just the flat run of records. The reference server
-// accumulates per-entity motion into this packet each tick
-// (World::tick() -> the per-tick motion queue), which is how knockback
-// (Living::knockBack() -> setMotion()) reaches other clients: without
-// it a hit only ever moved the victim's own client and everyone else
-// watched them stand still.
+// No count field, no terminator. The class keeps the record list for
+// caller convenience; encode() serializes the first record (the callers
+// push exactly one). This is how knockback (Living::knockBack() ->
+// setMotion()) reaches other clients: without it a hit only ever moved
+// the victim's own client and everyone else watched them stand still.
 #pragma once
 #include "cursestone/CsExport.h"
 

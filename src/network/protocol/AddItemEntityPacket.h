@@ -23,16 +23,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // AddItemEntityPacket.h — server→client spawn of a dropped item entity.
 //
-// The reference server wire format (protocol 84) — AddItemEntityPacket::encode:
-//   [1 byte ID 0x0d]
-//   [Int64 BE] eid        runtime entity ID
-//   [Slot]     item       the reference server Slot: id BE + count + damage BE + nbtLen LE + nbt
-//   [Float BE] x
-//   [Float BE] y
-//   [Float BE] z
-//   [Float BE] speedX
-//   [Float BE] speedY
-//   [Float BE] speedZ
+// Protocol 113 wire format:
+//   [zigzag varint x2] eid — EntityUniqueID then EntityRuntimeID (the
+//             class keeps one eid field, written for both)
+//   [Slot]     item — writeItemSlot(itemId, itemDamage, itemCount,
+//              itemNbt); an empty stack serializes as one zero varint
+//   [F32 LE]   x
+//   [F32 LE]   y
+//   [F32 LE]   z
+//   [F32 LE]   speedX
+//   [F32 LE]   speedY
+//   [F32 LE]   speedZ
+//   [metadata] entry count + typed entries (writeEntityMetadata)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -57,6 +59,8 @@ class CS_API AddItemEntityPacket : public DataPacket {
     std::string itemNbt;
     float x = 0, y = 0, z = 0;
     float speedX = 0, speedY = 0, speedZ = 0;
+    // Spawn metadata; default empty (a bare zero count on the wire).
+    std::vector<EntityMetadataEntry> entries;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

@@ -22,11 +22,11 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // RespawnPacket — clientbound. Tells the client "respawn at this
-// posicion" (dispara la transicion fuera de la pantalla de muerte).
-// Wire format (protocol 84, mirrors the reference server legacy RespawnPacket):
-//   [Float BE] x
-//   [Float BE] y
-//   [Float BE] z
+// position" (drives the transition out of the death screen).
+// Wire format (protocol 113):
+//   [F32 LE] x
+//   [F32 LE] y
+//   [F32 LE] z
 #pragma once
 #include "cursestone/CsExport.h"
 

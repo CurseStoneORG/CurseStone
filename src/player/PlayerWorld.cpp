@@ -198,7 +198,6 @@ bool Player::switchWorld(World* target, double x, double y, double z, bool throu
     {
         auto st = std::make_shared<network::protocol::SetTimePacket>();
         st->time = target->time();
-        st->started = true;
         sendPacket(st);
     }
 
@@ -283,7 +282,6 @@ void Player::finishDimensionSwitch() {
     if (World* w = getWorld()) {
         auto st = std::make_shared<network::protocol::SetTimePacket>();
         st->time = w->time();
-        st->started = true;
         sendPacket(st);
     }
 

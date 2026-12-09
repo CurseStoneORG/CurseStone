@@ -23,9 +23,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // RemoveEntityPacket.h — server→clients broadcast when an entity leaves view.
 //
-// Wire format (protocol 84):
+// Wire format (protocol 113):
 //   [1 byte ID 0x0c]
-//   [Int64 BE] eid
+//   [zigzag varint] eid
 #pragma once
 #include "cursestone/CsExport.h"
 

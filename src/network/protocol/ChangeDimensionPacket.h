@@ -30,29 +30,33 @@
 
 namespace cursestone::network::protocol {
 
-/// @brief Dimension change (protocol 84).
+/// @brief Dimension change (MCPE 1.1.x).
 ///
 /// Sent right before moving a player into a world of another dimension
-/// (0 Overworld, 1 Nether). The client shows its dimension loading
+/// (0 Overworld, 1 Nether, 2 End). The client shows its dimension loading
 /// screen and leaves it once the new chunks and the final position
-/// arrive. Body layout (same bytes the reference server send on protocol 84):
+/// arrive. Body layout:
 ///
-///   [Uint8   ] dimension
-///   [Float BE] x
-///   [Float BE] y
-///   [Float BE] z
-///   [Uint8   ] unknown (0)
+///   [Zigzag VarInt] dimension
+///   [Float32 LE   ] x
+///   [Float32 LE   ] y
+///   [Float32 LE   ] z
+///   [Uint8        ] respawn (1 = leave the loading screen on arrival)
 class CS_API ChangeDimensionPacket : public DataPacket {
   public:
     uint8_t pid() const override {
         return CHANGE_DIMENSION_PACKET;
     }
 
-    int32_t dimension = 0; ///< 0 Overworld, 1 Nether
+    static constexpr int DIMENSION_OVERWORLD = 0;
+    static constexpr int DIMENSION_NETHER = 1;
+    static constexpr int DIMENSION_END = 2;
+
+    int32_t dimension = 0; ///< 0 Overworld, 1 Nether, 2 End
     float x = 0.0f;        ///< destination X
     float y = 0.0f;        ///< destination Y
     float z = 0.0f;        ///< destination Z
-    uint8_t unknown = 0;   ///< ignored by the 0.15.x client
+    bool respawn = false;  ///< 1 = client leaves the loading screen on arrival
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

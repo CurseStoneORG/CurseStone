@@ -25,13 +25,15 @@
 // Carries: protocol version, edition (Pocket/Win10), chain JWT data,
 // and the per-client "clientData" JWT (skin, device, language, etc.).
 //
-// Wire format (protocol 84):
-//   [Uint8  ] protocol (84)
-//   [Uint8  ] edition (0 = Pocket)
-//   [Uint32 LE] chainData length
-//   [N bytes ] chainData (JSON object: {"chain": [jwt1, jwt2, ...]})
-//   [Uint32 LE] clientData JWT length
-//   [N bytes ] clientData JWT
+// Wire format (protocol 110-113):
+//   [Int32 BE] protocol
+//   [Uint8   ] edition (0 = Pocket) — present only for accepted protocols
+//   [VarUInt ] connection request length
+//   [N bytes ] connection request, uncompressed:
+//     [Int32 LE] chain JSON length
+//     [N bytes ] chain JSON ({"chain": [jwt1, jwt2, ...]})
+//     [Int32 LE] clientData JWT length
+//     [N bytes ] clientData JWT
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -69,7 +71,7 @@ class CS_API LoginPacket : public DataPacket {
     int deviceOS = -1; // -1 = unknown
     int clientId = 0;
     // Why decode() gave up (empty on success). Surfaced in the console
-    // log so an operator can tell a malformed/short buffer from a zlib
+    // log so an operator can tell a malformed/short buffer from a JWT
     // failure instead of only seeing "no session created".
     std::string decode_error;
 

@@ -23,38 +23,32 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // UpdateBlockPacket.cpp — encode/decode.
 //
-// the 0.15.0 reference server UpdateBlockPacket::encode:
-//     putInt(x); putInt(z); putByte(y); putByte(blockId);
-//     putByte((flags << 4) | blockData);   // <-- flags+data, ONE byte
-//
-// All ints are big-endian (32-bit big-endian writes).
+// 1.1.x: block coords via writeBlockCoords, then two unsigned varints:
+// blockId and the packed (flags << 4) | blockData byte — flags in the
+// HIGH nibble, block data in the LOW nibble, same packing as protocol 84.
 #include "UpdateBlockPacket.h"
 
 namespace cursestone::network::protocol {
 
 void UpdateBlockPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(x);
-    w.writeI32BE(z);
-    w.writeU8(y);
-    w.writeU8(blockId);
-    // the era reference: byte = (flags << 4) | blockData — flags in the HIGH nibble,
-    // block data in the LOW nibble, both in one byte.
-    w.writeU8((uint8_t)(((flags & 0x0F) << 4) | (blockData & 0x0F)));
+    w.writeBlockCoords(x, y, z);
+    w.writeVarU32(blockId);
+    w.writeVarU32((uint32_t)(((flags & 0x0F) << 4) | (blockData & 0x0F)));
 }
 
 bool UpdateBlockPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readI32BE(x))
+    uint32_t id = 0;
+    uint32_t combined = 0;
+    int32_t ry = 0;
+    if (!r.readBlockCoords(x, ry, z))
         return false;
-    if (!r.readI32BE(z))
+    y = (uint8_t)ry;
+    if (!r.readVarU32(id))
         return false;
-    if (!r.readU8(y))
-        return false;
-    if (!r.readU8(blockId))
-        return false;
-    uint8_t combined = 0;
-    if (!r.readU8(combined))
+    blockId = (uint8_t)id;
+    if (!r.readVarU32(combined))
         return false;
     flags = (uint8_t)(combined >> 4);
     blockData = (uint8_t)(combined & 0x0F);

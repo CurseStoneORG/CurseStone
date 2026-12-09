@@ -23,8 +23,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // MoveEntityPacket.cpp — encode/decode.
 //
-// The reference server: putLong (BE) + 3× putFloat (BE) + 3× putByte (scaled rotation).
-// Rotation encoding: byte = angle_deg / (360.0 / 256) = angle_deg * 256.0 / 360.0.
+// Protocol 113: zigzag varint eid, LE floats, then the rotation bytes in
+// pitch/headYaw/yaw order and the onGround/teleported flag bytes.
+// Rotation encoding stays one byte: byte = angle_deg * 256.0 / 360.0.
 #include "MoveEntityPacket.h"
 #include <cmath>
 
@@ -46,35 +47,44 @@ static inline float byteToAngle(uint8_t b) {
 
 void MoveEntityPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI64BE(eid);
-    w.writeF32BE(x);
-    w.writeF32BE(y);
-    w.writeF32BE(z);
+    w.writeVarI64(eid);
+    w.writeF32LE(x);
+    w.writeF32LE(y);
+    w.writeF32LE(z);
     w.writeU8(angleToByte(pitch));
-    w.writeU8(angleToByte(yaw));
     w.writeU8(angleToByte(headYaw));
+    w.writeU8(angleToByte(yaw));
+    w.writeU8(onGround ? 1 : 0);
+    w.writeU8(teleported ? 1 : 0);
 }
 
 bool MoveEntityPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    uint8_t bPitch, bYaw, bHeadYaw;
-    if (!r.readI64BE(eid))
+    uint8_t bPitch, bHeadYaw, bYaw;
+    uint8_t og = 0, tp = 0;
+    if (!r.readVarI64(eid))
         return false;
-    if (!r.readF32BE(x))
+    if (!r.readF32LE(x))
         return false;
-    if (!r.readF32BE(y))
+    if (!r.readF32LE(y))
         return false;
-    if (!r.readF32BE(z))
+    if (!r.readF32LE(z))
         return false;
     if (!r.readU8(bPitch))
         return false;
-    if (!r.readU8(bYaw))
-        return false;
     if (!r.readU8(bHeadYaw))
         return false;
+    if (!r.readU8(bYaw))
+        return false;
+    if (!r.readU8(og))
+        return false;
+    if (!r.readU8(tp))
+        return false;
     pitch = byteToAngle(bPitch);
-    yaw = byteToAngle(bYaw);
     headYaw = byteToAngle(bHeadYaw);
+    yaw = byteToAngle(bYaw);
+    onGround = (og != 0);
+    teleported = (tp != 0);
     return true;
 }
 

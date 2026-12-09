@@ -21,9 +21,9 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// DropItemPacket implementation (cliente→servidor).
-// la referencia de la era: type = getByte(); item = getSlot(). El servidor no manda este
-// packet, so encode() stays empty (same as the era reference).
+// DropItemPacket implementation (client→server).
+// 1.1.x: type byte, then the item stack via readItemSlot. The server
+// never sends this packet, so encode() stays empty.
 #include "DropItemPacket.h"
 
 namespace cursestone::network::protocol {
@@ -36,23 +36,15 @@ bool DropItemPacket::decode(const uint8_t* buf, size_t len) {
     PacketReader r(buf, len);
     if (!r.readU8(type))
         return false;
-    if (!r.readI16BE(itemId))
+    uint16_t id = 0;
+    uint16_t damage = 0;
+    int count = 0;
+    std::string nbt; // dropped item's NBT blob — decoded, not consumed
+    if (!r.readItemSlot(id, damage, count, nbt))
         return false;
-    if (itemId <= 0) { // empty slot
-        itemId = 0;
-        itemCount = 0;
-        itemDamage = 0;
-        return true;
-    }
-    if (!r.readU8(itemCount))
-        return false;
-    if (!r.readI16BE(itemDamage))
-        return false;
-    uint16_t nbtLen;
-    if (!r.readU16LE(nbtLen))
-        return false;
-    if (nbtLen > 0 && !r.skipBytes(nbtLen))
-        return false;
+    itemId = (int16_t)id;
+    itemDamage = (int16_t)damage;
+    itemCount = (uint8_t)(count & 0xff);
     return true;
 }
 

@@ -21,11 +21,11 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// PacketNames.h — protocol-84 packet id -> human-readable name.
+// PacketNames.h — MCPE 1.1.x (protocol 113) packet id -> human-readable name.
 //
 // One shared table for every diagnostic surface (Diagnostics global ring,
 // PacketSanitizer violation logs, PacketForensics dumps). A crash log that
-// prints "MovePlayer" instead of "0x10" is the difference between reading
+// prints "MovePlayer" instead of "0x13" is the difference between reading
 // the lead in one line and grepping a header.
 #pragma once
 
@@ -33,7 +33,7 @@
 
 namespace cursestone::network::protocol {
 
-// Human-readable name for a protocol-84 packet id. Falls back to "UNKNOWN".
+// Human-readable name for an MCPE 1.1.x packet id. Falls back to "UNKNOWN".
 inline const char* packetName(uint8_t pid) {
     switch (pid) {
     case LOGIN_PACKET:
@@ -48,6 +48,12 @@ inline const char* packetName(uint8_t pid) {
         return "Disconnect";
     case BATCH_PACKET:
         return "Batch";
+    case RESOURCE_PACKS_INFO_PACKET:
+        return "ResourcePacksInfo";
+    case RESOURCE_PACK_STACK_PACKET:
+        return "ResourcePackStack";
+    case RESOURCE_PACK_CLIENT_RESPONSE_PACKET:
+        return "ResourcePackClientResponse";
     case TEXT_PACKET:
         return "Text";
     case SET_TIME_PACKET:
@@ -62,6 +68,8 @@ inline const char* packetName(uint8_t pid) {
         return "RemoveEntity";
     case ADD_ITEM_ENTITY_PACKET:
         return "AddItemEntity";
+    case ADD_HANGING_ENTITY_PACKET:
+        return "AddHangingEntity";
     case TAKE_ITEM_ENTITY_PACKET:
         return "TakeItemEntity";
     case MOVE_ENTITY_PACKET:
@@ -78,6 +86,8 @@ inline const char* packetName(uint8_t pid) {
         return "AddPainting";
     case EXPLODE_PACKET:
         return "Explode";
+    case LEVEL_SOUND_EVENT_PACKET:
+        return "LevelSoundEvent";
     case LEVEL_EVENT_PACKET:
         return "LevelEvent";
     case BLOCK_EVENT_PACKET:
@@ -94,10 +104,14 @@ inline const char* packetName(uint8_t pid) {
         return "MobArmorEquipment";
     case INTERACT_PACKET:
         return "Interact";
+    case BLOCK_PICK_REQUEST_PACKET:
+        return "BlockPickRequest";
     case USE_ITEM_PACKET:
         return "UseItem";
     case PLAYER_ACTION_PACKET:
         return "PlayerAction";
+    case ENTITY_FALL_PACKET:
+        return "EntityFall";
     case HURT_ARMOR_PACKET:
         return "HurtArmor";
     case SET_ENTITY_DATA_PACKET:
@@ -116,6 +130,8 @@ inline const char* packetName(uint8_t pid) {
         return "Respawn";
     case DROP_ITEM_PACKET:
         return "DropItem";
+    case INVENTORY_ACTION_PACKET:
+        return "InventoryAction";
     case CONTAINER_OPEN_PACKET:
         return "ContainerOpen";
     case CONTAINER_CLOSE_PACKET:
@@ -138,6 +154,8 @@ inline const char* packetName(uint8_t pid) {
         return "PlayerInput";
     case FULL_CHUNK_DATA_PACKET:
         return "FullChunkData";
+    case SET_COMMANDS_ENABLED_PACKET:
+        return "SetCommandsEnabled";
     case SET_DIFFICULTY_PACKET:
         return "SetDifficulty";
     case CHANGE_DIMENSION_PACKET:
@@ -146,8 +164,10 @@ inline const char* packetName(uint8_t pid) {
         return "SetPlayerGameType";
     case PLAYER_LIST_PACKET:
         return "PlayerList";
-    case TELEMETRY_EVENT_PACKET:
-        return "TelemetryEvent";
+    case SIMPLE_EVENT_PACKET:
+        return "SimpleEvent";
+    case EVENT_PACKET:
+        return "Event";
     case SPAWN_EXPERIENCE_ORB_PACKET:
         return "SpawnExperienceOrb";
     case CLIENTBOUND_MAP_ITEM_DATA:
@@ -160,10 +180,42 @@ inline const char* packetName(uint8_t pid) {
         return "ChunkRadiusUpdated";
     case ITEM_FRAME_DROP_ITEM_PACKET:
         return "ItemFrameDropItem";
-    case REPLACE_SELECTED_ITEM_PACKET:
-        return "ReplaceSelectedItem";
+    case REPLACE_ITEM_IN_SLOT_PACKET:
+        return "ReplaceItemInSlot";
+    case GAME_RULES_CHANGED_PACKET:
+        return "GameRulesChanged";
+    case CAMERA_PACKET:
+        return "Camera";
     case ADD_ITEM_PACKET:
         return "AddItem";
+    case BOSS_EVENT_PACKET:
+        return "BossEvent";
+    case SHOW_CREDITS_PACKET:
+        return "ShowCredits";
+    case AVAILABLE_COMMANDS_PACKET:
+        return "AvailableCommands";
+    case COMMAND_STEP_PACKET:
+        return "CommandStep";
+    case COMMAND_BLOCK_UPDATE_PACKET:
+        return "CommandBlockUpdate";
+    case UPDATE_TRADE_PACKET:
+        return "UpdateTrade";
+    case UPDATE_EQUIP_PACKET:
+        return "UpdateEquip";
+    case RESOURCE_PACK_DATA_INFO_PACKET:
+        return "ResourcePackDataInfo";
+    case RESOURCE_PACK_CHUNK_DATA_PACKET:
+        return "ResourcePackChunkData";
+    case RESOURCE_PACK_CHUNK_REQUEST_PACKET:
+        return "ResourcePackChunkRequest";
+    case TRANSFER_PACKET:
+        return "Transfer";
+    case PLAY_SOUND_PACKET:
+        return "PlaySound";
+    case STOP_SOUND_PACKET:
+        return "StopSound";
+    case SET_TITLE_PACKET:
+        return "SetTitle";
     default:
         return "UNKNOWN";
     }

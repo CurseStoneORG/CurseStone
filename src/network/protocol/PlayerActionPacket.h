@@ -23,14 +23,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // PlayerActionPacket.h — client→server action notification (start/abort/stop break).
 //
-// Wire format (protocol 84) — the reference server PlayerActionPacket::decode:
+// Wire format (protocol 113):
 //   [1 byte ID 0x20]
-//   [Int64 BE] eid       (legacy entity id; client echoes its own)
-//   [Int32 BE] action    (0=START_BREAK, 1=ABORT_BREAK, 2=STOP_BREAK, ...)
-//   [Int32 BE] x
-//   [Int32 BE] y
-//   [Int32 BE] z
-//   [Int32 BE] face
+//   [zigzag varint] eid
+//   [zigzag varint] action  (0=START_BREAK, 1=ABORT_BREAK, 2=STOP_BREAK, ...)
+//   [block coords]  x, y, z (zigzag varint x, unsigned varint y, zigzag varint z)
+//   [zigzag varint] face
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -79,6 +77,18 @@ class CS_API PlayerActionPacket : public DataPacket {
     // other client or the crouch is invisible to everyone else.
     static constexpr int32_t ACTION_START_SNEAK = 11;
     static constexpr int32_t ACTION_STOP_SNEAK = 12;
+    // 1.1.x additions.
+    static constexpr int32_t ACTION_JUMP = 8;
+    // Respawn-screen spawn buttons on 1.1.x (the respawn flow migrates
+    // from ACTION_SPAWN_SAME_DIMENSION = 7).
+    static constexpr int32_t ACTION_SPAWN_OVERWORLD = 13;
+    static constexpr int32_t ACTION_SPAWN_NETHER = 14;
+    static constexpr int32_t ACTION_START_GLIDE = 15;
+    static constexpr int32_t ACTION_STOP_GLIDE = 16;
+    static constexpr int32_t ACTION_BUILD_DENIED = 17;
+    // Server→client only on 1.1.x: keeps the client's block-crack overlay
+    // going while the server drives the break progress.
+    static constexpr int32_t ACTION_CONTINUE_BREAK = 18;
 
     int64_t eid = 0;
     int32_t action = 0;

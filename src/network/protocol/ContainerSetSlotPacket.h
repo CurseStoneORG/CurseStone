@@ -23,12 +23,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // ContainerSetSlotPacket — client→server item move in an inventory.
 //
-// The reference server wire format (protocol 84) — ContainerSetSlotPacket::decode:
-//   [1 byte ID 0x2c]
-//   [Uint8]    windowid     0=main, 0x78=armor, 0x79=creative, 0x7a=hotbar
-//   [Int16 BE] slot         slot index in the inventory
-//   [Int16 BE] hotbarSlot   destination hotbar slot (creative only)
-//   [Slot]     item         the reference server Slot: id BE + count + damage BE + nbtLen LE + nbt
+// Wire format (MCPE 1.1.x, id 0x32) — varints + 1.1.x item slot:
+//   [1 byte ID 0x32]
+//   [Uint8        ] windowid    0=main, 0x78=armor, 0x79=creative,
+//                               0x7a=hotbar
+//   [Zigzag VarInt] slot        slot index in the inventory
+//   [Zigzag VarInt] hotbarSlot  destination hotbar slot (creative only)
+//   [Slot         ] item        1.1.x item stack (writeItemSlot shape)
+//   [Uint8        ] selectSlot  hotbar position the client selected
+//
+// The 1.1.x Slot: zigzag-varint id (<=0 = empty, nothing else follows),
+// zigzag-varint ((damage << 8) | count), LE u16 nbt length + nbt, then
+// the canPlaceOn / canDestroy string lists.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -56,8 +62,10 @@ class CS_API ContainerSetSlotPacket : public DataPacket {
     uint8_t itemCount = 0;
     int16_t itemDamage = 0;
     // Raw little-endian NBT compound of the item (custom names live
-    // here). Written after the slot's nbtLen short; empty = no NBT.
+    // here). Written inside the 1.1.x slot's nbt section; empty = no NBT.
     std::string itemNbt;
+    // Hotbar position the client selected (last byte of the 1.1.x body).
+    int selectSlot = 0;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

@@ -21,15 +21,13 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// ItemFrameDropItemPacket — cliente→servidor. El jugador rompe/golpea un
+// ItemFrameDropItemPacket — client→server. The player breaks/hits an
 // item frame to drop the item hanging from it.
 //
-// Wire format (protocolo 84, mirrors the era reference ItemFrameDropItemPacket):
-//   [Int BE] z
-//   [Int BE] y
-//   [Int BE] x
-//   [Slot]   dropItem      // item the client had in the frame
-// (el orden z,y,x es el que usa la referencia de la era, no x,y,z)
+// Wire format (MCPE 1.1.x, id 0x47) — the item field of protocol 84 is
+// GONE: the body is just the frame's block position in normal x,y,z
+// order (zigzag x, unsigned y, zigzag z):
+//   [BlockCoords] x, y, z
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -46,9 +44,6 @@ class CS_API ItemFrameDropItemPacket : public DataPacket {
     }
 
     int32_t x = 0, y = 0, z = 0;
-    int16_t itemId = 0;
-    uint8_t itemCount = 0;
-    int16_t itemDamage = 0;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

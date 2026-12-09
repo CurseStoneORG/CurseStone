@@ -21,28 +21,33 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// AnimatePacket.cpp — decode/encode (protocol 84).
+// AnimatePacket.cpp — decode/encode.
 //
-// the era reference AnimatePacket (0.15.10) field order:
-//   putVarInt(action) | putEntityId(eid)
-//
-// Actions (the reference server AnimatePacket): 1 = swing arm.
+// Protocol 113 field order: zigzag varint action, zigzag varint eid, then
+// the rowingTime float for the rowing actions (128/129).
 #include "AnimatePacket.h"
 
 namespace cursestone::network::protocol {
 
 void AnimatePacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeVarU32(action);
-    w.writeI64BE(eid);
+    w.writeVarI32((int32_t)action);
+    w.writeVarI64(eid);
+    if (action == ANIMATE_ACTION_ROW_RIGHT || action == ANIMATE_ACTION_ROW_LEFT)
+        w.writeF32LE(rowingTime);
 }
 
 bool AnimatePacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readVarU32(action))
+    int32_t a = 0;
+    if (!r.readVarI32(a))
         return false;
-    if (!r.readI64BE(eid))
+    action = (uint32_t)a;
+    if (!r.readVarI64(eid))
         return false;
+    if (action == ANIMATE_ACTION_ROW_RIGHT || action == ANIMATE_ACTION_ROW_LEFT)
+        return r.readF32LE(rowingTime);
+    rowingTime = 0.0f;
     return true;
 }
 

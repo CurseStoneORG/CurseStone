@@ -23,15 +23,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // AdventureSettingsPacket.h — flight/pvp/world-builder flags.
 //
-// Wire format (protocol 84) — the reference server AdventureSettingsPacket::encode:
-//   [1 byte ID 0x31]
-//   [Int32 BE] flags            (bitmask: bit 0 = worldImmutable,
-//                                          bit 1 = noPvP, bit 2 = noMobs,
-//                                          bit 3 = worldBuilder? — we send 0)
-//                                          The reference server: ACTION_PERMISSION = bit 0x1 (worldImmutable)
-//                                          PERMISSION_NORMAL = 0, PERMISSION_VISITOR = 0x1F
-//   [Int32 BE] userPermission   (PERMISSION_NORMAL=0, OPERATOR=1, HOST=2)
-//   [Int32 BE] globalPermission (same constants)
+// Wire format (protocol 110-113):
+//   [UnsignedVarInt] flags          (bit 0 = worldImmutable, 1 = noPvP,
+//                                    2 = noPvM, 3 = noMvP, 5 = autoJump,
+//                                    6 = allowFlight, 7 = noClip,
+//                                    8 = worldBuilder, 9 = isFlying,
+//                                    10 = muted)
+//   [UnsignedVarInt] userPermission (0 normal, 1 operator, 2 host, 4 admin)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -47,26 +45,27 @@ class CS_API AdventureSettingsPacket : public DataPacket {
         return ADVENTURE_SETTINGS_PACKET;
     }
 
-    // Flag bits (the reference server Player::sendSettings bitmask).
-    static constexpr uint32_t FLAG_WORLD_IMMUTABLE = 0x01; // adventure
-    static constexpr uint32_t FLAG_NO_PVP = 0x02;
-    static constexpr uint32_t FLAG_NO_PVM = 0x04;
-    static constexpr uint32_t FLAG_NO_MVP = 0x08;
-    static constexpr uint32_t FLAG_STATIC_TIME = 0x10;
-    static constexpr uint32_t FLAG_NAMETAGS_VISIBLE = 0x20;
-    static constexpr uint32_t FLAG_AUTO_JUMP = 0x40;
-    static constexpr uint32_t FLAG_ALLOW_FLIGHT = 0x80;
-    static constexpr uint32_t FLAG_NO_CLIP = 0x100; // spectator
+    // Flag bits (the 1.1.x reference Player::sendSettings bitmask).
+    static constexpr uint32_t FLAG_WORLD_IMMUTABLE = 1u << 0; // adventure
+    static constexpr uint32_t FLAG_NO_PVP = 1u << 1;
+    static constexpr uint32_t FLAG_NO_PVM = 1u << 2;
+    static constexpr uint32_t FLAG_NO_MVP = 1u << 3;
+    static constexpr uint32_t FLAG_AUTO_JUMP = 1u << 5;
+    static constexpr uint32_t FLAG_ALLOW_FLIGHT = 1u << 6;
+    static constexpr uint32_t FLAG_NO_CLIP = 1u << 7; // spectator
+    static constexpr uint32_t FLAG_WORLD_BUILDER = 1u << 8;
+    static constexpr uint32_t FLAG_IS_FLYING = 1u << 9;
+    static constexpr uint32_t FLAG_MUTED = 1u << 10;
 
     // Permission constants.
-    static constexpr int32_t PERMISSION_VISITOR = 0x1F;
     static constexpr int32_t PERMISSION_NORMAL = 0;
     static constexpr int32_t PERMISSION_OPERATOR = 1;
     static constexpr int32_t PERMISSION_HOST = 2;
+    static constexpr int32_t PERMISSION_AUTOMATION = 3;
+    static constexpr int32_t PERMISSION_ADMIN = 4;
 
     uint32_t flags = 0;
-    int32_t userPermission = PERMISSION_NORMAL;
-    int32_t globalPermission = PERMISSION_NORMAL;
+    uint32_t userPermission = PERMISSION_NORMAL;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

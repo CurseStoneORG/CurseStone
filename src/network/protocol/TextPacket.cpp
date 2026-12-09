@@ -23,7 +23,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // TextPacket.cpp — encode/decode.
 //
-// The reference server putByte / putString (= BE short length + bytes).
+// 1.1.x: every string is an unsigned-varint length prefix + bytes
+// (writeString / readString); the translation parameter count is a VarUInt.
 #include "TextPacket.h"
 
 #include <cstdint>
@@ -36,23 +37,24 @@ void TextPacket::encode(std::vector<uint8_t>& out) const {
     switch (type) {
     case TYPE_POPUP:
     case TYPE_CHAT:
-        w.writeBEString(source);
+    case TYPE_WHISPER:
+        w.writeString(source);
         // fall through — write message next
         [[fallthrough]];
     case TYPE_RAW:
     case TYPE_TIP:
     case TYPE_SYSTEM:
-        w.writeBEString(message);
+        w.writeString(message);
         break;
     case TYPE_TRANSLATION:
-        w.writeBEString(message);
-        w.writeU8(static_cast<uint8_t>(parameters.size()));
+        w.writeString(message);
+        w.writeVarU32(static_cast<uint32_t>(parameters.size()));
         for (const auto& p : parameters)
-            w.writeBEString(p);
+            w.writeString(p);
         break;
     default:
         // Unknown type — emit raw message to keep wire shape consistent.
-        w.writeBEString(message);
+        w.writeString(message);
         break;
     }
 }
@@ -64,25 +66,30 @@ bool TextPacket::decode(const uint8_t* data, size_t len) {
     switch (type) {
     case TYPE_POPUP:
     case TYPE_CHAT:
-        if (!r.readBEString(source))
+    case TYPE_WHISPER:
+        if (!r.readString(source))
             return false;
         // fall through
         [[fallthrough]];
     case TYPE_RAW:
     case TYPE_TIP:
     case TYPE_SYSTEM:
-        return r.readBEString(message);
+        return r.readString(message);
     case TYPE_TRANSLATION:
-        if (!r.readBEString(message))
+        if (!r.readString(message))
             return false;
-        uint8_t count;
-        if (!r.readU8(count))
+        uint32_t count;
+        if (!r.readVarU32(count))
+            return false;
+        // Hostile count guard: legit translation lines never carry more
+        // than a handful of parameters.
+        if (count > 64)
             return false;
         parameters.clear();
         parameters.reserve(count);
-        for (uint8_t i = 0; i < count; ++i) {
+        for (uint32_t i = 0; i < count; ++i) {
             std::string p;
-            if (!r.readBEString(p))
+            if (!r.readString(p))
                 return false;
             parameters.push_back(std::move(p));
         }

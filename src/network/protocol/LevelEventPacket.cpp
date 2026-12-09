@@ -23,42 +23,34 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // LevelEventPacket.cpp — encode (server→client) / decode (client→server, unused).
 //
-// The reference server encode (verbatim):
-//   [Int16 BE] evid     // 2-byte BE signed short
-//   [Float BE] x        // 4-byte BE float
-//   [Float BE] y
-//   [Float BE] z
-//   [Int32 BE] data     // 4-byte BE signed int
-//
-// Total body size: 2 + 4 + 4 + 4 + 4 = 18 bytes.
+// 1.1.x: zigzag-varint evid, three little-endian floats, zigzag-varint
+// data. Body size varies with the varint widths (6-16 bytes typical).
 #include "LevelEventPacket.h"
 
 namespace cursestone::network::protocol {
 
 void LevelEventPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI16BE(evid); // The reference server putShort -> 2-byte BE signed short
-    w.writeF32BE(x);
-    w.writeF32BE(y);
-    w.writeF32BE(z);
-    w.writeI32BE(data);
+    w.writeVarI32(evid);
+    w.writeF32LE(x);
+    w.writeF32LE(y);
+    w.writeF32LE(z);
+    w.writeVarI32(data);
 }
 
 bool LevelEventPacket::decode(const uint8_t* buf, size_t len) {
     PacketReader r(buf, len);
-    int16_t ev;
-    if (!r.readI16BE(ev))
+    int32_t ev = 0;
+    if (!r.readVarI32(ev))
         return false;
-    evid = ev;
-    if (!r.readF32BE(x))
+    evid = (int16_t)ev;
+    if (!r.readF32LE(x))
         return false;
-    if (!r.readF32BE(y))
+    if (!r.readF32LE(y))
         return false;
-    if (!r.readF32BE(z))
+    if (!r.readF32LE(z))
         return false;
-    if (!r.readI32BE(data))
-        return false;
-    return true;
+    return r.readVarI32(data);
 }
 
 } // namespace cursestone::network::protocol

@@ -21,15 +21,14 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// BlockEntityDataPacket — cliente→servidor cuando el jugador edita un
-// sign (when leaving the text screen). The server also uses it
-// para re-sincronizar el tile.
+// BlockEntityDataPacket — client→server when the player edits a sign
+// (when leaving the text screen). The server also uses it to
+// re-sync the tile.
 //
-// Wire format (protocolo 84, mirrors the era reference BlockEntityDataPacket):
-//   [Int BE] x
-//   [Int BE] y
-//   [Int BE] z
-//   [rest]   namedtag      // little-endian NBT tree of the block entity
+// Wire format (MCPE 1.1.x, id 0x38):
+//   [BlockCoords] x, y, z  (zigzag x, unsigned y, zigzag z)
+//   [rest]      namedtag   // little-endian NBT tree of the block entity,
+//                          // rides until end-of-packet (no length prefix)
 #pragma once
 #include "cursestone/CsExport.h"
 

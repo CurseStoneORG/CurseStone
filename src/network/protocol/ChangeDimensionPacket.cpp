@@ -25,33 +25,32 @@
 
 namespace cursestone::network::protocol {
 
-// Wire format must match what the MCPE 0.15.10 client expects (protocol
-// 84, same encoding the reference server used): one BYTE for the dimension, three
-// big-endian floats and a trailing zero byte. Encoding the dimension as
-// an Int32 shifts every later field and the client silently drops the
-// packet, which keeps the overworld sky/fog over nether terrain.
+// 1.1.x wire format: zigzag-varint dimension, three little-endian floats
+// (destination position) and the respawn flag byte.
 void ChangeDimensionPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeU8((uint8_t)dimension);
-    w.writeF32BE(x);
-    w.writeF32BE(y);
-    w.writeF32BE(z);
-    w.writeU8(unknown);
+    w.writeVarI32(dimension);
+    w.writeF32LE(x);
+    w.writeF32LE(y);
+    w.writeF32LE(z);
+    w.writeU8(respawn ? 1 : 0);
 }
 
 bool ChangeDimensionPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    uint8_t dim = 0;
-    if (!r.readU8(dim))
+    if (!r.readVarI32(dimension))
         return false;
-    dimension = dim;
-    if (!r.readF32BE(x))
+    if (!r.readF32LE(x))
         return false;
-    if (!r.readF32BE(y))
+    if (!r.readF32LE(y))
         return false;
-    if (!r.readF32BE(z))
+    if (!r.readF32LE(z))
         return false;
-    return r.readU8(unknown);
+    uint8_t flag = 0;
+    if (!r.readU8(flag))
+        return false;
+    respawn = (flag != 0);
+    return true;
 }
 
 } // namespace cursestone::network::protocol

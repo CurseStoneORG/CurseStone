@@ -23,32 +23,19 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetEntityDataPacket.h — server→client entity metadata (pose flags).
 //
-// Wire format (protocol 84) — the 0.15.0 reference server
-// SetEntityDataPacket::encode + Binary::writeMetadata():
+// Wire format (protocol 113):
 //
-//     [Int64 BE] eid
-//     [metadata] entries (see below)
-//
-// and the metadata block serialises each entry as
-//
-//     [Byte] key = (type << 5) | (index & 0x1F)   // type in top 3 bits
-//     [..]   value bytes, per type
-//     ...
-//     [Byte] 0x7f                                 // terminator
+//     [zigzag varint] eid
+//     [metadata]      unsigned varint entry count, then per entry
+//                     (unsigned varint key, unsigned varint type, typed value)
+//     — shared per-type value encodings live in writeEntityMetadata()
+//       (DataPacket.cpp).
 //
 // This packet is how the SERVER tells other clients about a pose change.
-// the 0.15 reference server itself never sends it for sneaking (its Player::setSneaking()
-// is local-only — see Player, which only flips the local
-// property), which is exactly why this server's players were invisible to
-// each other while crouching. The reference here is the era reference's *metadata
-// encoding* plus the vanilla semantic of Entity::DATA_FLAGS.
-//
-// The pose bits we care about (the era reference Entity):
-//     DATA_FLAGS    = 0   (byte)   -- bit 1 = SNEAKING, bit 3 = SPRINTING
-//
-// They all live in the SAME property, so every update has to send the full
-// byte (sneak bit + sprint bit), never just one of the bits — otherwise we
-// would clobber the other bit on the receiving client.
+// All pose bits live in ONE property, PROP_FLAGS (a LONG-typed flag word
+// at key 0), so every update has to send the full flag word (sneak bit +
+// sprint bit + ...), never a single bit — otherwise the receiving client
+// clobbers the sibling bits it already holds.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -65,21 +52,22 @@ class CS_API SetEntityDataPacket : public DataPacket {
         return SET_ENTITY_DATA_PACKET;
     }
 
-    // Value types (the era reference Entity::DATA_TYPE_*).
-    static constexpr uint8_t TYPE_BYTE = 0;
-    static constexpr uint8_t TYPE_SHORT = 1;
-    static constexpr uint8_t TYPE_INT = 2;
-    static constexpr uint8_t TYPE_FLOAT = 3;
-    static constexpr uint8_t TYPE_STRING = 4;
-    static constexpr uint8_t TYPE_SLOT = 5;
-    static constexpr uint8_t TYPE_POS = 6;
-    static constexpr uint8_t TYPE_LONG = 7;
+    // Value types (the 1.1.x Entity::DATA_TYPE_*).
+    static constexpr uint8_t TYPE_BYTE = metadata::TYPE_BYTE;
+    static constexpr uint8_t TYPE_SHORT = metadata::TYPE_SHORT;
+    static constexpr uint8_t TYPE_INT = metadata::TYPE_INT;
+    static constexpr uint8_t TYPE_FLOAT = metadata::TYPE_FLOAT;
+    static constexpr uint8_t TYPE_STRING = metadata::TYPE_STRING;
+    static constexpr uint8_t TYPE_SLOT = metadata::TYPE_SLOT;
+    static constexpr uint8_t TYPE_POS = metadata::TYPE_POS;
+    static constexpr uint8_t TYPE_LONG = metadata::TYPE_LONG;
+    static constexpr uint8_t TYPE_VECTOR3F = metadata::TYPE_VECTOR3F;
 
-    // Metadata terminator byte (the era reference Binary::writeMetadata).
-    static constexpr uint8_t TERMINATOR = 0x7F;
-
-    // Well-known property indices / flag bits (the era reference Entity).
-    static constexpr uint8_t PROP_FLAGS = 0; // byte
+    // Well-known property keys / flag bits (the 1.1.x Entity data table).
+    // Entries marked "flag bit" no longer have their own property key: the
+    // state rides the named bit inside the PROP_FLAGS long word, callers
+    // migrate.
+    static constexpr uint8_t PROP_FLAGS = 0; // long flag word
     static constexpr uint8_t FLAG_BIT_ONFIRE = 0;
     static constexpr uint8_t FLAG_BIT_SNEAKING = 1;
     static constexpr uint8_t FLAG_BIT_RIDING = 2;
@@ -87,72 +75,57 @@ class CS_API SetEntityDataPacket : public DataPacket {
     static constexpr uint8_t FLAG_BIT_ACTION = 4;
     static constexpr uint8_t FLAG_BIT_INVISIBLE = 5;
 
-    // Generic entity properties (the era reference Entity, protocol 84).
-    static constexpr uint8_t PROP_AIR = 1;           // short, 300 = full
-    static constexpr uint8_t PROP_NAMETAG = 2;       // string
-    static constexpr uint8_t PROP_SHOW_NAMETAG = 3;  // byte, 1 = visible
-    static constexpr uint8_t PROP_SILENT = 4;        // byte
-    static constexpr uint8_t PROP_AGEABLE_FLAGS = 14; // byte, bit 0 = baby
-    static constexpr uint8_t PROP_NO_AI = 15;        // byte
-    static constexpr uint8_t PROP_LEAD_HOLDER = 23;  // long, -1 = no leash
-    static constexpr uint8_t PROP_LEAD = 24;         // byte
+    // Generic entity properties (the 1.1.x Entity data table).
+    static constexpr uint8_t PROP_AIR = 7;    // short, 300 = full
+    static constexpr uint8_t PROP_NAMETAG = 4; // string
+    // Nametag visibility is now PROP_FLAGS flag bits 14/15 (always-show /
+    // can-show); the old byte property is gone, callers migrate.
+    static constexpr uint8_t PROP_SHOW_NAMETAG = 14;
+    static constexpr uint8_t PROP_SILENT = 17;        // PROP_FLAGS flag bit
+    static constexpr uint8_t PROP_AGEABLE_FLAGS = 11; // PROP_FLAGS flag bit (baby)
+    static constexpr uint8_t PROP_NO_AI = 16;         // PROP_FLAGS flag bit
+    static constexpr uint8_t PROP_LEAD_HOLDER = 38;   // long, -1 = no leash
+    static constexpr uint8_t PROP_LEAD = 28;          // PROP_FLAGS flag bit (leashed)
 
-    // Player-specific metadata (the reference server entity/Human,
-    // protocol 84 — note these indices DIFFER from the newer era reference
-    // multi-protocol tables: on protocol 84 the sleeping flags live at
-    // 16/17, not 28/29).
-    static constexpr uint8_t PROP_PLAYER_FLAGS = 16;        // byte, bit 1 = SLEEP
-    static constexpr uint8_t PROP_PLAYER_BED_POSITION = 17; // pos (3 x int32 LE)
-    static constexpr uint8_t PLAYER_FLAG_SLEEP = 1 << 1;    // mask inside PROP_PLAYER_FLAGS
+    // Player-specific metadata (the 1.1.x player data table).
+    static constexpr uint8_t PROP_PLAYER_FLAGS = 27;        // byte, bit 0 = SLEEP
+    static constexpr uint8_t PROP_PLAYER_BED_POSITION = 29; // pos (block coords)
+    static constexpr uint8_t PLAYER_FLAG_SLEEP = 1;         // mask inside PROP_PLAYER_FLAGS
 
-    // Projectile shooter link (the reference server Projectile:
-    // DATA_SHOOTER_ID = 17 — long shooter entity id; arrows and thrown
-    // potions carry it inside their AddEntityPacket metadata).
-    // NOTE: index 17 doubles as PROP_PLAYER_BED_POSITION for players —
-    // the semantics are per entity type, exactly like index 16 above.
-    static constexpr uint8_t PROP_SHOOTER_ID = 17; // long
+    // Projectile shooter link (DATA_OWNER_EID — long shooter entity id;
+    // arrows and thrown potions carry it inside their AddEntityPacket
+    // metadata).
+    static constexpr uint8_t PROP_SHOOTER_ID = 5; // long
 
-    // Falling-block render property (the reference server FallingSand:
-    // `const DATA_BLOCK_INFO = 20` — int `blockId | (damage << 8)`,
-    // the property the 0.15.10 client reads to draw the falling block).
-    static constexpr uint8_t PROP_BLOCK_INFO = 20; // int
+    // Falling-block render property (DATA_VARIANT — int
+    // `blockId | (damage << 8)`, the property the 1.1.x client reads to
+    // draw the falling block).
+    static constexpr uint8_t PROP_BLOCK_INFO = 2; // int
 
-    // Thrown-potion render property (the reference server ThrownPotion:
-    // `const DATA_POTION_ID = 16` — short potion meta, the property the
-    // 0.15.10 client reads to draw the thrown bottle).
-    static constexpr uint8_t PROP_POTION_ID = 16; // short
-    // XP orb carried value: the 0.15.10 client reads
-    // SynchedEntityData::getInt(11) to size the orb sprite and
-    // ExperienceOrb::playerTouch hands it to Player::addExperience.
-    static constexpr uint8_t PROP_XP_ORB_VALUE = 11; // int
+    // Thrown-potion render property (short potion meta, the property the
+    // 1.1.x client reads to draw the thrown bottle).
+    static constexpr uint8_t PROP_POTION_ID = 37; // short
+    // XP orb carried value (int — the client sizes the orb sprite from it).
+    static constexpr uint8_t PROP_XP_ORB_VALUE = 15; // int
 
-    // Effect particle tint (the reference server Entity:
-    // DATA_POTION_COLOR = 7 int packed RGB, DATA_POTION_AMBIENT = 8
-    // byte — the properties the 0.15.10 client reads to draw the
-    // swirling potion particles around an affected entity).
-    static constexpr uint8_t PROP_POTION_COLOR = 7;   // int
-    static constexpr uint8_t PROP_POTION_AMBIENT = 8; // byte
+    // Effect particle tint (int packed RGB) and ambient marker (byte) —
+    // the properties the 1.1.x client reads to draw the swirling potion
+    // particles around an affected entity.
+    static constexpr uint8_t PROP_POTION_COLOR = 8;   // int
+    static constexpr uint8_t PROP_POTION_AMBIENT = 9; // byte
 
-    // Mob pose properties (read back from the 0.15.10 client binary; the
-    // per-mob-class data keys the client models render from):
-    //   Skeleton/SkeletonModel::prepareMobModel reads getInt8(5) into the
-    //   bow-draw bool — the era Skeleton::normalTick writes it SERVER-side
-    //   (the Level::isClientSide == false half) as (getTarget() != null).
-    //   Creeper/Creeper::tick keeps the swell progress in client-side
-    //   fields and steps it by the single DATA_SWELL_DIR byte (16, defined
-    //   at -1): the progress and the previous progress never ride the wire.
-    // Semantics are per entity type, like indices 16/17 above.
-    static constexpr uint8_t PROP_MOB_CHARGING = 5; // byte (skeleton)
-    static constexpr uint8_t PROP_SWELL_DIR = 16;   // byte (-1/0/1, creeper)
+    // Mob pose properties (per-mob-class keys the client models render
+    // from): skeleton bow-draw charging and the creeper swell direction
+    // (-1/0/1) — the swell progress itself never rides the wire. Semantics
+    // are per entity type.
+    static constexpr uint8_t PROP_MOB_CHARGING = 22; // byte (skeleton)
+    static constexpr uint8_t PROP_SWELL_DIR = 21;    // byte (-1/0/1, creeper)
 
-    struct Entry {
-        uint8_t index = 0;
-        uint8_t type = TYPE_BYTE;
-        int64_t ival = 0;               // BYTE / SHORT / INT / LONG
-        float fval = 0.0f;              // FLOAT
-        std::string sval;               // STRING
-        int32_t px = 0, py = 0, pz = 0; // POS (block coordinates)
-    };
+    // Body render scale (float, 1.0 = vanilla size).
+    static constexpr uint8_t PROP_SCALE = 39; // float
+
+    // Shared 1.1.x metadata entry (DataPacket.h).
+    using Entry = EntityMetadataEntry;
 
     int64_t eid = 0;
     std::vector<Entry> entries;

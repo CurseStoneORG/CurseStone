@@ -21,13 +21,13 @@
  *
  */
 // MobEffectPacket — adds, modifies, or removes a potion effect on an
-// entity. Protocol 84 wire layout (big-endian, no varints):
-//   [Long BE] eid
-//   [Byte]    eventId (1 add, 2 modify, 3 remove)
-//   [Byte]    effectId
-//   [Byte]    amplifier
-//   [Byte]    particles (1 visible, 0 hidden)
-//   [Int BE]  duration in ticks
+// entity. Protocol 113 wire layout:
+//   [zigzag varint] eid
+//   [Uint8]         eventId (1 add, 2 modify, 3 remove)
+//   [zigzag varint] effectId
+//   [zigzag varint] amplifier
+//   [Uint8]         particles (1 visible, 0 hidden)
+//   [zigzag varint] duration in ticks
 #pragma once
 #include "cursestone/CsExport.h"
 

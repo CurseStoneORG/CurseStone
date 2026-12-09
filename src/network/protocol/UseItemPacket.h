@@ -23,27 +23,25 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // UseItemPacket.h — client→server block placement / item use.
 //
-// The reference server wire format (protocol 84) — UseItemPacket::decode:
-//   [1 byte ID 0x1f]
-//   [Int32 BE] x         block being clicked
-//   [Int32 BE] y
-//   [Int32 BE] z
-//   [Uint8]    face       (0=bottom, 1=top, 2=north, 3=south, 4=west, 5=east)
-//   [Float BE] fx         cursor hit vector
-//   [Float BE] fy
-//   [Float BE] fz
-//   [Float BE] posX       player position
-//   [Float BE] posY
-//   [Float BE] posZ
-//   [Int32 BE] slot       inventory slot index of the used item
-//   [Slot]     item       the reference server Slot (see below)
+// Wire format (MCPE 1.1.x, id 0x23) — varints + little-endian floats:
+//   [1 byte ID 0x23]
+//   [BlockCoords   ] x, y, z   block being clicked (zigzag x, unsigned y,
+//                              zigzag z)
+//   [Unsigned VarInt] blockId  block the client thinks is at the target
+//   [Zigzag VarInt ] face      (0=bottom, 1=top, 2=north, 3=south, 4=west,
+//                              5=east)
+//   [Float32 LE    ] fx        cursor hit vector
+//   [Float32 LE    ] fy
+//   [Float32 LE    ] fz
+//   [Float32 LE    ] posX      player position
+//   [Float32 LE    ] posY
+//   [Float32 LE    ] posZ
+//   [Zigzag VarInt ] slot      inventory slot index of the used item
+//   [Slot          ] item      1.1.x item stack (see readItemSlot)
 //
-// The reference server Slot (BinaryStream::getSlot):
-//   [Int16 BE] id       — if id <= 0, slot is EMPTY and the field ends here.
-//   [Uint8]    count    — only present if id != 0.
-//   [Int16 BE] damage   — only present if id != 0.
-//   [Uint16 LE] nbtLen  — only present if id != 0. (LE, not BE!)
-//   [nbtLen B] nbt      — only present if nbtLen > 0.
+// The 1.1.x Slot: zigzag-varint id (<=0 = empty, nothing else follows),
+// zigzag-varint ((damage << 8) | count), LE u16 nbt length + nbt, then
+// the canPlaceOn / canDestroy string lists.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -60,6 +58,8 @@ class CS_API UseItemPacket : public DataPacket {
     }
 
     int32_t x = 0, y = 0, z = 0;
+    // Block id the client reports at the clicked position (new on 1.1.x).
+    uint32_t blockId = 0;
     uint8_t face = 0;
     float fx = 0, fy = 0, fz = 0;
     float posX = 0, posY = 0, posZ = 0;

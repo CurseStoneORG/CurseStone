@@ -23,9 +23,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetDifficultyPacket.h — sync world difficulty to client.
 //
-// Wire format (protocol 84):
-//   [1 byte ID 0x35]
-//   [Int32 BE] difficulty (0=peaceful, 1=easy, 2=normal, 3=hard)
+// Wire format (MCPE 1.1.x, id 0x3c):
+//   [1 byte ID 0x3c]
+//   [Unsigned VarInt] difficulty (0=peaceful, 1=easy, 2=normal, 3=hard)
 #pragma once
 #include "cursestone/CsExport.h"
 

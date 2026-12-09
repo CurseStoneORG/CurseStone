@@ -23,9 +23,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // DisconnectPacket.h — server tells the client "you have been kicked".
 //
-// Wire format (protocol 84):
+// Wire format (MCPE 1.1.x, id 0x05):
 //   [1 byte ID 0x05]
-//   [BE String] message   (the reference server putString = putShort BE length + bytes)
+//   [Uint8 ] hideDisconnectionScreen (1 = close silently, no reason UI)
+//   [String] message                 (varint length + bytes; only when the
+//                                     screen is shown)
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -46,6 +48,7 @@ class CS_API DisconnectPacket : public DataPacket {
         return true;
     }
 
+    bool hideDisconnectionScreen = false;
     std::string message;
 
     void encode(std::vector<uint8_t>& out) const override;

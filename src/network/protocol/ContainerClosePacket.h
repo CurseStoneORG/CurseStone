@@ -25,9 +25,8 @@
 // closes a container UI (X button, Esc, moving too far away); server
 // sends it to force-close a UI (e.g. chest broken while open).
 //
-// The reference server wire format (protocol 84) — both encode() and decode() are just
-// a single windowid byte (ContainerClosePacket, attached as design
-// reference).
+// Wire format (MCPE 1.1.x, id 0x31) — unchanged from protocol 84: both
+// encode() and decode() are just a single windowid byte.
 #pragma once
 #include "cursestone/CsExport.h"
 

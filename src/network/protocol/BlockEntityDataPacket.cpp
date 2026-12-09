@@ -22,17 +22,15 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // BlockEntityDataPacket implementation.
-// the era reference: x/y/z = getInt() (BE big-endian); namedtag = get(true) (resto
-// crudo del buffer).
+// 1.1.x: block coords via writeBlockCoords, then the raw little-endian
+// NBT blob rides until end-of-packet (no length prefix).
 #include "BlockEntityDataPacket.h"
 
 namespace cursestone::network::protocol {
 
 void BlockEntityDataPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(x);
-    w.writeI32BE(y);
-    w.writeI32BE(z);
+    w.writeBlockCoords(x, y, z);
     if (!namedtag.empty()) {
         w.writeBytes(namedtag.data(), namedtag.size());
     }
@@ -40,11 +38,7 @@ void BlockEntityDataPacket::encode(std::vector<uint8_t>& out) const {
 
 bool BlockEntityDataPacket::decode(const uint8_t* buf, size_t len) {
     PacketReader r(buf, len);
-    if (!r.readI32BE(x))
-        return false;
-    if (!r.readI32BE(y))
-        return false;
-    if (!r.readI32BE(z))
+    if (!r.readBlockCoords(x, y, z))
         return false;
     size_t rest = r.remaining();
     namedtag.assign(r.ptr(), r.ptr() + rest);

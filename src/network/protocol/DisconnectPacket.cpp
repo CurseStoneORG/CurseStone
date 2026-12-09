@@ -23,20 +23,29 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // DisconnectPacket.cpp — encode/decode.
 //
-// the reference: $this->putString($this->message)
-// (putString = putShort BE length + bytes)
+// 1.1.x: flag byte first; the reason string (varint-prefixed) is only
+// present when the disconnection screen is shown.
 #include "DisconnectPacket.h"
 
 namespace cursestone::network::protocol {
 
 void DisconnectPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeBEString(message);
+    w.writeU8(hideDisconnectionScreen ? 1 : 0);
+    if (!hideDisconnectionScreen)
+        w.writeString(message);
 }
 
 bool DisconnectPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    return r.readBEString(message);
+    uint8_t hide = 0;
+    if (!r.readU8(hide))
+        return false;
+    hideDisconnectionScreen = (hide != 0);
+    if (!hideDisconnectionScreen)
+        return r.readString(message);
+    message.clear();
+    return true;
 }
 
 } // namespace cursestone::network::protocol

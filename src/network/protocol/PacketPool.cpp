@@ -68,6 +68,12 @@
 #include "CraftingEventPacket.h"
 #include "BlockEntityDataPacket.h"
 #include "ItemFrameDropItemPacket.h"
+#include "ResourcePacksInfoPacket.h"
+#include "ResourcePackStackPacket.h"
+#include "ResourcePackClientResponsePacket.h"
+#include "LevelSoundEventPacket.h"
+#include "AvailableCommandsPacket.h"
+#include "CommandStepPacket.h"
 
 namespace cursestone::network::protocol {
 
@@ -133,11 +139,10 @@ std::unique_ptr<DataPacket> PacketPool::create(uint8_t pid) const {
         return std::make_unique<EntityEventPacket>();
     case INTERACT_PACKET:
         return std::make_unique<InteractPacket>();
-    // La lista de abajo cubre EXACTAMENTE el conjunto de paquetes
-    // cliente→servidor que maneja el switch de the 0.15.10 reference server
-    // (Player::handleDataPacket, protocolo 84). Sin el case
-    // corresponding handler, a legitimate client packet was discarded
-    // como "ID desconocido" y el estado se desincronizaba.
+    // The client→server set below mirrors the 1.1.x reference server's
+    // Player::handleDataPacket dispatch. Without a case, a legitimate
+    // client packet was discarded as an unknown id and the session state
+    // desynchronized.
     case DROP_ITEM_PACKET:
         return std::make_unique<DropItemPacket>();
     case CONTAINER_OPEN_PACKET:
@@ -154,6 +159,18 @@ std::unique_ptr<DataPacket> PacketPool::create(uint8_t pid) const {
         return std::make_unique<BlockEntityDataPacket>();
     case ITEM_FRAME_DROP_ITEM_PACKET:
         return std::make_unique<ItemFrameDropItemPacket>();
+    case RESOURCE_PACKS_INFO_PACKET:
+        return std::make_unique<ResourcePacksInfoPacket>();
+    case RESOURCE_PACK_STACK_PACKET:
+        return std::make_unique<ResourcePackStackPacket>();
+    case RESOURCE_PACK_CLIENT_RESPONSE_PACKET:
+        return std::make_unique<ResourcePackClientResponsePacket>();
+    case LEVEL_SOUND_EVENT_PACKET:
+        return std::make_unique<LevelSoundEventPacket>();
+    case AVAILABLE_COMMANDS_PACKET:
+        return std::make_unique<AvailableCommandsPacket>();
+    case COMMAND_STEP_PACKET:
+        return std::make_unique<CommandStepPacket>();
     default:
         // Unknown packet — return nullptr so callers can log + skip.
         return nullptr;

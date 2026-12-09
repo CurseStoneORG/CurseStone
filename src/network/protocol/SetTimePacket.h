@@ -23,10 +23,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SetTimePacket.h — sync world time to client.
 //
-// Wire format (protocol 84):
-//   [1 byte ID 0x08]
-//   [Int32 BE] time
-//   [Uint8]    started (1 = time advancing, 0 = frozen)
+// Wire format (MCPE 1.1.x, id 0x0a) — the protocol-84 `started` byte is
+// gone; time always advances client-side:
+//   [1 byte ID 0x0a]
+//   [Zigzag VarInt] time
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -43,7 +43,6 @@ class CS_API SetTimePacket : public DataPacket {
     }
 
     int32_t time = 0;
-    bool started = true;
 
     void encode(std::vector<uint8_t>& out) const override;
     bool decode(const uint8_t* data, size_t len) override;

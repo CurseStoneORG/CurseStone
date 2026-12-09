@@ -23,34 +23,27 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // PlayerListPacket.h — sync the server-side player list (tab list) to client.
 //
-// Wire format (protocol 84) — the 0.15.0 reference server PlayerListPacket::encode
-// (the tag the reference implementation for this protocol ships):
-//   [1 byte ID 0x38]
-//   [Uint8]   type     (0=ADD, 1=REMOVE)
-//   [Int32 BE] count
+// Wire format (MCPE 1.1.x, id 0x3f) — on 1.1.x this packet is the ONLY
+// skin carrier: AddPlayer no longer transports skin bytes, so a client
+// cannot render a peer until this packet delivers the skin:
+//   [1 byte ID 0x3f]
+//   [Uint8] type     (0=ADD, 1=REMOVE)
+//   [VarUInt] count
 //   for each entry:
 //     if (type == ADD):
-//       [16 bytes] uuid
-//       [Int64 BE] eid
-//       [BE String] name
-//       [BE String] skinId      <- NOT "isSlim"
-//       [BE String] skinData    <- the player's skin blob, never empty
-//       (a "BE String" here is putString: uint16 BE length + bytes —
-//        the 0.15.0 reference server BinaryStream::putString — NOT a 4-byte LString,
-//        which is reserved for the login JWT)
+//       [UUID]      uuid    (four little-endian ints, part1/part0/part3/part2
+//                            order — the swapped-LE layout of the canonical form)
+//       [Zigzag VarI64] eid
+//       [String]    name
+//       [String]    skinId
+//       [String]    skinData (the player's skin blob, never empty)
 //     else:
-//       [16 bytes] uuid
+//       [UUID]      uuid
 //
-// The class comment in the reference packet file says "entity id, name,
-// isSlim, skin", but the code that actually writes it — and every server
-// built on it — puts the skin ID and the skin data there:
-//     Server::updatePlayerListData() builds
-//       [uuid, entityId, name, skinId, skinData]
-// and Human::spawnTo() refuses to spawn an entity whose skin is shorter
-// than 64*32*4 bytes. Sending "false" + "" here makes the 0.15.10 client
-// try to load a skin from an empty blob and DIE on it, which is exactly
-// what happens the moment a second player joins: both clients crash
-// within ~2 seconds of the PlayerListPacket/AddPlayerPacket pair.
+// ("String" = unsigned-varint length + bytes; "UUID" = the 16-byte
+// swapped-LE form read/written by readUuid/writeUuid.) An empty skin blob
+// makes the 1.1.x client fall back to a broken/blank texture, so entries
+// must always carry the decoded skin data.
 #pragma once
 #include "cursestone/CsExport.h"
 

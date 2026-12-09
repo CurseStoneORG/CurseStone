@@ -23,18 +23,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // MobArmorEquipmentPacket.h — client→server armor equip notification.
 //
-// The reference server wire format (protocol 84) — MobArmorEquipmentPacket::decode:
+// Protocol 113 wire format:
 //   [1 byte ID 0x1c]
-//   [Int64 BE] eid       entity ID (player's runtime ID)
-//   [Slot]     helmet     the reference server Slot format
-//   [Slot]     chestplate
-//   [Slot]     leggings
-//   [Slot]     boots
+//   [zigzag varint] eid        entity ID (player's runtime ID)
+//   [Slot]          helmet     writeItemSlot, in this order:
+//   [Slot]          chestplate
+//   [Slot]          leggings
+//   [Slot]          boots
 //
-// The reference server ignores this packet server-side (the actual armor slot change is
-// sent via ContainerSetSlotPacket with windowid=0x78); we register it
-// just so PacketPool returns a non-null pointer and the network logger
-// stops warning "unknown packet".
+// The 1.1.x client does not drive armor this way server-side (the actual
+// armor slot change arrives via ContainerSetSlotPacket with
+// windowid=0x78); the packet is registered so PacketPool returns a
+// non-null pointer and the network logger stops warning "unknown packet".
 #pragma once
 #include "cursestone/CsExport.h"
 

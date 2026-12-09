@@ -21,19 +21,18 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// ContainerSetDataPacket — server->client "a container property
-// contenedor abierto" (MCPE protocol 84).
+// ContainerSetDataPacket — server->client "a container property of the
+// open container" (MCPE 1.1.x, id 0x33).
 //
-// Formato p84 verificado contra the reference implementation + the 2016-era reference server:
-// shorts BIG-endian, no varints:
-//   putByte(windowid)
-//   putShort(BE) property
-//   putShort(BE) value
+// Wire format (varints, no fixed-width shorts):
+//   [Uint8        ] windowid
+//   [Zigzag VarInt] property
+//   [Zigzag VarInt] value
 //
-// Se usa para la UI del horno: flecha de progreso (property 0) y
-// llama de fuego (property 1), solo mientras el jugador lo tiene
-// abierto. Sin este packet el cliente NO muestra el progreso de
-// smelting even while the furnace is working.
+// Used for the furnace UI: smelt progress (property 0) and remaining
+// fuel burn (property 1), only while the player has it open. Without
+// this packet the client does NOT show the smelting progress bar even
+// while the furnace is working.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -50,8 +49,8 @@ class CS_API ContainerSetDataPacket : public DataPacket {
     }
 
     // Properties (vanilla): 0 = smelt progress (0..200),
-    // 1 = remaining fuel burn (0..200). El cliente escala ambos a su
-    // barra/llama visual.
+    // 1 = remaining fuel burn (0..200). The client scales both to its
+    // progress bar / flame visuals.
     static constexpr int PROPERTY_FURNACE_TICKS = 0;
     static constexpr int PROPERTY_FURNACE_FUEL = 1;
 

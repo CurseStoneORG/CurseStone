@@ -23,35 +23,29 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // PlayerActionPacket.cpp — encode/decode.
 //
-// The reference server: putLong(eid) + putInt(action) + putInt(x) + putInt(y) + putInt(z) + putInt(face)
-// All multi-byte fields are big-endian.
+// Protocol 113 body: writeVarI64(eid) + writeVarI32(action) +
+// writeBlockCoords(x, y, z) + writeVarI32(face).
 #include "PlayerActionPacket.h"
 
 namespace cursestone::network::protocol {
 
 void PlayerActionPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI64BE(eid);
-    w.writeI32BE(action);
-    w.writeI32BE(x);
-    w.writeI32BE(y);
-    w.writeI32BE(z);
-    w.writeI32BE(face);
+    w.writeVarI64(eid);
+    w.writeVarI32(action);
+    w.writeBlockCoords(x, y, z);
+    w.writeVarI32(face);
 }
 
 bool PlayerActionPacket::decode(const uint8_t* data, size_t len) {
     PacketReader r(data, len);
-    if (!r.readI64BE(eid))
+    if (!r.readVarI64(eid))
         return false;
-    if (!r.readI32BE(action))
+    if (!r.readVarI32(action))
         return false;
-    if (!r.readI32BE(x))
+    if (!r.readBlockCoords(x, y, z))
         return false;
-    if (!r.readI32BE(y))
-        return false;
-    if (!r.readI32BE(z))
-        return false;
-    return r.readI32BE(face);
+    return r.readVarI32(face);
 }
 
 } // namespace cursestone::network::protocol

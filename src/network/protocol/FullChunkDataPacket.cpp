@@ -23,39 +23,30 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // FullChunkDataPacket.cpp — encode/decode.
 //
-// The reference server: putInt(chunkX) + putInt(chunkZ) + putByte(order) + putInt(strlen(data)) + put(data)
-// All ints are BE.
+// 1.1.x: chunk coords as zigzag varints and the chunk payload as a
+// varint-prefixed string (no order byte).
 #include "FullChunkDataPacket.h"
 
 namespace cursestone::network::protocol {
 
 void FullChunkDataPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeI32BE(chunkX);
-    w.writeI32BE(chunkZ);
-    w.writeU8(order);
-    w.writeI32BE(static_cast<int32_t>(data.size()));
-    w.writeBytes(data.data(), data.size());
+    w.writeVarI32(chunkX);
+    w.writeVarI32(chunkZ);
+    w.writeString(std::string(data.begin(), data.end()));
 }
 
 bool FullChunkDataPacket::decode(const uint8_t* buf, size_t len) {
     PacketReader r(buf, len);
-    int32_t dataLen;
-    if (!r.readI32BE(chunkX))
+    if (!r.readVarI32(chunkX))
         return false;
-    if (!r.readI32BE(chunkZ))
+    if (!r.readVarI32(chunkZ))
         return false;
-    if (!r.readU8(order))
+    std::string payload;
+    if (!r.readString(payload))
         return false;
-    if (!r.readI32BE(dataLen))
-        return false;
-    if (dataLen < 0)
-        return false;
-    size_t need = static_cast<size_t>(dataLen);
-    if (need > r.remaining())
-        return false;
-    data.resize(need);
-    return r.readBytes(data.data(), need);
+    data.assign(payload.begin(), payload.end());
+    return true;
 }
 
 } // namespace cursestone::network::protocol
