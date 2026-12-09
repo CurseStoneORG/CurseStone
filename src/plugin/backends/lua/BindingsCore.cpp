@@ -466,6 +466,72 @@ int player_getSkin(lua_State* L) {
     return 1;
 }
 
+// Identity getters (Genisys parity): the values read straight off the
+// live player's login data. nil when the name is not online.
+int player_getaddress(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, p->getAddress().c_str());
+    return 1;
+}
+int player_getport(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, (lua_Integer)p->port());
+    return 1;
+}
+// getPing(name) -> milliseconds since the session's last answered
+// keepalive ping; 0 while the pong has not come back yet, nil when the
+// name is not online.
+int player_getping(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, (lua_Integer)p->getPing());
+    return 1;
+}
+int player_getuniqueid(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, p->getUniqueId().c_str());
+    return 1;
+}
+int player_getgamemode(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    if (!p) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, (lua_Integer)p->gamemode());
+    return 1;
+}
+// setGamemode(name, gm): the value is clamped to the 0..3 wire range
+// inside Player::setGamemode, which also fires the cancellable
+// PlayerGamemodeChangeEvent and refreshes the client's creative catalog.
+// false when the name is not online.
+int player_setgamemode(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    int gm = (int)luaL_checkinteger(L, 2);
+    if (!p) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    p->setGamemode(gm);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 // player.kill(name) -> boolean. Kills through the regular damage
 // pipeline (Player::setHealth(0) -> applyDamage -> onDeath: death screen
 // for the client, drops, PlayerDeathEvent + the "<name> died" broadcast).

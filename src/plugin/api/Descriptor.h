@@ -92,6 +92,12 @@ CS_DESC_GLOBAL(PlayerApi, "player")
     XB(PlayerApi, "playSound",      Sandbox, player_playSound)                                \
     XB(PlayerApi, "kill",           Trusted, player_kill)                                     \
     XB(PlayerApi, "getSkin",        Sandbox, player_getSkin)                                  \
+    XB(PlayerApi, "getAddress",     Trusted, player_getaddress)                               \
+    XB(PlayerApi, "getPort",        Trusted, player_getport)                                  \
+    XB(PlayerApi, "getPing",        Trusted, player_getping)                                  \
+    XB(PlayerApi, "getUniqueId",    Trusted, player_getuniqueid)                              \
+    XB(PlayerApi, "getGamemode",    Sandbox, player_getgamemode)                              \
+    XB(PlayerApi, "setGamemode",    Trusted, player_setgamemode)                              \
     XB(PlayerApi, "addEffect",      Trusted, player_addEffect)                                \
     XB(PlayerApi, "removeEffect",   Trusted, player_removeEffect)                             \
     XB(PlayerApi, "hasEffect",      Sandbox, player_hasEffect)                                \
@@ -260,4 +266,10 @@ CS_DESC_ALIAS(World, "CS.World")
     X(Player, "teleport",     Trusted, void,        (double x, double y, double z),             teleport) \
     X(Player, "playSound",    Sandbox, bool,        (std::string sound, double x, double y, double z, float pitch), playSound) \
     X(Player, "world",        Trusted, WorldPtr,    (),                                         getWorld) \
+    X(Player, "address",      Trusted, std::string, (),                                         getAddress) \
+    X(Player, "port",         Trusted, uint16_t,    (),                                         port) \
+    X(Player, "ping",         Trusted, uint32_t,    (),                                         getPing) \
+    X(Player, "uniqueId",     Trusted, std::string, (),                                         getUniqueId) \
+    X(Player, "gamemode",     Sandbox, int32_t,     (),                                         gamemode) \
+    X(Player, "setGamemode",  Trusted, void,        (int32_t gm),                               setGamemode) \
     CSX_HIDE(Player, "forwardLoginPacket")
