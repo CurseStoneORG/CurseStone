@@ -591,6 +591,9 @@ void Player::sendCreativeInventory() {
     bool spectator = (cfg_.gamemode == 3);
     auto pk = std::make_shared<network::protocol::ContainerSetContentPacket>();
     pk->windowid = network::protocol::ContainerSetContentPacket::SPECIAL_CREATIVE;
+    // The 1.1.x client resolves this id to the owning entity before it
+    // applies the window contents; id 0 matches no entity.
+    pk->targetEid = runtimeId();
     if (!spectator) {
         // Load the built-in creative item list.
         pk->slots = inventory::getCreativeItems();
@@ -607,6 +610,7 @@ void Player::sendInventory() {
     {
         auto pk = std::make_shared<network::protocol::ContainerSetContentPacket>();
         pk->windowid = network::protocol::ContainerSetContentPacket::SPECIAL_INVENTORY;
+        pk->targetEid = runtimeId();
         pk->slots.reserve(inventory::PlayerInventory::SIZE + 9);
         for (int i = 0; i < inventory::PlayerInventory::SIZE; ++i) {
             pk->slots.push_back(inv_->getItem(i));
@@ -647,6 +651,9 @@ void Player::sendInventory() {
     {
         auto pk = std::make_shared<network::protocol::ContainerSetContentPacket>();
         pk->windowid = network::protocol::ContainerSetContentPacket::SPECIAL_ARMOR;
+        // The client's armor branch dereferences the resolved entity without
+        // a null check, so an unset targetEid crashes the game.
+        pk->targetEid = runtimeId();
         pk->slots.push_back(inv_->getHelmet());
         pk->slots.push_back(inv_->getChestplate());
         pk->slots.push_back(inv_->getLeggings());
@@ -658,6 +665,7 @@ void Player::sendInventory() {
     {
         auto pk = std::make_shared<network::protocol::ContainerSetContentPacket>();
         pk->windowid = network::protocol::ContainerSetContentPacket::SPECIAL_HOTBAR;
+        pk->targetEid = runtimeId();
         for (int h = 0; h < 9; ++h) {
             pk->slots.push_back(inv_->getItem(h));
         }

@@ -62,7 +62,9 @@ class CS_API ContainerSetContentPacket : public DataPacket {
     static constexpr uint8_t SPECIAL_HOTBAR = 0x7a;
 
     uint8_t windowid = 0;
-    // Entity the window belongs to (0 = the receiving player itself).
+    // Entity the window belongs to. The 1.1.x client resolves this id to an
+    // entity before applying special-window contents; the receiving player's
+    // own entity id must ride every special window (0 matches no entity).
     int64_t targetEid = 0;
     std::vector<cursestone::item::ItemStack> slots;
     std::vector<int32_t> hotbar; // only used when windowid == SPECIAL_INVENTORY
