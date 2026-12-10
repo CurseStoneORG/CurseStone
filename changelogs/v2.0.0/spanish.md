@@ -21,7 +21,7 @@ Cambios desde la versión Beta v1.0.3.
 - Alias de comandos: atajos del operador en `cursestone.yml` más la API de alias para plugins, con los atajos integrados (`/ver`, `/pl`, `/tp`, `/gm`, `/?`) plegados en la infraestructura de comandos.
 - Una API real de construcción de bloques para plugins (`setBlocks`/`getBlocks` en lote, coordenadas corregidas por piso), retirando el comando `/worlds`.
 - Una API de partículas del protocolo 84 (un tipo por partícula) y la jerarquía de niveles/sonidos de la referencia reproducible desde las APIs de mundo y plugins.
-- El texto flotante reconstruido como un único portador invisible de jugador falso con la API de etiquetas estilo Genisys: etiquetas multilínea, sincronización de espectadores y modos de seguimiento.
+- El texto flotante reconstruido como un único portador invisible de jugador falso con la API de etiquetas estilo de la era clásica: etiquetas multilínea, sincronización de espectadores y modos de seguimiento.
 - Análisis forense de crashes del cliente (cortafuegos de bytes malos, cola de cable por cliente, volcados de pérdida) y expulsión de tráfico abusivo a nivel de socket (presupuestos de frecuencia por endpoint y por fuente con ritmo escalonado, más una cadencia de RakLib adaptativa ante inundaciones).
 - El Motor de Diagnósticos: diagnósticos estilo compilador con fragmentos de código reales, una consola coloreada minimalista, arranque por etapas con resumen de problemas, y un volcado de log asíncrono sin lag.
 - Pregeneración del spawn en el arranque, un carril rápido asíncrono para el trabajo de generación orientado al cliente y el pool configurable de `async-workers`; detección de CPU en runtime que impulsa kernels de ruido AVX2/NEON bit-exactos contra la ruta escalar, y la caché de terreno LRU por fragmentos con deduplicación de builds en curso.
@@ -36,7 +36,7 @@ Cambios desde la versión Beta v1.0.3.
 - El barrido de relight está presupuestado y las actualizaciones de bloques de líquidos se agrupan durante las tormentas de chunks.
 - Las estadísticas de IA de mobs y el progreso de pregeneración del spawn se reportan solo en modo debug, y la consola volvió al mínimo orientado al operador con todo el rastro detrás de él.
 - La ABI C antigua de plugins fue retirada: los plugins nativos cargan por el punto de entrada de la API C sin validación de hash de ABI, y ya no se calcula ni estampa ningún hash de ABI.
-- Una fila de entidad genérica (con el conjunto de campos NBT de Genisys) para mobs y cuerpos de plugins; el sistema de NPCs especializado fue eliminado en favor del motor de entidades genérico.
+- Una fila de entidad genérica (con el conjunto de campos NBT clásicos) para mobs y cuerpos de plugins; el sistema de NPCs especializado fue eliminado en favor del motor de entidades genérico.
 - La compuerta de frecuencia del chat se eliminó para que los mensajes rápidos lleguen, y la consola coloreada perdió su línea en blanco fantasma mientras refleja el chat del juego.
 - Los builds de Linux x86-64 son portables entre hosts (anclados a un sysroot de glibc 2.31), y las costuras POSIX del motor LevelDB pasan por shims de plataforma para que Windows compile y guarde como el resto.
 

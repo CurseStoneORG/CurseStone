@@ -21,7 +21,7 @@ Changes since Beta v1.0.3.
 - Command aliases: operator shortcuts in `cursestone.yml` plus the plugin alias API, with the built-in shortcuts (`/ver`, `/pl`, `/tp`, `/gm`, `/?`) folded into the command infrastructure.
 - A real block-construction API for plugins (bulk `setBlocks`/`getBlocks`, floor-correct coordinates), retiring the `/worlds` command.
 - A protocol-84 particles API (one type per particle) and the reference level/sound hierarchy playable from the world and plugin APIs.
-- Floating text rebuilt as one invisible fake-player carrier with the Genisys-style tags API: multi-line tags, viewer sync and follow modes.
+- Floating text rebuilt as one invisible fake-player carrier with the era-style tags API: multi-line tags, viewer sync and follow modes.
 - Client-crash forensics (bad-byte firewall, per-client wire tail, loss dumps) and socket-level abuse shedding (endpoint and per-source rate budgets with escalating pacing, plus a flood-adaptive RakLib cadence).
 - The Diagnostic Engine: compiler-style diagnostics with real source snippets, a minimalist colored console, staged boot with an issue summary, and a zero-lag async log flush.
 - Spawn pre-generation at boot, an async fast lane for client-facing generation work and the configurable `async-workers` pool; runtime CPU detection driving AVX2/NEON noise kernels bit-exact against the scalar path, and the sharded LRU terrain cache with in-flight build dedup.
@@ -36,7 +36,7 @@ Changes since Beta v1.0.3.
 - The relight sweep is gated and liquid block updates are batched during chunk storms.
 - MOB AI statistics and spawn pre-generation progress are reported only in debug mode, and the console was reset to the operator-facing minimum with every trace behind it.
 - The legacy C plugin ABI was removed: native plugins load through the C API entry point without ABI hash validation, and no ABI hash is computed or stamped anymore.
-- One generic entity row (with the Genisys NBT field set) for mobs and plugin bodies; the specialized NPC system was removed in favor of the generic entity engine.
+- One generic entity row (with the legacy NBT field set) for mobs and plugin bodies; the specialized NPC system was removed in favor of the generic entity engine.
 - The chat rate gate was removed so rapid messages are delivered, and the colored console lost its phantom blank line while mirroring game chat.
 - Linux x86-64 builds are host-portable (pinned to a glibc 2.31 sysroot), and the LevelDB engine's POSIX seams ride platform shims so Windows compiles and saves behave like the rest.
 
