@@ -82,6 +82,7 @@
 #include <array>
 #include <chrono>
 #include <climits>
+#include <functional>
 
 namespace cursestone {
 namespace {
@@ -649,26 +650,139 @@ void Player::handleResourcePackClientResponse(
     }
 }
 
+// Walks a JSON document and appends every scalar value to @p out. The
+// 1.1.x client serializes CommandStepPacket input as a JSON array of the
+// typed arguments (["survival"]) or as an object keyed by template
+// argument name ({"mode":"survival"}); both shapes arrive on this walk.
+// Strings honor the standard JSON escapes, number and boolean literals
+// ride their raw text, null and nested containers contribute nothing —
+// only the top-level document's own members are arguments. Input that is
+// not a JSON document (empty string, bare text) collects nothing, like
+// the era reference's decode, which iterates nothing on a failed parse.
+static void collectJsonArgumentValues(const std::string& json,
+                                      std::vector<std::string>& out) {
+    auto skipWs = [&json](size_t& i) {
+        while (i < json.size() &&
+               (json[i] == ' ' || json[i] == '\t' || json[i] == '\r' || json[i] == '\n'))
+            ++i;
+    };
+    // Advances past one quoted string (opening quote already at @p i);
+    // escape sequences are skipped two bytes at a time.
+    auto skipString = [&json](size_t& i) {
+        ++i;
+        while (i < json.size() && json[i] != '"') {
+            if (json[i] == '\\' && i + 1 < json.size())
+                i += 2;
+            else
+                ++i;
+        }
+        if (i < json.size())
+            ++i;
+    };
+    // Walks one JSON value. @p depth counts open containers, so a scalar
+    // only becomes an argument when it sits directly inside the top-level
+    // document (depth 1): members of nested containers are structure, not
+    // typed arguments.
+    int depth = 0;
+    std::function<void(size_t&)> walk = [&](size_t& i) {
+        skipWs(i);
+        if (i >= json.size())
+            return;
+        const char c = json[i];
+        if (c == '[' || c == '{') {
+            const char close = c == '[' ? ']' : '}';
+            ++i;
+            ++depth;
+            skipWs(i);
+            while (i < json.size() && json[i] != close) {
+                if (c == '{') {
+                    // Object member: only the value matters, the key name
+                    // (a quoted string) is skipped before the colon.
+                    if (json[i] != '"') {
+                        --depth;
+                        return; // Malformed: stop rather than guess.
+                    }
+                    skipString(i);
+                    skipWs(i);
+                    if (i >= json.size() || json[i] != ':') {
+                        --depth;
+                        return;
+                    }
+                    ++i;
+                    skipWs(i);
+                }
+                walk(i);
+                skipWs(i);
+                if (i < json.size() && json[i] == ',') {
+                    ++i;
+                    skipWs(i);
+                }
+            }
+            --depth;
+            if (i < json.size())
+                ++i; // Consume the closing bracket.
+        } else if (c == '"') {
+            ++i;
+            std::string s;
+            while (i < json.size() && json[i] != '"') {
+                if (json[i] == '\\' && i + 1 < json.size()) {
+                    ++i;
+                    switch (json[i]) {
+                    case 'n':
+                        s += '\n';
+                        break;
+                    case 't':
+                        s += '\t';
+                        break;
+                    case 'r':
+                        s += '\r';
+                        break;
+                    default:
+                        s += json[i];
+                        break;
+                    }
+                    ++i;
+                } else {
+                    s += json[i++];
+                }
+            }
+            if (i < json.size())
+                ++i; // Consume the closing quote.
+            if (depth == 1)
+                out.push_back(std::move(s));
+        } else {
+            const size_t start = i;
+            while (i < json.size() && json[i] != ',' && json[i] != ']' && json[i] != '}' &&
+                   json[i] != ' ' && json[i] != '\t' && json[i] != '\r' && json[i] != '\n')
+                ++i;
+            if (depth == 1 && i > start) {
+                std::string lit = json.substr(start, i - start);
+                if (lit != "null")
+                    out.push_back(std::move(lit));
+            }
+        }
+    };
+    size_t i = 0;
+    skipWs(i);
+    if (i >= json.size() || (json[i] != '[' && json[i] != '{'))
+        return;
+    walk(i);
+}
+
 // Executes a command typed on a 1.1.x client. The client routes typed
-// commands here once the AvailableCommandsPacket registry is delivered;
-// inputJson carries the typed arguments as {"input": "..."}.
+// commands here once the AvailableCommandsPacket registry is delivered:
+// command carries the command word and inputJson the typed arguments, so
+// every scalar the JSON walk collects is appended in document order and
+// the dispatch receives the full line regardless of the template the
+// client used to collect it.
 void Player::handleCommandStep(network::protocol::CommandStepPacket& pk) {
     if (!srv_ || !srv_->getCommandMap())
         return;
-    // Naive "input" string extraction — the argument payload is produced by
-    // the client itself and is always a flat object.
-    std::string needle = "\"input\":\"";
-    std::string args;
-    auto pos = pk.inputJson.find(needle);
-    if (pos != std::string::npos) {
-        pos += needle.size();
-        auto end = pk.inputJson.find('"', pos);
-        if (end != std::string::npos)
-            args = pk.inputJson.substr(pos, end - pos);
-    }
+    std::vector<std::string> args;
+    collectJsonArgumentValues(pk.inputJson, args);
     std::string line = pk.command;
-    if (!args.empty())
-        line += " " + args;
+    for (const auto& a : args)
+        line += " " + a;
     if (line.empty())
         return;
     srv_->getCommandMap()->dispatch(this, line);
