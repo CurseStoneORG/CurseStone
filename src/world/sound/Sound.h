@@ -20,27 +20,31 @@
  *
  */
 // Sound — the reference server's level/sound hierarchy, one class per
-// sound (world/sound/*.h), all delivered as ONE LevelEventPacket by
-// World::addSound. The ids are the reference LevelEventPacket
-// EVENT_SOUND_* values (protocol 84), which the 0.15.10 client routes
-// through Level::handleLevelEvent -> its LevelListeners.
+// sound (world/sound/*.h), delivered by World::addSound. The ids are the
+// era reference packet constants: sounds 0..107 (block placement,
+// explosion) ride the 1.1.x LevelSoundEventPacket channel, the 1000+
+// events ride LevelEventPacket — World::addSound routes on that split.
 //
-// Pitch packs on the wire exactly like the reference GenericSound::encode:
+// LevelEventPacket pitch packs on the wire exactly like the reference
+// GenericSound::encode:
 //   data = (int) (pitch * 1000)     with pitch 0 = the client default.
-//
-// The one event that does not carry a pitch is EVENT_SOUND_BLOCK_PLACE
-// (1052): its data is the placed block id, so BlockPlaceSound overrides
-// wireData() instead of using the pitch packing.
+// The sound event channel carries its own int pitch (1 = client default)
+// and an extraData payload instead; BlockPlaceSound uses it for the
+// placed block id and overrides wireData() accordingly.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "world/Position.h"
 #include <cstdint>
 namespace cursestone::world::sound {
 
-// Reference sound-event ids (== network::protocol::LevelEventPacket
-// EVENT_SOUND_*; Sound.cpp static_asserts every row against the packet
-// constants so the two surfaces cannot drift).
+// Sound ids (== the network::protocol packet constants; Sound.cpp
+// static_asserts every row against the packet constants so the surfaces
+// cannot drift).
 enum SoundId : uint32_t {
+    // ---- 1.1.x LevelSoundEventPacket channel ----
+    SOUND_PLACE = 5,    // block place (extraData = block id)
+    SOUND_EXPLODE = 45, // explosion blast
+    // ---- LevelEventPacket events ----
     SOUND_CLICK = 1000,
     SOUND_CLICK_FAIL = 1001,
     SOUND_SHOOT = 1002,
@@ -65,9 +69,9 @@ enum SoundId : uint32_t {
     SOUND_ITEMFRAME_ROTATE_ITEM = 1044,
     SOUND_CAMERA = 1050,
     SOUND_ORB = 1051,
-    SOUND_BLOCK_PLACE = 1052,
+    SOUND_TOTEM = 1052,
     SOUND_REDSTONE_TRIGGER = 3500,
-    SOUND_EXPLODE = 3501,
+    SOUND_CAULDRON_EXPLODE = 3501,
     SOUND_CAULDRON_FILL_WATER = 3506,
     SOUND_CAULDRON_TAKE_WATER = 3507,
 };

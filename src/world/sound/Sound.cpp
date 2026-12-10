@@ -24,11 +24,14 @@
 // constants the packet actually carries.
 #include "Sound.h"
 #include "network/protocol/LevelEventPacket.h"
+#include "network/protocol/LevelSoundEventPacket.h"
 
 namespace cursestone::world::sound {
 
-// sound::SoundId and network::protocol::LevelEventPacket must agree on
-// every id: the wire home is the packet, this enum is the typed view.
+// sound::SoundId must agree with the packet constants on every id: the
+// wire home is the packet, this enum is the typed view. The 0..107 ids
+// assert against LevelSoundEventPacket, the 1000+ events against
+// LevelEventPacket.
 static_assert(SOUND_CLICK == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_CLICK);
 static_assert(SOUND_CLICK_FAIL == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_CLICK_FAIL);
 static_assert(SOUND_SHOOT == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_SHOOT);
@@ -53,11 +56,13 @@ static_assert(SOUND_ITEMFRAME_REMOVE_ITEM == cursestone::network::protocol::Leve
 static_assert(SOUND_ITEMFRAME_ROTATE_ITEM == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_ITEMFRAME_ROTATE_ITEM);
 static_assert(SOUND_CAMERA == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_CAMERA);
 static_assert(SOUND_ORB == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_ORB);
-static_assert(SOUND_BLOCK_PLACE == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_BLOCK_PLACE);
 static_assert(SOUND_REDSTONE_TRIGGER == cursestone::network::protocol::LevelEventPacket::EVENT_REDSTONE_TRIGGER);
-static_assert(SOUND_EXPLODE == cursestone::network::protocol::LevelEventPacket::EVENT_EXPLODE);
+static_assert(SOUND_TOTEM == cursestone::network::protocol::LevelEventPacket::EVENT_SOUND_TOTEM);
+static_assert(SOUND_CAULDRON_EXPLODE == cursestone::network::protocol::LevelEventPacket::EVENT_CAULDRON_EXPLODE);
 static_assert(SOUND_CAULDRON_FILL_WATER == cursestone::network::protocol::LevelEventPacket::EVENT_CAULDRON_FILL_WATER);
 static_assert(SOUND_CAULDRON_TAKE_WATER == cursestone::network::protocol::LevelEventPacket::EVENT_CAULDRON_TAKE_WATER);
+static_assert(SOUND_PLACE == cursestone::network::protocol::LevelSoundEventPacket::SOUND_PLACE);
+static_assert(SOUND_EXPLODE == cursestone::network::protocol::LevelSoundEventPacket::SOUND_EXPLODE);
 
 Sound::~Sound() = default;
 

@@ -20,14 +20,17 @@
  *
  */
 // SoundCatalog — the playable sound list, the name layer over the
-// reference EVENT_SOUND_* ids. Every entry carries the wire id and the
-// sound's stable name:
-//   - names that exist as literal strings in the 0.15.10 client
+// reference sound ids. Every entry carries the wire id and the sound's
+// stable name:
+//   - names that exist as literal strings in the 1.1.x client
 //     (extracted from libminecraftpe.so .rodata: "random.click",
 //     "random.orb", "random.anvil_land", "mob.endermen.portal", ...)
 //     use the client spelling;
 //   - events the client resolves from context (item frames, camera,
 //     cauldron water) carry a CurseStone alias, commented per row.
+// Rows with ids 0..107 ride the 1.1.x LevelSoundEventPacket channel,
+// the 1000+ rows ride LevelEventPacket (World::addSound routes on the
+// same split).
 //
 // World::playSound(name, ...) and Player::playSound(name, ...) resolve
 // through this catalog; find() also accepts the decimal event id as a

@@ -24,15 +24,16 @@
 #include "Sound.h"
 namespace cursestone::world::sound {
 
-// BlockPlaceSound — the dig sound of the block that was just placed
-// (event 1052). The wire data is the BLOCK ID (no pitch packing), the
-// same packing the reference server's block-place path uses, so the
-// client resolves the sound from the block itself.
+// BlockPlaceSound — the placement sound of the block that was just
+// placed. It rides the 1.1.x sound event channel (SOUND_PLACE): the wire
+// extraData is the BLOCK ID (no pitch packing), the same packing the
+// reference server's block-place path uses, so the client resolves the
+// sound from the block itself.
 class CS_API BlockPlaceSound : public Sound {
   public:
     // @p blockId: the placed block's runtime id (0..255).
     explicit BlockPlaceSound(Position pos, int32_t blockId)
-        : Sound(SoundId::SOUND_BLOCK_PLACE, pos), blockId_(blockId) {
+        : Sound(SoundId::SOUND_PLACE, pos), blockId_(blockId) {
     }
     int32_t wireData() const override {
         return blockId_;

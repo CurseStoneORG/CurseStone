@@ -93,16 +93,15 @@ class CS_API LevelEventPacket : public DataPacket {
     // broadcasts it via Level::broadcastDimensionEvent with event 1051 at
     // player.pos + 0.5 and data 0 — ExperienceOrb::playerTouch).
     static constexpr int16_t EVENT_SOUND_ORB = 1051;
-    // Block place: data = the placed block id (the wire sound resolves
-    // from the block, like the dig sound of event 2001).
-    static constexpr int16_t EVENT_SOUND_BLOCK_PLACE = 1052;
+    // Totem of undying activation (the 1.1.x totem use sound).
+    static constexpr int16_t EVENT_SOUND_TOTEM = 1052;
     // Redstone button/lever trigger: the in-world click (the era reference
     // ButtonClickSound). data = 6 is the reference button payload.
     static constexpr int16_t EVENT_REDSTONE_TRIGGER = 3500;
-    // Explosion blast sound at the detonation point (era ExplodeSound;
-    // the constant is named CAULDRON_EXPLODE there, its only real user is
-    // the explosion sound path).
-    static constexpr int16_t EVENT_EXPLODE = 3501;
+    // Cauldron explosion state (the reference EVENT_CAULDRON_EXPLODE; the
+    // 1.1.x explosion blast itself rides the sound event packet,
+    // LevelSoundEventPacket::SOUND_EXPLODE).
+    static constexpr int16_t EVENT_CAULDRON_EXPLODE = 3501;
     // Cauldron interactions (the reference SplashSound / GraySplashSound):
     // water fill and take play random.splash variants; the potion and dye
     // events carry their color/state payloads.

@@ -60,6 +60,7 @@
 #include "block/LiquidFlow.h"
 #include "item/ItemConstants.h"
 #include "network/protocol/LevelEventPacket.h"
+#include "network/protocol/LevelSoundEventPacket.h"
 #include "world/sound/Sound.h"
 #include "world/sound/SoundCatalog.h"
 #include "world/sound/TNTPrimeSound.h"
@@ -1635,15 +1636,52 @@ void World::broadcastBlockParticles(int32_t bx, int32_t by, int32_t bz,
 
 void World::addSound(const sound::Sound& s) {
     const auto& pos = s.position();
-    broadcastLevelEvent((int16_t)s.id(), (float)pos.x, (float)pos.y, (float)pos.z,
+    uint32_t id = s.id();
+    if (id <= network::protocol::LevelSoundEventPacket::SOUND_UNDEFINED) {
+        // The 1.1.x sound event channel: extraData carries the sound's
+        // payload (the block id for placements) and pitch 1 is the client
+        // default.
+        broadcastLevelSoundEvent(
+            (float)pos.x, (float)pos.y, (float)pos.z, (uint8_t)id,
+            s.pitch() > 0.0f ? (int32_t)(s.pitch() + 0.5f) : 1, s.wireData());
+        return;
+    }
+    broadcastLevelEvent((int16_t)id, (float)pos.x, (float)pos.y, (float)pos.z,
                         s.wireData(), (int32_t)std::floor(pos.x) >> 4,
                         (int32_t)std::floor(pos.z) >> 4);
+}
+
+void World::broadcastLevelSoundEvent(float x, float y, float z, uint8_t soundId,
+                                     int32_t pitch, int32_t extraData) {
+    auto pk = std::make_shared<network::protocol::LevelSoundEventPacket>();
+    pk->sound = soundId;
+    pk->x = x;
+    pk->y = y;
+    pk->z = z;
+    pk->extraData = extraData;
+    pk->pitch = pitch;
+    int32_t cx = (int32_t)std::floor(x) >> 4;
+    int32_t cz = (int32_t)std::floor(z) >> 4;
+    for (auto& pl : Server::getInstance().playersSnapshotRef()) {
+        if (!pl || !pl->spawned() || pl->isPendingRemoval() || pl->getWorld() != this)
+            continue;
+        if (!pl->canSeeBlock(cx, cz))
+            continue;
+        pl->sendPacket(pk);
+    }
 }
 
 bool World::playSound(const std::string& sound, float x, float y, float z, float pitch) {
     const sound::SoundEntry* entry = sound::SoundCatalog::find(sound);
     if (!entry)
         return false;
+    if (entry->id <= network::protocol::LevelSoundEventPacket::SOUND_UNDEFINED) {
+        // Catalog names on the 1.1.x sound event channel play with no
+        // payload; the channel's own int pitch replaces the *1000 packing.
+        broadcastLevelSoundEvent(x, y, z, (uint8_t)entry->id,
+                                 pitch > 0.0f ? (int32_t)(pitch + 0.5f) : 1);
+        return true;
+    }
     broadcastLevelEvent((int16_t)entry->id, x, y, z, (int32_t)(pitch * 1000.0f),
                         (int32_t)std::floor(x) >> 4, (int32_t)std::floor(z) >> 4);
     return true;

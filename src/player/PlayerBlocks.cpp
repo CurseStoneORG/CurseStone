@@ -28,6 +28,7 @@
 #include "entity/EntityTypes.h"
 #include "network/protocol/UpdateBlockPacket.h"
 #include "network/protocol/LevelEventPacket.h"
+#include "network/protocol/LevelSoundEventPacket.h"
 #include "redstone/RedstoneManager.h"
 #include "world/Explosion.h"
 #include "Server.h"
@@ -1165,25 +1166,13 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
         broadcastBlockChange(srv_, lvl, placeX, placeY, placeZ, doorId, lowerData);
         broadcastBlockChange(srv_, lvl, placeX, placeY + 1, placeZ, doorId, upperData);
 
-        // Play the placement sound for doors.
-        {
-            auto snd = std::make_shared<network::protocol::LevelEventPacket>();
-            snd->evid = network::protocol::LevelEventPacket::EVENT_SOUND_BLOCK_PLACE;
-            snd->x = (float)placeX;
-            snd->y = (float)placeY;
-            snd->z = (float)placeZ;
-            snd->data = (int32_t)doorId;
-            int32_t scx = placeX >> 4, scz = placeZ >> 4;
-            for (auto& other : srv_->playersSnapshotRef()) {
-                if (!other)
-                    continue;
-                if (other->getWorld() != lvl)
-                    continue;
-                if (!other->canSeeBlock(scx, scz))
-                    continue;
-                other->sendPacket(snd);
-            }
-        }
+        // Play the placement sound for doors — the 1.1.x sound event
+        // channel's SOUND_PLACE resolves the block sound from the id in
+        // extraData.
+        lvl->broadcastLevelSoundEvent(
+            (float)placeX, (float)placeY, (float)placeZ,
+            network::protocol::LevelSoundEventPacket::SOUND_PLACE, 1,
+            (int32_t)doorId);
 
         cursestone::redstone::notifyNeighbors(lvl, srv_, placeX, placeY, placeZ);
         cursestone::redstone::notifyNeighbors(lvl, srv_, placeX, placeY + 1, placeZ);
@@ -1277,25 +1266,11 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
         broadcastBlockChange(srv_, lvl, headX, placeY, headZ, block::BED_BLOCK,
                              (uint8_t)((bedMeta & 0x07) | 0x08));
 
-        // Play the bed placement sound.
-        {
-            auto snd = std::make_shared<network::protocol::LevelEventPacket>();
-            snd->evid = network::protocol::LevelEventPacket::EVENT_SOUND_BLOCK_PLACE;
-            snd->x = (float)placeX;
-            snd->y = (float)placeY;
-            snd->z = (float)placeZ;
-            snd->data = (int32_t)block::BED_BLOCK;
-            int32_t scx = placeX >> 4, scz = placeZ >> 4;
-            for (auto& other : srv_->playersSnapshotRef()) {
-                if (!other)
-                    continue;
-                if (other->getWorld() != lvl)
-                    continue;
-                if (!other->canSeeBlock(scx, scz))
-                    continue;
-                other->sendPacket(snd);
-            }
-        }
+        // Play the bed placement sound on the 1.1.x sound event channel.
+        lvl->broadcastLevelSoundEvent(
+            (float)placeX, (float)placeY, (float)placeZ,
+            network::protocol::LevelSoundEventPacket::SOUND_PLACE, 1,
+            (int32_t)block::BED_BLOCK);
 
         cursestone::redstone::notifyNeighbors(lvl, srv_, placeX, placeY, placeZ);
         cursestone::redstone::notifyNeighbors(lvl, srv_, headX, placeY, headZ);
@@ -1622,13 +1597,15 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
     ubp->blockData = placedBlockData;
     ubp->flags = network::protocol::UpdateBlockPacket::FLAG_ALL_PRIORITY;
 
-    // Prepare the block placement sound.
-    auto sndEv = std::make_shared<network::protocol::LevelEventPacket>();
-    sndEv->evid = network::protocol::LevelEventPacket::EVENT_SOUND_BLOCK_PLACE;
+    // Prepare the block placement sound. It rides the 1.1.x sound event
+    // packet (SOUND_PLACE) whose extraData selects the placed block's
+    // sound.
+    auto sndEv = std::make_shared<network::protocol::LevelSoundEventPacket>();
+    sndEv->sound = network::protocol::LevelSoundEventPacket::SOUND_PLACE;
     sndEv->x = (float)placeX;
     sndEv->y = (float)placeY;
     sndEv->z = (float)placeZ;
-    sndEv->data = (int32_t)placedBlockId;
+    sndEv->extraData = (int32_t)placedBlockId;
 
     // Send updates to players who can see the chunk.
     int32_t pk_cx = placeX >> 4;

@@ -770,18 +770,28 @@ class CS_API World : public std::enable_shared_from_this<World> {
                                  uint8_t blockId, uint8_t blockData);
 
     // ----- Sound (the reference level/sound hierarchy) -----
-    // addSound broadcasts one sound (a LevelEventPacket on the wire) to
-    // every player that sees the sound position, exactly like the
-    // reference Level::addSound. One packet is built per sound and the
+    // addSound broadcasts one sound to every player that sees the sound
+    // position, exactly like the reference Level::addSound. Sounds 0..107
+    // ride the 1.1.x LevelSoundEventPacket channel, the 1000+ reference
+    // events ride LevelEventPacket; one packet is built per sound and the
     // viewer filter is the shared particle/event funnel.
     void addSound(const sound::Sound& sound);
 
+    // broadcastLevelSoundEvent sends one LevelSoundEventPacket (the 1.1.x
+    // sound channel) to the viewers of the position's chunk, mirroring the
+    // reference Level::broadcastLevelSoundEvent: pitch 1 is the client
+    // default and extraData -1 means none.
+    void broadcastLevelSoundEvent(float x, float y, float z, uint8_t soundId,
+                                  int32_t pitch = 1, int32_t extraData = -1);
+
     // playSound is the catalog convenience: resolve a sound by its
     // reference-server name ("random.click", "random.explode", ...) or
-    // decimal event id ("1051"), then broadcast it at the position.
-    // @p pitch is the reference GenericSound pitch — wire data =
-    // (int)(pitch*1000), 0 = the client default. Returns false for an
-    // unknown name (nothing is sent).
+    // decimal event id ("1051"), then broadcast it at the position. The
+    // catalog entries on the 1.1.x sound event channel carry no pitch
+    // payload; @p pitch is the reference GenericSound pitch for the
+    // LevelEventPacket events — wire data = (int)(pitch*1000), 0 = the
+    // client default. Returns false for an unknown name (nothing is
+    // sent).
     bool playSound(const std::string& sound, float x, float y, float z,
                    float pitch = 0.0f);
 

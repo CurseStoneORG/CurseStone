@@ -30,9 +30,12 @@ namespace cursestone::world::sound {
 namespace {
 
 // The catalog, ascending by id. "real" names appear verbatim as strings
-// in the 0.15.10 client; "(alias)" rows are CurseStone names for events
-// whose wire sound the client resolves from context.
+// in the 1.1.x client; "(alias)" rows are CurseStone names for events
+// whose wire sound the client resolves from context. Rows 0..107 ride
+// the 1.1.x sound event channel, the 1000+ rows ride LevelEventPacket.
 constexpr SoundEntry kCatalog[] = {
+    {SOUND_PLACE, "block.place"},                   // sound channel; extraData = block id
+    {SOUND_EXPLODE, "random.explode"},              // sound channel
     {SOUND_CLICK, "random.click"},
     {SOUND_CLICK_FAIL, "random.click_fail"},        // alias
     {SOUND_SHOOT, "random.bow"},
@@ -57,9 +60,7 @@ constexpr SoundEntry kCatalog[] = {
     {SOUND_ITEMFRAME_ROTATE_ITEM, "itemframe.rotate"},       // alias
     {SOUND_CAMERA, "camera"},                                // alias
     {SOUND_ORB, "random.orb"},
-    {SOUND_BLOCK_PLACE, "block.place"},             // alias; data = block id
     {SOUND_REDSTONE_TRIGGER, "redstone.click"},     // alias; button/lever click
-    {SOUND_EXPLODE, "random.explode"},
     {SOUND_CAULDRON_FILL_WATER, "cauldron.fill_water"}, // alias
     {SOUND_CAULDRON_TAKE_WATER, "cauldron.take_water"}, // alias
 };

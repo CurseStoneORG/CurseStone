@@ -24,12 +24,17 @@
 #include "Sound.h"
 namespace cursestone::world::sound {
 
-// random.explode — the explosion blast at the detonation point
-// (reference ExplodeSound).
+// random.explode — the explosion blast at the detonation point. It rides
+// the 1.1.x sound event channel (SOUND_EXPLODE) like the reference
+// Explosion broadcast; the blast carries no extraData payload.
 class CS_API ExplodeSound : public Sound {
   public:
     explicit ExplodeSound(Position pos, float pitch = 0.0f)
         : Sound(SoundId::SOUND_EXPLODE, pos, pitch) {
+    }
+    // extraData stays unset (-1) on the sound event channel.
+    int32_t wireData() const override {
+        return -1;
     }
 };
 } // namespace
