@@ -76,6 +76,35 @@
 #include "LevelSoundEventPacket.h"
 #include "AvailableCommandsPacket.h"
 #include "CommandStepPacket.h"
+#include "BossEventPacket.h"
+#include "StopSoundPacket.h"
+#include "TransferPacket.h"
+#include "SetCommandsEnabledPacket.h"
+#include "ShowCreditsPacket.h"
+#include "RiderJumpPacket.h"
+#include "CameraPacket.h"
+#include "ClientToServerHandshakePacket.h"
+#include "ServerToClientHandshakePacket.h"
+#include "AddHangingEntityPacket.h"
+#include "AddPaintingPacket.h"
+#include "AddItemPacket.h"
+#include "EntityFallPacket.h"
+#include "HurtArmorPacket.h"
+#include "SetEntityLinkPacket.h"
+#include "SpawnExperienceOrbPacket.h"
+#include "GameRulesChangedPacket.h"
+#include "EventPacket.h"
+#include "BlockPickRequestPacket.h"
+#include "InventoryActionPacket.h"
+#include "MapInfoRequestPacket.h"
+#include "PlayerInputPacket.h"
+#include "ReplaceItemInSlotPacket.h"
+#include "CommandBlockUpdatePacket.h"
+#include "ClientboundMapItemDataPacket.h"
+#include "ResourcePackChunkDataPacket.h"
+#include "ResourcePackChunkRequestPacket.h"
+#include "UpdateEquipPacket.h"
+#include "UpdateTradePacket.h"
 
 namespace cursestone::network::protocol {
 
@@ -177,6 +206,65 @@ std::unique_ptr<DataPacket> PacketPool::create(uint8_t pid) const {
         return std::make_unique<PlaySoundPacket>();
     case SET_TITLE_PACKET:
         return std::make_unique<SetTitlePacket>();
+    // The 1.1.x registry: every packet id the era reference registers, so
+    // a legitimate client body never lands in the unknown-id discard path
+    // (a skipped id on the reliable channel desynchronized the session).
+    case SERVER_TO_CLIENT_HANDSHAKE:
+        return std::make_unique<ServerToClientHandshakePacket>();
+    case CLIENT_TO_SERVER_HANDSHAKE:
+        return std::make_unique<ClientToServerHandshakePacket>();
+    case ADD_HANGING_ENTITY_PACKET:
+        return std::make_unique<AddHangingEntityPacket>();
+    case ADD_PAINTING_PACKET:
+        return std::make_unique<AddPaintingPacket>();
+    case RIDER_JUMP_PACKET:
+        return std::make_unique<RiderJumpPacket>();
+    case ENTITY_FALL_PACKET:
+        return std::make_unique<EntityFallPacket>();
+    case HURT_ARMOR_PACKET:
+        return std::make_unique<HurtArmorPacket>();
+    case BLOCK_PICK_REQUEST_PACKET:
+        return std::make_unique<BlockPickRequestPacket>();
+    case SET_ENTITY_LINK_PACKET:
+        return std::make_unique<SetEntityLinkPacket>();
+    case PLAYER_INPUT_PACKET:
+        return std::make_unique<PlayerInputPacket>();
+    case SET_COMMANDS_ENABLED_PACKET:
+        return std::make_unique<SetCommandsEnabledPacket>();
+    case INVENTORY_ACTION_PACKET:
+        return std::make_unique<InventoryActionPacket>();
+    case EVENT_PACKET:
+        return std::make_unique<EventPacket>();
+    case SPAWN_EXPERIENCE_ORB_PACKET:
+        return std::make_unique<SpawnExperienceOrbPacket>();
+    case CLIENTBOUND_MAP_ITEM_DATA:
+        return std::make_unique<ClientboundMapItemDataPacket>();
+    case MAP_INFO_REQUEST_PACKET:
+        return std::make_unique<MapInfoRequestPacket>();
+    case GAME_RULES_CHANGED_PACKET:
+        return std::make_unique<GameRulesChangedPacket>();
+    case CAMERA_PACKET:
+        return std::make_unique<CameraPacket>();
+    case ADD_ITEM_PACKET:
+        return std::make_unique<AddItemPacket>();
+    case BOSS_EVENT_PACKET:
+        return std::make_unique<BossEventPacket>();
+    case SHOW_CREDITS_PACKET:
+        return std::make_unique<ShowCreditsPacket>();
+    case COMMAND_BLOCK_UPDATE_PACKET:
+        return std::make_unique<CommandBlockUpdatePacket>();
+    case UPDATE_TRADE_PACKET:
+        return std::make_unique<UpdateTradePacket>();
+    case UPDATE_EQUIP_PACKET:
+        return std::make_unique<UpdateEquipPacket>();
+    case RESOURCE_PACK_CHUNK_DATA_PACKET:
+        return std::make_unique<ResourcePackChunkDataPacket>();
+    case RESOURCE_PACK_CHUNK_REQUEST_PACKET:
+        return std::make_unique<ResourcePackChunkRequestPacket>();
+    case TRANSFER_PACKET:
+        return std::make_unique<TransferPacket>();
+    case STOP_SOUND_PACKET:
+        return std::make_unique<StopSoundPacket>();
     default:
         // Unknown packet — return nullptr so callers can log + skip.
         return nullptr;
