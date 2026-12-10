@@ -31,10 +31,11 @@
 //   [Float32 LE  ] z
 //   [Zigzag VarInt] data  event-specific payload
 //
-// 1.1.x adds many new event ids on top of the protocol-84 set (level
-// sound events moved to their own packet); the constants below are the
-// subset this server emits. On 1.1.x the break dig sound still rides
-// EVENT_PARTICLE_DESTROY (2001) alongside the particle.
+// 1.1.x adds many new event ids on top of the old set (level sound
+// events moved to their own packet); the constants below mirror the era
+// reference server LevelEventPacket table for this protocol. On 1.1.x the
+// break dig sound still rides EVENT_PARTICLE_DESTROY (2001) alongside the
+// particle.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -102,19 +103,44 @@ class CS_API LevelEventPacket : public DataPacket {
     // the constant is named CAULDRON_EXPLODE there, its only real user is
     // the explosion sound path).
     static constexpr int16_t EVENT_EXPLODE = 3501;
-    // Cauldron water interactions (the reference SplashSound /
-    // GraySplashSound): fill and take, playing random.splash variants.
+    // Cauldron interactions (the reference SplashSound / GraySplashSound):
+    // water fill and take play random.splash variants; the potion and dye
+    // events carry their color/state payloads.
+    static constexpr int16_t EVENT_CAULDRON_DYE_ARMOR = 3502;
+    static constexpr int16_t EVENT_CAULDRON_CLEAN_ARMOR = 3503;
+    static constexpr int16_t EVENT_CAULDRON_FILL_POTION = 3504;
+    static constexpr int16_t EVENT_CAULDRON_TAKE_POTION = 3505;
     static constexpr int16_t EVENT_CAULDRON_FILL_WATER = 3506;
     static constexpr int16_t EVENT_CAULDRON_TAKE_WATER = 3507;
+    static constexpr int16_t EVENT_CAULDRON_ADD_DYE = 3508;
+    // Block break progress start/stop (the hand-crack feedback).
+    static constexpr int16_t EVENT_BLOCK_START_BREAK = 3600;
+    static constexpr int16_t EVENT_BLOCK_STOP_BREAK = 3601;
+    // data = the wire value of SET_DATA; only the 0x4000 particle mask,
+    // EVENT_SET_DATA and EVENT_PLAYERS_SLEEPING take a raw payload.
+    static constexpr int16_t EVENT_SET_DATA = 4000;
+    static constexpr int16_t EVENT_PLAYERS_SLEEPING = 9800;
     // ---- Particle event ids (the reference server LevelEventPacket::EVENT_PARTICLE_*) ----
+    static constexpr int16_t EVENT_PARTICLE_SHOOT = 2000;          // arrow/bow trail hit
     static constexpr int16_t EVENT_PARTICLE_DESTROY = 2001; // break particle + sound
     // Splash potion shatter: this single event makes the 0.15.10 client play
     // the glass smash sound and draw the colored splash swirl at the position.
     // data = ARGB with a full alpha byte (0xFF000000 | RGB).
     static constexpr int16_t EVENT_PARTICLE_SPLASH = 2002;
+    // Enderman despawn puff (teleport/eye submit).
+    static constexpr int16_t EVENT_PARTICLE_EYE_DESPAWN = 2003;
+    // Mobile mob spawn particle (data = entity type id).
+    static constexpr int16_t EVENT_PARTICLE_SPAWN = 2004;
+    static constexpr int16_t EVENT_GUARDIAN_CURSE = 2006;          // elder guardian hit
+    static constexpr int16_t EVENT_PARTICLE_BLOCK_FORCE_FIELD = 2008;
+    static constexpr int16_t EVENT_PARTICLE_PROJECTILE_HIT = 2009;
+    static constexpr int16_t EVENT_PARTICLE_ENDERMAN_TELEPORT = 2013;
+    // Punch-block particle: data packs block id (low byte) + face id.
+    static constexpr int16_t EVENT_PARTICLE_PUNCH_BLOCK = 2014;
     // Generic particle events: evid = EVENT_ADD_PARTICLE_MASK | type, with
-    // the type in the low 12 bits (protocol 84 — e.g. critical particles
-    // are 0x4000 | 2). data carries the particle payload (scale / color).
+    // the type in the low 12 bits (see world/particle/ParticleId.h — e.g.
+    // critical particles are 0x4000 | 2). data carries the particle
+    // payload (scale / color).
     static constexpr int16_t EVENT_ADD_PARTICLE_MASK = 0x4000;
     // ---- Weather event ids (the reference implementation LevelEventPacket, MCPE 0.15.10) ----
     // NOTE: on protocol 84 START_THUNDER is 3002 and STOP_RAIN is 3003 —
@@ -130,6 +156,8 @@ class CS_API LevelEventPacket : public DataPacket {
     static constexpr int16_t EVENT_START_THUNDER = 3002;
     static constexpr int16_t EVENT_STOP_RAIN = 3003;
     static constexpr int16_t EVENT_STOP_THUNDER = 3004;
+    // Pause overlay: data 1 pauses the client game, 0 resumes.
+    static constexpr int16_t EVENT_PAUSE_GAME = 3005;
 
     int16_t evid = 0;
     float x = 0, y = 0, z = 0;
