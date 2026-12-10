@@ -409,7 +409,11 @@ class CS_API Player : public IPlayer,
     void sendSlot(int slot);
 
     // Saves player NBT and inventory data.
-    void saveData();
+    // Serializes the player NBT and hands the file to the server's data
+    // path. With @p async the gzip pass and the write run on a worker
+    // thread (the periodic autosave path); synchronous callers (quit,
+    // shutdown) keep the on-disk-before-return guarantee.
+    void saveData(bool async = false);
 
     // Checks whether the player tracks a given chunk.
     bool isTrackingChunk(int32_t cx, int32_t cz) const;

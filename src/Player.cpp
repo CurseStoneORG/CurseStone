@@ -611,7 +611,7 @@ void Player::setGamemode(int gm) {
 }
 
 // Save player NBT and inventory data.
-void Player::saveData() {
+void Player::saveData(bool async) {
     if (!srv_ || cfg_.username.empty())
         return;
     if (!named_tag_) {
@@ -773,7 +773,7 @@ void Player::saveData() {
     if (cursestone::nbt::set(root, "Inventory", inv_list.get()))
         inv_list.release();
 
-    srv_->saveOfflinePlayerData(cfg_.username, named_tag_);
+    srv_->saveOfflinePlayerData(cfg_.username, named_tag_, async);
     if (srv_->debugMode()) {
         utils::MainLogger::get().info("[SAVE] Player " + cfg_.username + " data saved.");
     }

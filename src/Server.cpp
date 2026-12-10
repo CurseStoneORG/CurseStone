@@ -65,6 +65,7 @@
 #include "world/performance/SaveProfiler.h"
 #include "scheduler/ServerScheduler.h"
 #include "scheduler/CallbackTask.h"
+#include "scheduler/PlayerSaveTask.h"
 #include "world/World.h"
 #include "world/ChunkManager.h"
 #include "world/format/WorldProviderManager.h"
@@ -1325,12 +1326,14 @@ void Server::tick() {
     if (network_)
         network_->tick();
 
-    // Save player data and drain dirty chunks incrementally.
+    // Save player data and drain dirty chunks incrementally. The player
+    // files (gzip + write) ride the worker pool — the periodic autosave
+    // puts nothing blocking on this thread.
     if (autosave_ticks_ > 0 && currentTick_ % autosave_ticks_ == 0) {
         const auto& psnap = playersSnapshotRef();
         for (auto& p : psnap) {
             if (p)
-                p->saveData(); // Save player NBT data.
+                p->saveData(true); // Save player NBT data.
         }
         // An autosave does not interrupt a manual save already in flight:
         // the drain is shared, the manual requester still gets its
@@ -1621,7 +1624,7 @@ void Server::requestFullSave(const std::string& requester) {
     const auto& snap = playersSnapshotRef();
     for (auto& p : snap) {
         if (p)
-            p->saveData();
+            p->saveData(true);
     }
 
     if (autosave_draining_) {
@@ -2258,8 +2261,27 @@ int Server::broadcast(const std::string& message, const std::string& /*permissio
     return 0;
 }
 
-void Server::saveOfflinePlayerData(const std::string& name, NbtPtr nbt, bool /*async*/) {
-    saveOfflinePlayerData(name, nbt);
+void Server::saveOfflinePlayerData(const std::string& name, NbtPtr nbt, bool async) {
+    if (!async) {
+        saveOfflinePlayerData(name, nbt);
+        return;
+    }
+    if (!nbt)
+        return;
+    // The tree is serialized on the calling (main) thread — the player
+    // mutates it again right after this returns — and the gzip pass plus
+    // the file write ride the worker pool, so a periodic autosave never
+    // puts either on the game thread.
+    ensurePlayersDir(dataPath_);
+    std::string path = dataPath_ + "/players/" + name + ".dat";
+    std::vector<uint8_t> bytes;
+    cursestone::nbt::write(nbt.get(), /*little_endian=*/false, bytes);
+    if (bytes.empty()) {
+        utils::MainLogger::get().warn("Failed to serialize NBT for " + name);
+        return;
+    }
+    scheduler::ServerScheduler::get().scheduleAsync(
+        std::make_shared<scheduler::PlayerSaveTask>(path, std::move(bytes)));
 }
 
 void Server::titleTick() {
