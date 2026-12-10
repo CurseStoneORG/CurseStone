@@ -188,10 +188,13 @@ static inline void mcp_binary_write_f64_le(void* p, double v) {
 
 // ---- Unsigned VarInt / VarLong (LEB128-style) ----
 // MCPE protocol uses these for sub-packet lengths and entity IDs.
+// The loop condition must test the REMAINING value, not the low byte's
+// high bit: values like 51976 (0xCB08) have a clear bit 7 in their low
+// byte, and testing (v & 0x80) emitted a single truncated byte for them.
 static inline size_t mcp_varint_write_u32(uint8_t* out, uint32_t v) {
     size_t i = 0;
-    while ((v & 0x80) != 0) {
-        out[i++] = (uint8_t)((v & 0x7F) | 0x80);
+    while (v >= 0x80) {
+        out[i++] = (uint8_t)(v | 0x80);
         v >>= 7;
     }
     out[i++] = (uint8_t)v;
@@ -199,8 +202,8 @@ static inline size_t mcp_varint_write_u32(uint8_t* out, uint32_t v) {
 }
 static inline size_t mcp_varint_write_u64(uint8_t* out, uint64_t v) {
     size_t i = 0;
-    while ((v & 0x80) != 0) {
-        out[i++] = (uint8_t)((v & 0x7F) | 0x80);
+    while (v >= 0x80) {
+        out[i++] = (uint8_t)(v | 0x80);
         v >>= 7;
     }
     out[i++] = (uint8_t)v;
