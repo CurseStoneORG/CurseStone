@@ -271,6 +271,7 @@ bool Server::loadConfig() {
     debug_mode_ = readBool(adv, "settings.debug-mode", false);
     (void)readBool(adv, "settings.advanced-log", false);
     mcp_debug_mode_set(debug_mode_); // C-shared flag (utils/DebugFlag.h)
+    client_debug_ = readBool(adv, "settings.client-debug", false);
     keep_inventory_ = readBool(adv, "gameplay.keep-inventory", false);
     // Optional packet hooks (F6): OFF by default; an operator must
     // enable them explicitly before any plugin can sniff packets.
@@ -327,6 +328,9 @@ bool Server::loadConfig() {
     utils::MainLogger::get().debug(
         "Debug mode: " + std::string(debug_mode_ ? "enabled" : "disabled") +
         " (settings.debug-mode in cursestone.yml)");
+    utils::MainLogger::get().debug(
+        "Client debug: " + std::string(client_debug_ ? "on" : "off") +
+        " (settings.client-debug in cursestone.yml)");
     utils::MainLogger::get().debug("Server port: " + std::to_string(port_));
     utils::MainLogger::get().debug("Server IP: " + ip_);
     utils::MainLogger::get().debug("MOTD: " + motd_);

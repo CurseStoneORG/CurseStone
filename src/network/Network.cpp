@@ -209,6 +209,12 @@ void Network::dispatchSingle(const std::string& ip, uint16_t port, const uint8_t
     // Per-client inbound forensics: record BEFORE decode so malformed
     // frames — the interesting ones — still appear in a client-loss tail.
     player_sp->recordInboundWire(pid, len);
+    // Client-debug: full per-packet wire log for the operator
+    // (settings.client-debug).
+    if (server_->clientDebug())
+        utils::MainLogger::get().debug(
+            std::string("[CLIENT-DEBUG] <- ") + ip + " " +
+            protocol::packetName(pid) + " " + std::to_string(len) + " B");
     player_sp->handleDataPacket(*pkt);
 }
 

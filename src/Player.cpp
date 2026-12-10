@@ -468,9 +468,13 @@ void Player::handleClientLost(const std::string& reason) {
            << " in\n"
            << "Last outbound:  " << out_summary << "\n"
            << "\n--- Outbound tail (what THIS client received last) ---\n"
-           << net_trace_.renderOutboundTail(32)
+           << net_trace_.renderOutboundTail(srv_ && srv_->clientDebug()
+                                                ? diagnostics::PacketForensics::kOutCapacity
+                                                : 32)
            << "\n--- Inbound tail (what the client last managed to send) ---\n"
-           << net_trace_.renderInboundTail(8)
+           << net_trace_.renderInboundTail(srv_ && srv_->clientDebug()
+                                               ? diagnostics::PacketForensics::kInCapacity
+                                               : 8)
            << "\n--- Server context ---\n"
            << diags.renderContext()
            << "\n--- Players online ---\n"

@@ -303,6 +303,12 @@ class CS_API Server {
     bool debugMode() const {
         return debug_mode_;
     }
+    // Per-client wire tracing (settings.client-debug in cursestone.yml,
+    // default false). Renders the [CLIENT-DEBUG] send/receive log for every
+    // session packet and widens the wire tails in the client-loss report.
+    bool clientDebug() const {
+        return client_debug_;
+    }
     const std::string& ip() const {
         return ip_;
     }
@@ -533,6 +539,8 @@ class CS_API Server {
     // Master switch for every debug/diagnostic console line
     // (settings.debug-mode in cursestone.yml, default false).
     bool debug_mode_ = false;
+    // Per-client wire tracing (settings.client-debug, default false).
+    bool client_debug_ = false;
 
     // Fire spread and Nether portal behavior.
     bool fire_spread_enabled_ = true;

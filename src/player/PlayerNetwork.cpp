@@ -200,6 +200,13 @@ void Player::sendEncodedBodyOnStream(std::vector<uint8_t> body, uint8_t pid,
     // dump replays). 16-byte preview copy, no allocation.
     net_trace_.recordOut(pid, payload, payload_len,
                          resolved != network::WireStream::Unordered);
+    // Client-debug: full per-packet wire log for the operator
+    // (settings.client-debug).
+    if (srv_ && srv_->clientDebug())
+        utils::MainLogger::get().debug(
+            std::string("[CLIENT-DEBUG] -> ") + cfg_.username + " " +
+            network::protocol::packetName(pid) + " " + std::to_string(payload_len) + " B" +
+            (resolved != network::WireStream::Unordered ? " ordered" : " unordered"));
 
     // Record the outgoing packet in Workbench.
     WorkbenchManager::get().onPacketOut(cfg_.username, pid, 0);
