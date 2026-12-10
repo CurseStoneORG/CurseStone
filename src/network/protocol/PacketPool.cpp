@@ -37,6 +37,8 @@
 #include "TextPacket.h"
 #include "SetTimePacket.h"
 #include "StartGamePacket.h"
+#include "PlaySoundPacket.h"
+#include "SetTitlePacket.h"
 #include "AddPlayerPacket.h"
 #include "RemoveEntityPacket.h"
 #include "MoveEntityPacket.h"
@@ -171,6 +173,10 @@ std::unique_ptr<DataPacket> PacketPool::create(uint8_t pid) const {
         return std::make_unique<AvailableCommandsPacket>();
     case COMMAND_STEP_PACKET:
         return std::make_unique<CommandStepPacket>();
+    case PLAY_SOUND_PACKET:
+        return std::make_unique<PlaySoundPacket>();
+    case SET_TITLE_PACKET:
+        return std::make_unique<SetTitlePacket>();
     default:
         // Unknown packet — return nullptr so callers can log + skip.
         return nullptr;

@@ -650,6 +650,21 @@ class CS_API Player : public IPlayer,
     // --- Chat and messaging ---
     void sendPopup(const std::string& msg);
     void sendTip(const std::string& msg);
+    // --- Titles (the 1.1.x SetTitlePacket channel, the reference
+    // Player::addTitle / addActionBarMessage / removeTitles /
+    // setTitleDuration surface) ---
+    // sendTitle shows the big title with an optional subtitle; negative
+    // durations keep the client-side defaults.
+    void sendTitle(const std::string& title, const std::string& subtitle = "",
+                   int fadeIn = -1, int stay = -1, int fadeOut = -1);
+    // addActionBarMessage shows small text above the hotbar.
+    void addActionBarMessage(const std::string& msg);
+    // removeTitles hides every title layer on the client's screen.
+    void removeTitles();
+    // setTitleDuration sets the title fade-in/stay/fade-out times in
+    // ticks; negative values keep the client defaults (no packet is sent
+    // unless every duration is non-negative).
+    void setTitleDuration(int fadeIn, int stay, int fadeOut);
     // Sends a raw lang key with positional parameters as a TYPE_TRANSLATION
     // text packet. The client resolves the key in its own language table and
     // substitutes the %1$s..%9$s placeholders, so every player reads the
@@ -1001,6 +1016,10 @@ class CS_API Player : public IPlayer,
   private:
     // Sends one MobEffectPacket (self eid=0 + same-world viewers).
     void sendEffectPacket(const entity::Effect& e, uint8_t eventId);
+    // One text layer of the title channel (title, subtitle, action bar,
+    // or a clear/reset whose text stays empty); the fade durations ride
+    // only the TYPE_TIMES packet.
+    void sendTitleText(const std::string& text, int32_t type);
     // Recomputes the blended effect tint and broadcasts it as
     // DATA_POTION_COLOR / DATA_POTION_AMBIENT metadata to same-world
     // viewers (the reference Entity::recalculateEffectColor).

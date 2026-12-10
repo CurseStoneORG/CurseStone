@@ -30,6 +30,7 @@
 #include "network/protocol/DataPacket.h"
 #include "network/protocol/BatchPacket.h"
 #include "network/protocol/TextPacket.h"
+#include "network/protocol/SetTitlePacket.h"
 #include "network/protocol/LoginPacket.h"
 #include "network/protocol/PlayStatusPacket.h"
 #include "network/protocol/MovePlayerPacket.h"
@@ -996,6 +997,51 @@ void Player::sendTip(const std::string& msg) {
     auto pk = std::make_shared<network::protocol::TextPacket>();
     pk->type = network::protocol::TextPacket::TYPE_TIP;
     pk->message = msg;
+    sendPacket(pk);
+}
+
+// ----- Titles (the 1.1.x SetTitlePacket channel, the reference
+// Player::addTitle / addActionBarMessage / removeTitles /
+// setTitleDuration surface) -----
+
+void Player::sendTitle(const std::string& title, const std::string& subtitle,
+                       int fadeIn, int stay, int fadeOut) {
+    // The duration packet rides first, then the subtitle, then the title
+    // itself — the reference sendTitle order.
+    setTitleDuration(fadeIn, stay, fadeOut);
+    if (!subtitle.empty())
+        sendTitleText(subtitle, network::protocol::SetTitlePacket::TYPE_SUB_TITLE);
+    sendTitleText(title, network::protocol::SetTitlePacket::TYPE_TITLE);
+}
+
+void Player::addActionBarMessage(const std::string& msg) {
+    sendTitleText(msg, network::protocol::SetTitlePacket::TYPE_ACTION_BAR);
+}
+
+void Player::removeTitles() {
+    sendTitleText("", network::protocol::SetTitlePacket::TYPE_CLEAR);
+}
+
+void Player::setTitleDuration(int fadeIn, int stay, int fadeOut) {
+    // Negative values keep the client-side defaults; the reference skips
+    // the packet entirely unless every duration is non-negative.
+    if (fadeIn < 0 || stay < 0 || fadeOut < 0)
+        return;
+    auto pk = std::make_shared<network::protocol::SetTitlePacket>();
+    pk->type = network::protocol::SetTitlePacket::TYPE_TIMES;
+    pk->fadeInDuration = fadeIn;
+    pk->duration = stay;
+    pk->fadeOutDuration = fadeOut;
+    sendPacket(pk);
+}
+
+// One text layer of the title channel (title, subtitle, action bar, or a
+// clear/reset whose text stays empty); the fade durations ride only the
+// TYPE_TIMES packet.
+void Player::sendTitleText(const std::string& text, int32_t type) {
+    auto pk = std::make_shared<network::protocol::SetTitlePacket>();
+    pk->type = type;
+    pk->title = text;
     sendPacket(pk);
 }
 

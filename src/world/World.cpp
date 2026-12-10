@@ -61,6 +61,7 @@
 #include "item/ItemConstants.h"
 #include "network/protocol/LevelEventPacket.h"
 #include "network/protocol/LevelSoundEventPacket.h"
+#include "network/protocol/PlaySoundPacket.h"
 #include "world/sound/Sound.h"
 #include "world/sound/SoundCatalog.h"
 #include "world/sound/TNTPrimeSound.h"
@@ -6935,10 +6936,21 @@ void World::spawnLightning(double x, double y, double z, bool withFire) {
     exp->y = (float)y;
     exp->z = (float)z;
     exp->radius = 10.0f;
+    // The strike's thunder has no LevelEventPacket event id on the 1.1.x
+    // wire — it plays through the named-sound channel (the era reference
+    // Lightning broadcast: "ambient.weather.lightning.impact").
+    auto thunder = std::make_shared<network::protocol::PlaySoundPacket>();
+    thunder->sound = "ambient.weather.lightning.impact";
+    thunder->x = (float)x;
+    thunder->y = (float)y;
+    thunder->z = (float)z;
+    thunder->volume = 500.0f;
+    thunder->pitch = 1.0f;
     for (auto& p : Server::getInstance().playersSnapshotRef()) {
         if (p && p->spawned() && p->getWorld() == this) {
             p->sendPacket(add);
             p->sendPacket(exp);
+            p->sendPacket(thunder);
         }
     }
 
