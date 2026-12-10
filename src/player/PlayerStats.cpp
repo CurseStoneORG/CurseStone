@@ -104,6 +104,18 @@ void Player::sendAllAttributes() {
     h.value = health();
     h.defaultValue = 20.0f;
     pk->entries.push_back(h);
+    // The 1.1.x client derives the local player's walk/sprint speed from
+    // this attribute; a spawn sync without it leaves the client's speed
+    // state unseeded by the server (the era reference sends it on every
+    // spawn sync). Effect multipliers ride their own packet via
+    // sendMovementSpeedAttribute().
+    network::protocol::UpdateAttributesPacket::Entry m;
+    m.name = "generic.movementSpeed";
+    m.min = 0.0f;
+    m.max = 340282346638528859811704183484516925440.0f;
+    m.value = movement_speed_base_;
+    m.defaultValue = 0.1f;
+    pk->entries.push_back(m);
     network::protocol::UpdateAttributesPacket::Entry f;
     f.name = "player.hunger";
     f.min = 0.0f;
