@@ -66,6 +66,12 @@ class CS_API CommandMap {
     virtual std::vector<Command*> allCommands() const {
         return {};
     }
+    // Alias names that resolve to the given command (its first word, with
+    // any fixed-argument tail ignored). The 1.1.x client autocomplete and
+    // command registry read them from the command's JSON "aliases" array.
+    virtual std::vector<std::string> aliasesOf(const std::string& /*name*/) const {
+        return {};
+    }
     // Removes every command whose Command::owner() == owner (a plugin's
     // LuaCommand objects, right before /plugins reload destroys their
     // lua_State) and every alias the owner registered. Returns how many

@@ -746,12 +746,19 @@ void Player::sendCommandData() {
         if (!first)
             json += ',';
         first = false;
-        json += '"' + escapeJson(cmd->name()) + "\":{\"versions\":[{\"aliases\":[],"
-                "\"description\":\"" +
+        std::string aliasList = "[";
+        for (const auto& alias : srv_->getCommandMap()->aliasesOf(cmd->name())) {
+            if (aliasList.size() > 1)
+                aliasList += ',';
+            aliasList += '"' + escapeJson(alias) + '"';
+        }
+        aliasList += ']';
+        json += '"' + escapeJson(cmd->name()) + "\":{\"versions\":[{\"aliases\":" + aliasList +
+                ",\"description\":\"" +
                 escapeJson(cmd->description()) +
                 "\",\"overloads\":{\"default\":{\"input\":{\"parameters\":["
                 "{\"name\":\"args\",\"type\":\"rawtext\",\"optional\":true}]},"
-                "\"output\":{}}},\"permission\":\"any\"}]}}";
+                "\"output\":{}}},\"permission\":\"any\"}]}";
     }
     json += '}';
     auto pk = std::make_shared<network::protocol::AvailableCommandsPacket>();

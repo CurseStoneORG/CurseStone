@@ -185,6 +185,19 @@ std::vector<Command*> SimpleCommandMap::allCommands() const {
         out.push_back(cmd.get());
     return out;
 }
+
+std::vector<std::string> SimpleCommandMap::aliasesOf(const std::string& name) const {
+    const std::string n = utils::toLower(name);
+    std::vector<std::string> out;
+    for (const auto& [alias, entry] : aliases_) {
+        // A registered alias targets "name" plus an optional fixed-argument
+        // tail; the command name itself is the first word.
+        const size_t sp = entry.target.find(' ');
+        if ((sp == std::string::npos ? entry.target : entry.target.substr(0, sp)) == n)
+            out.push_back(alias);
+    }
+    return out;
+}
 size_t SimpleCommandMap::unregisterByOwner(void* owner) {
     size_t removed = 0;
     for (auto it = commands_.begin(); it != commands_.end();) {

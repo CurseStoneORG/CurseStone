@@ -62,6 +62,7 @@ class CS_API SimpleCommandMap : public CommandMap {
     bool dispatch(CommandSender* sender, const std::string& cmd_line) override;
     Command* getCommand(const std::string& name) const override;
     std::vector<Command*> allCommands() const override;
+    std::vector<std::string> aliasesOf(const std::string& name) const override;
     // Borra todos los comandos cuyo Command::owner() == owner (los
     // LuaCommand de un plugin, antes de que /plugins reload destruya su
     // lua_State) y tambien sus alias. Si un comando borrado habia pisado
