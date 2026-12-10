@@ -87,7 +87,7 @@ namespace cursestone {
 namespace {
 
 // Reads one double/float out of an NBT list; missing/out-of-range/
-// wrong-type elements come back as the fallback so a truncated Genisys
+// wrong-type elements come back as the fallback so a truncated legacy
 // list still decodes into the sanity clamps instead of crashing.
 double listDouble(const nbt::Tag* list, size_t index, double fallback) {
     if (!list || nbt::type_of(list) != nbt::TAG_LIST || index >= nbt::size(list))
@@ -278,9 +278,9 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
             air_ticks_ = cursestone::nbt::get_short(named_tag_.get(), "Air", (int16_t)300);
             if (air_ticks_ < 0 || air_ticks_ > 300)
                 air_ticks_ = 300;
-            // Genisys-era experience keys (lifetime total + level). That
+            // legacy-era experience keys (lifetime total + level). That
             // layout has no progress tag, so the bar fill is re-derived
-            // from the same cumulative level-cost curve Genisys uses; the
+            // from the same cumulative level-cost curve the era reference uses; the
             // break keeps the sum bounded for hostile files. Files without
             // these keys keep the legacy XpLevel/XpP/XpTotal reading.
             int64_t experience = cursestone::nbt::get_long(named_tag_.get(), "Experience", -1);
@@ -310,7 +310,7 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
                 if (xp_total_ < 0)
                     xp_total_ = 0;
             }
-            // Restore the Genisys entity-state tags: burn time, fall
+            // Restore the legacy entity-state tags: burn time, fall
             // distance, and the last client-reported ground state.
             fire_ticks_ = cursestone::nbt::get_short(named_tag_.get(), "Fire", 0);
             if (fire_ticks_ < 0)
@@ -341,7 +341,7 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
             }
 
             // Restore the last position or use the saved spawn. The
-            // Genisys layout carries Pos/Rotation lists; the scalar PosX
+            // the legacy layout carries Pos/Rotation lists; the scalar PosX
             // keys stay as the legacy fallback.
             bool pos_restored = false;
             {
@@ -421,7 +421,7 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
             if (inv_tag && cursestone::nbt::type_of(inv_tag) == cursestone::nbt::TAG_LIST) {
                 int loaded = 0;
 
-                // TrueSlot on any entry marks the Genisys layout; legacy
+                // TrueSlot on any entry marks the legacy layout; legacy
                 // CurseStone files never carry that tag.
                 bool genisys_layout = false;
                 for (size_t i = 0, n = cursestone::nbt::size(inv_tag); i < n; ++i) {
@@ -452,11 +452,11 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
 
                     if (genisys_layout) {
                         if (nbt_slot >= 9 && nbt_slot <= 44) {
-                            // Genisys normal-entry range: entry 9+k holds
+                            // legacy normal-entry range: entry 9+k holds
                             // inventory slot k.
                             dest_slot = nbt_slot - 9;
                         } else if (nbt_slot >= 100 && nbt_slot <= 103) {
-                            // Map Genisys armor entries to inventory slots.
+                            // Map legacy armor entries to inventory slots.
                             dest_slot = inventory::PlayerInventory::ARMOR_OFFSET + (nbt_slot - 100);
                         }
                         // Hotbar link entries (0-8) repeat items the

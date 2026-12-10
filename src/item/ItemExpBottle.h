@@ -24,7 +24,7 @@
 // in the 0.15.10 binary). Throwing spawns entity type 68 (type id 0x44,
 // ExperiencePotion::getEntityTypeId) which shatters into 3..10 XP split
 // into canonical orbs. Vanilla stack size: the binary registers it through
-// the plain Item base (no maxStackSize override) — 64, matching Genisys.
+// the plain Item base (no maxStackSize override) — 64, matching the era reference.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "Item.h"

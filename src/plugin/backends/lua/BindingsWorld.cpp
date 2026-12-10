@@ -123,9 +123,9 @@
 //                                      SetEntityDataPacket resyncs the
 //                                      viewers (true/false).
 //   world.setFloatingTextTitle(id,t)   replaces only the title line (the
-//                                      Genisys setTitle; true/false).
+//                                      era setTitle; true/false).
 //   world.setFloatingTextBody(id,t)    replaces only the body lines (the
-//                                      Genisys setText; true/false).
+//                                      era setText; true/false).
 //   world.setFloatingTextVisible(id,b) hides (b=false: one Remove to the
 //                                      viewers) or shows (b=true: re-arm
 //                                      now) a text (true/false).
@@ -708,7 +708,7 @@ int world_setfloatingtext(lua_State* L) {
     return 1;
 }
 
-// Genisys-style single-field re-text helpers share the same lookup +
+// era-style single-field re-text helpers share the same lookup +
 // boolean reply shape; the class-level clamps (title 128, pair 512 chars)
 // apply inside.
 int world_setfloatingtexttitle(lua_State* L) {

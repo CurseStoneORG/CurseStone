@@ -797,7 +797,7 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // fake player whose nametag is the whole text. The carrier spawns
     // through AddPlayerPacket + SetEntityDataPacket (invisible flag,
     // nametag, NoAI) and leaves through one RemoveEntityPacket; the
-    // Genisys-style title line and every '\n' body line ride on that
+    // era-style title line and every '\n' body line ride on that
     // single nametag and the client stacks the lines itself, so a text
     // costs one entity and one fixed spawn pair no matter how many lines
     // it carries.
@@ -818,7 +818,7 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // threshold, and a world without floating texts pays nothing.
     //
     // @p text may contain '\n' to split into title + body lines (the
-    // Genisys tag pair). Returns the entity id (the carrier), or -1 when
+    // era tag pair). Returns the entity id (the carrier), or -1 when
     // the per-world cap is reached. @p ttlTicks > 0 despawns
     // automatically after that many ticks; 0 keeps it until
     // removeFloatingText() (ids do not survive restarts).
@@ -831,7 +831,7 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // the first line is the title, the rest the body); the change
     // reaches the wire as one SetEntityDataPacket. Unknown ids fail.
     bool setFloatingText(int64_t id, std::string text);
-    // Genisys-style single-field re-texts; each costs at most one
+    // era-style single-field re-texts; each costs at most one
     // SetEntityDataPacket. Unknown ids fail.
     bool setFloatingTextTitle(int64_t id, std::string title);
     bool setFloatingTextBody(int64_t id, std::string body);

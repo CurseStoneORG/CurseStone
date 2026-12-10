@@ -22,7 +22,7 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// FloatingText — the Genisys-style floating text from a native plugin.
+// FloatingText — the era-style floating text from a native plugin.
 //
 //   sh build.sh examples/FloatingText.cpp -o FloatingText.so
 //   build.bat examples\FloatingText.cpp -o FloatingText.dll

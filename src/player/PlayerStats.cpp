@@ -489,7 +489,7 @@ void Player::onAbsorptionChanged() {
 
 // The hunger effect drains one food point per occurrence on the 40>>amp
 // interval (Effect::canTick), matching the era reference Effect::applyEffect
-// for HUNGER in Genisys 0.15.0 (setFood(getFood() - 1)).
+// for HUNGER in getFood(getFood() - 1)).
 void Player::onHungerEffectTick(int amplifier) {
     (void)amplifier;
     if (foodLevel() > 0)

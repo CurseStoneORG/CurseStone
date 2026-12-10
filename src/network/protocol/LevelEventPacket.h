@@ -51,13 +51,13 @@ class CS_API LevelEventPacket : public DataPacket {
     }
 
     // ---- Sound event ids (the reference server LevelEventPacket::EVENT_SOUND_*) ----
-    // The 1000..1051 range is the reference sound-event set (Genisys
+    // The 1000..1051 range is the reference sound-event set (the era reference
     // LevelEventPacket); the 0.15.10 client routes all of them through
     // Level::handleLevelEvent -> its LevelListeners (verified in the
     // 0.15.10 binary: the packet handler special-cases only the 0x4000
     // particle mask, EVENT_SET_DATA 4000 and EVENT_PLAYERS_SLEEPING 9800).
     static constexpr int16_t EVENT_SOUND_CLICK = 1000;             // random.click (UI / generic click)
-    static constexpr int16_t EVENT_SOUND_CLICK_FAIL = 1001;        // click variant (the reference PopSound id on Genisys)
+    static constexpr int16_t EVENT_SOUND_CLICK_FAIL = 1001;        // click variant (the reference PopSound id)
     static constexpr int16_t EVENT_SOUND_SHOOT = 1002;             // bow release (the reference server LaunchSound)
     // Door open/close (the reference server level/sound/DoorSound: EVENT_SOUND_DOOR).
     // Sent as a LevelEventPacket at the door block position; data = pitch*1000
@@ -95,10 +95,10 @@ class CS_API LevelEventPacket : public DataPacket {
     // Block place: data = the placed block id (the wire sound resolves
     // from the block, like the dig sound of event 2001).
     static constexpr int16_t EVENT_SOUND_BLOCK_PLACE = 1052;
-    // Redstone button/lever trigger: the in-world click (Genisys
+    // Redstone button/lever trigger: the in-world click (the era reference
     // ButtonClickSound). data = 6 is the reference button payload.
     static constexpr int16_t EVENT_REDSTONE_TRIGGER = 3500;
-    // Explosion blast sound at the detonation point (Genisys ExplodeSound;
+    // Explosion blast sound at the detonation point (era ExplodeSound;
     // the constant is named CAULDRON_EXPLODE there, its only real user is
     // the explosion sound path).
     static constexpr int16_t EVENT_EXPLODE = 3501;

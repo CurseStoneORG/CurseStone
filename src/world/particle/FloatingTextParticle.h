@@ -26,7 +26,7 @@
 // floating text is one invisible fake player: the carrier spawns through
 // AddPlayerPacket and takes its wire face from a SetEntityDataPacket
 // (invisible flag, nametag, NoAI) — the same two-packet spawn every real
-// player of this server uses. The text model is the Genisys tag pair:
+// player of this server uses. The text model is the era tag pair:
 // a TITLE line riding the carrier username plus a BODY the client stacks
 // below it, so a text costs one entity and one fixed spawn pair no matter
 // how many lines it carries.
@@ -78,7 +78,7 @@ namespace cursestone::world::particle {
  *        client-side fake player, owned by the world like every other
  *        particle.
  *
- * The text model is the Genisys tag pair: @p title is the top line (the
+ * The text model is the era tag pair: @p title is the top line (the
  * carrier username on the wire) and @p text is the body, whose '\n' lines
  * the client stacks below the title. The class tracks which players
  * currently render the text and reconciles that set with the chunk-based
@@ -145,13 +145,13 @@ class CS_API FloatingTextParticle {
     /// @brief The full wire nametag: title on top, body below.
     std::string combinedText() const;
 
-    /// @brief The Genisys title/text pair in one wire write: rebuilds the
+    /// @brief The era title/text pair in one wire write: rebuilds the
     ///        cached face and resyncs the viewers with one
     ///        SetEntityDataPacket. Zero packets when nothing changed.
     void setContent(std::string title, std::string body);
-    /// @brief Replaces the body lines only (the Genisys setText).
+    /// @brief Replaces the body lines only (the era setText).
     void setText(std::string body);
-    /// @brief Replaces the title line only (the Genisys setTitle).
+    /// @brief Replaces the title line only (the era setTitle).
     void setTitle(std::string title);
 
     /// @brief Whether the text currently renders (visibility toggle).
@@ -255,7 +255,7 @@ class CS_API FloatingTextParticle {
     // cache key, and a deterministic id-shaped value keeps every carrier
     // distinct without an RNG dependency.
     std::array<uint8_t, 16> uuid_;
-    // The Genisys tag pair: title = top line (carrier username on the
+    // The era tag pair: title = top line (carrier username on the
     // wire), body = the lines the client stacks under it.
     std::string title_;
     std::string body_;

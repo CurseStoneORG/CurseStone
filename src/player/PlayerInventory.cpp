@@ -485,7 +485,7 @@ void Player::handleDropItem(network::protocol::DropItemPacket& pk) {
     }
 
     // Throw the item forward with a short pickup delay. The era reference
-    // (Genisys 0.15.0 Player.php:3235-3237) throws with the look direction
+    // (the 0.15 era reference Player.php:3235-3237) throws with the look direction
     // times 0.4 and a 40-tick delay; the binary only pins the default
     // (motionless) ItemEntity motion, so the reference value governs here.
     const double kMUL = 0.4;

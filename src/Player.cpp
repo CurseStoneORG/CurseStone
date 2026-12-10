@@ -628,7 +628,7 @@ void Player::saveData() {
     cursestone::nbt::set_double(root, "PosZ", pos_.z);
     cursestone::nbt::set_float(root, "Yaw", yaw_);
     cursestone::nbt::set_float(root, "Pitch", pitch_);
-    // Genisys-era layout keys. Pos/Motion are double lists and Rotation a
+    // legacy-era layout keys. Pos/Motion are double lists and Rotation a
     // float list; the scalar PosX/Yaw keys above stay so files remain
     // readable by the previous server builds.
     cursestone::nbt::Tag* pos = new cursestone::nbt::ListTag("Pos", cursestone::nbt::TAG_DOUBLE);
@@ -650,7 +650,7 @@ void Player::saveData() {
                                (int16_t)(fire_ticks_ > 32767 ? 32767 : fire_ticks_));
     cursestone::nbt::set_byte(root, "OnGround", on_ground_fall_check_ ? 1 : 0);
     // Players are never granted invulnerability on this server, so the
-    // byte Genisys writes always carries 0.
+    // byte the era reference writes always carries 0.
     cursestone::nbt::set_byte(root, "Invulnerable", 0);
     cursestone::nbt::set_int(root, "playerGameType", cfg_.gamemode);
     cursestone::nbt::set_short(root, "Health", (int16_t)health());
@@ -684,7 +684,7 @@ void Player::saveData() {
     cursestone::nbt::set_int(root, "XpLevel", xp_level_);
     cursestone::nbt::set_float(root, "XpP", xp_progress_);
     cursestone::nbt::set_int(root, "XpTotal", xp_total_);
-    // Genisys-era experience keys: the lifetime total and the level.
+    // legacy-era experience keys: the lifetime total and the level.
     cursestone::nbt::set_long(root, "Experience", xp_total_);
     cursestone::nbt::set_long(root, "ExpLevel", xp_level_);
     cursestone::nbt::set_long(root, "RuntimeId", runtimeId());
@@ -701,7 +701,7 @@ void Player::saveData() {
     if (getWorld())
         cursestone::nbt::set_string(root, "Level", getWorld()->name().c_str());
     // Skin pair, written only when the client actually delivered one —
-    // the same condition Genisys uses for its Skin compound.
+    // the same condition the era reference uses for its Skin compound.
     if (!cfg_.skin_data.empty()) {
         cursestone::nbt::Tag* skin = new cursestone::nbt::CompoundTag("Skin");
         // Skin blobs are binary RGBA that usually start on a transparent
@@ -715,10 +715,10 @@ void Player::saveData() {
         cursestone::nbt::set(root, "Skin", skin);
     }
 
-    // Save the inventory in the Genisys layout: nine hotbar entries
+    // Save the inventory in the legacy layout: nine hotbar entries
     // (slots 0-8) carrying the TrueSlot link, the whole main inventory at
     // slots 9-44, and armor at slots 100-103. Files written this way load
-    // in Genisys-era servers unchanged.
+    // in legacy-era servers unchanged.
     utils::TagGuard inv_list(new cursestone::nbt::ListTag("Inventory", cursestone::nbt::TAG_COMPOUND));
     if (inv_list && inv_) {
         for (int hotbar = 0; hotbar < inventory::PLAYER_INV_HOTBAR_SIZE; ++hotbar) {
@@ -728,7 +728,7 @@ void Player::saveData() {
                 continue;
             cursestone::nbt::set_byte(entry.get(), "Slot", (int8_t)hotbar);
             if (it.isEmpty()) {
-                // Empty hotbar link in the Genisys empty-entry shape.
+                // Empty hotbar link in the legacy empty-entry shape.
                 cursestone::nbt::set_byte(entry.get(), "TrueSlot", -1);
                 cursestone::nbt::set_short(entry.get(), "id", 0);
                 cursestone::nbt::set_byte(entry.get(), "Count", 0);

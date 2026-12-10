@@ -1674,7 +1674,7 @@ class FloatingTextRemovalTask : public scheduler::Task {
     std::string world_name_; // Survives a world unload without dangling.
 };
 
-// Splits the legacy combined text into the Genisys tag pair: the first
+// Splits the legacy combined text into the era tag pair: the first
 // '\n' line is the title, the rest the body. A text without '\n' is pure
 // body (the carrier username falls back to it at wire time).
 void splitFloatingText(const std::string& text, std::string& title,
@@ -1731,7 +1731,7 @@ int64_t World::spawnFloatingText(double x, double y, double z, std::string text,
     splitFloatingText(text, title, body);
     const int64_t eid = Server::getInstance().allocateEid();
     auto ft = std::make_unique<particle::FloatingTextParticle>(eid, x, y, z);
-    // setContent() applies the Genisys pair before the first viewer is
+    // setContent() applies the era pair before the first viewer is
     // served, so the spawn face already carries the full tag.
     ft->setContent(std::move(title), std::move(body));
     ft->syncViewers(*this); // spawn to every player in render range now
@@ -5168,7 +5168,7 @@ void World::addExperienceBottle(ExperienceBottleEntity p) {
 // Thrown XP bottle tick: the same Throwable physics as the splash potion
 // but with the binary constants (gravity 0.05, drag 0.99 / 0.8 in water,
 // 1200 tick life). The break routes to Level::potionSplash (particles,
-// Genisys-era color) and spawns 3..10 XP split into canonical orbs
+// legacy-era color) and spawns 3..10 XP split into canonical orbs
 // (ExperiencePotion::onHit @ 0x00c1c0d0).
 void World::tickExperienceBottles(uint64_t current_tick) {
     std::vector<ExperienceBottleEntity*> snapshot;
@@ -5256,7 +5256,7 @@ void World::tickExperienceBottles(uint64_t current_tick) {
         p->taken = true;
 
         // Break effects: Level::potionSplash with the XP green (the exact
-        // Color global is unsymbolized in the binary — Genisys-era value).
+        // Color global is unsymbolized in the binary — legacy-era value).
         spawnSplashParticles((float)p->x, (float)p->y, (float)p->z, 0x2E5299u);
         // ExperiencePotion::onHit: spawnOrbs(region, hitPos, 3, 11, null) —
         // total = 3 + rand(8) → 3..10, split into canonical orbs.

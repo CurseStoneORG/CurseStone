@@ -36,7 +36,7 @@
 // of a yaw is (-sin(yaw), cos(yaw)). Verified in the 0.15.10 client
 // binary: Entity::moveRelative (0x00bd58bd) integrates pure-forward
 // motion as motX += -sin(yaw), motZ += cos(yaw) (the sinf/cosf PLT order
-// pins the signs), the same convention Genisys/0.15 servers use, and the
+// pins the signs), the same convention 0.15 era servers use, and the
 // era decompile's atan2(dz, dx) - 90 target-yaw formula produces exactly
 // this convention - yaw 0 faces +Z and yaw 270 faces +X. The first port
 // mirrored it ("90 = +X, (sin, cos)"), which made every walking mob
