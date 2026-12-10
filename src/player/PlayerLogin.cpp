@@ -899,6 +899,8 @@ void Player::doFirstSpawn() {
     settleJoinPosition();
 
     // Configure adventure settings and permissions (1.1.x bit layout).
+    // The auto-jump bit is part of the same word: the 1.1.x client only
+    // steps up single blocks when the server advertises it.
     {
         using AS = network::protocol::AdventureSettingsPacket;
         auto as = std::make_shared<network::protocol::AdventureSettingsPacket>();
@@ -909,6 +911,7 @@ void Player::doFirstSpawn() {
             flags |= AS::FLAG_WORLD_IMMUTABLE;
         }
 
+        flags |= AS::FLAG_AUTO_JUMP;
         flags |= AS::FLAG_NO_PVP;
         flags |= AS::FLAG_NO_PVM;
         flags |= AS::FLAG_NO_MVP;
@@ -1286,7 +1289,7 @@ void Player::sendFullEntityData(Player* viewer) {
     const int64_t nametagBits =
         getNameTag().empty() ? 0 : ((int64_t)1 << 14 | (int64_t)1 << 15);
     pose->entries.push_back(makePoseFlagEntry(sneaking_, sprinting_, bow_pose_active_,
-                                              isOnFire(), invisible_, nametagBits));
+                                              isOnFire(), invisible_, breathing_, nametagBits));
 
     network::protocol::SetEntityDataPacket::Entry air;
     air.index = network::protocol::SetEntityDataPacket::PROP_AIR;

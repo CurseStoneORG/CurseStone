@@ -74,6 +74,9 @@ class CS_API SetEntityDataPacket : public DataPacket {
     static constexpr uint8_t FLAG_BIT_SPRINTING = 3;
     static constexpr uint8_t FLAG_BIT_ACTION = 4;
     static constexpr uint8_t FLAG_BIT_INVISIBLE = 5;
+    // Cleared while the head is submerged without water breathing: on a
+    // player body this is what makes the 1.1.x client draw the oxygen bar.
+    static constexpr uint8_t FLAG_BIT_BREATHING = 33;
 
     // Generic entity properties (the 1.1.x Entity data table).
     static constexpr uint8_t PROP_AIR = 7;    // short, 300 = full

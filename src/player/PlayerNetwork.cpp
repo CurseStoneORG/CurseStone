@@ -1079,6 +1079,9 @@ void Player::sendSettings() {
     using AS = network::protocol::AdventureSettingsPacket;
     auto as = std::make_shared<network::protocol::AdventureSettingsPacket>();
     uint32_t flags = 0;
+    // The 1.1.x client steps up single blocks only when the server
+    // advertises the auto-jump bit here.
+    flags |= AS::FLAG_AUTO_JUMP;
     flags |= AS::FLAG_NO_PVP;
     flags |= AS::FLAG_NO_PVM;
     flags |= AS::FLAG_NO_MVP;

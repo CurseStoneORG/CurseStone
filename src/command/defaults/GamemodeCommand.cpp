@@ -73,12 +73,14 @@ bool GamemodeCommand::execute(CommandSender* sender, const std::string&,
     sg->gamemode = gm;
     target->sendPacket(sg);
     // Send AdventureSettings with correct flags (mirror the reference server sendSettings;
-    // 1.1.x bit layout)
+    // 1.1.x bit layout, auto-jump included — the client only steps up
+    // single blocks when the server advertises it)
     using AS = network::protocol::AdventureSettingsPacket;
     auto as = std::make_shared<network::protocol::AdventureSettingsPacket>();
     uint32_t flags = 0;
     if (gm == 2 || gm == 3)
         flags |= AS::FLAG_WORLD_IMMUTABLE;
+    flags |= AS::FLAG_AUTO_JUMP;
     flags |= AS::FLAG_NO_PVP;
     flags |= AS::FLAG_NO_PVM;
     flags |= AS::FLAG_NO_MVP;

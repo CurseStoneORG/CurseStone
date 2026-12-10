@@ -1150,11 +1150,15 @@ class CS_API Player : public IPlayer,
     // a hit still resolves its ".player" fight variant while the attacker is
     // fresh, and never from a stale one.
     void stampLastDamage(event::entity::DamageCause cause, entity::Entity* damager);
-    // Last pose flags byte actually broadcast — broadcastPoseFlags() skips
-    // its packets when the byte has not changed, so repeated edge calls
+    // Last pose flags word actually broadcast — broadcastPoseFlags() skips
+    // its packets when the word has not changed, so repeated edge calls
     // (water tick, burn expiry) never touch the wire.
-    uint8_t last_sent_pose_flags_ = 0;
+    int64_t last_sent_pose_flags_ = 0;
     bool pose_flags_sent_ = false;   // Guard for the cache above.
+    // False only while the head is submerged without water breathing: it
+    // holds the 1.1.x BREATHING flag bit down, which is what makes the
+    // client draw the oxygen bar, and flips back on the first dry tick.
+    bool breathing_ = true;
 
     // --- Experience state ---
     int xp_level_ = 0;               // Displayed level (player.level).

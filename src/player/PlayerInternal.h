@@ -32,10 +32,11 @@ constexpr double kEyeHeight = 1.62;
 
 // Compose the pose flags for DATA_FLAGS (protocol 110-113: LONG property):
 // bit 0 ONFIRE, 1 SNEAKING, 2 RIDING, 3 SPRINTING, 4 ACTION (bow draw),
-// 5 INVISIBLE. Callers must always send the whole value — the receiving
-// client replaces the property.
+// 5 INVISIBLE, 33 BREATHING. Callers must always send the whole value —
+// the receiving client replaces the property.
 inline int64_t poseFlagByte(bool sneaking, bool sprinting, bool action = false,
-                            bool onFire = false, bool invisible = false) {
+                            bool onFire = false, bool invisible = false,
+                            bool breathing = true) {
     using Set = network::protocol::SetEntityDataPacket;
     int64_t flags = 0;
     if (onFire)
@@ -48,17 +49,21 @@ inline int64_t poseFlagByte(bool sneaking, bool sprinting, bool action = false,
         flags |= ((int64_t)1 << Set::FLAG_BIT_ACTION);
     if (invisible)
         flags |= ((int64_t)1 << Set::FLAG_BIT_INVISIBLE);
+    if (breathing)
+        flags |= ((int64_t)1 << Set::FLAG_BIT_BREATHING);
     return flags;
 }
 
 // Build the metadata entry for player pose flags (LONG on 1.1.x).
 inline network::protocol::SetEntityDataPacket::Entry
 makePoseFlagEntry(bool sneaking, bool sprinting, bool action = false, bool onFire = false,
-                  bool invisible = false, int64_t extraFlagBits = 0) {
+                  bool invisible = false, bool breathing = true,
+                  int64_t extraFlagBits = 0) {
     network::protocol::SetEntityDataPacket::Entry e;
     e.index = network::protocol::SetEntityDataPacket::PROP_FLAGS;
     e.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
-    e.ival = poseFlagByte(sneaking, sprinting, action, onFire, invisible) | extraFlagBits;
+    e.ival = poseFlagByte(sneaking, sprinting, action, onFire, invisible, breathing) |
+             extraFlagBits;
     return e;
 }
 } // namespace cursestone

@@ -620,6 +620,16 @@ void Player::tickHungerAndDamage(uint64_t current_tick) {
     bool touching_water = in_water || at == block::WATER ||
                           at == block::FLOWING_WATER || body == block::WATER ||
                           body == block::FLOWING_WATER;
+    // The 1.1.x client draws the oxygen bar only while the local body's
+    // BREATHING flag bit sits at 0, so the state flips exactly here: a
+    // dry head (or water breathing) breathes, a submerged head does not.
+    // broadcastPoseFlags() dedupes the word, so the flip is what releases
+    // one metadata packet per transition, not one per tick.
+    const bool breathing = !in_water || hasEffect(entity::EFF_WATER_BREATHING);
+    if (breathing != breathing_) {
+        breathing_ = breathing;
+        broadcastPoseFlags();
+    }
     if (in_water) {
         // Water breathing prevents air loss.
         if (hasEffect(entity::EFF_WATER_BREATHING)) {

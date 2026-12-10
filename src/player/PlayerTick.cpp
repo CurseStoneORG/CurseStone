@@ -90,10 +90,13 @@ void applyMeleeToolWear(Player& attacker, const item::ItemStack& held, item::Ite
     attacker.getInventory()->setItemInHand(next);
 }
 
-// Broadcasts the pose flags byte (sneak/sprint/bow/on-fire/invisible) to
-// every viewer and to the player itself. The flags byte is cached, so a
-// call whose state has not changed since the last broadcast never touches
-// the wire — that keeps the per-tick extinguish paths free of traffic.
+// Broadcasts the pose flag word (sneak/sprint/bow/on-fire/invisible/
+// breathing) to every viewer and to the player itself. The word is
+// cached, so a call whose state has not changed since the last broadcast
+// never touches the wire — that keeps the per-tick extinguish paths free
+// of traffic. On the 1.1.x table DATA_FLAGS is the LONG property, and bit
+// 33 (BREATHING) is what decides whether the local client draws the
+// oxygen bar, so the word always travels as that full long.
 //
 // The self copy carries BOTH ids: the 0.15 client registers the local
 // entity under its real runtime id and resolves SetEntityDataPacket against
@@ -107,8 +110,9 @@ void Player::broadcastPoseFlags() {
     if (!srv_)
         return;
 
-    const uint8_t flags =
-        poseFlagByte(sneaking_, sprinting_, bow_pose_active_, isOnFire(), invisible_);
+    const int64_t flags =
+        poseFlagByte(sneaking_, sprinting_, bow_pose_active_, isOnFire(), invisible_,
+                     breathing_);
     if (pose_flags_sent_ && flags == last_sent_pose_flags_)
         return; // Nothing changed since the last broadcast.
     pose_flags_sent_ = true;
@@ -119,7 +123,7 @@ void Player::broadcastPoseFlags() {
         pk->eid = eid;
         network::protocol::SetEntityDataPacket::Entry e;
         e.index = network::protocol::SetEntityDataPacket::PROP_FLAGS;
-        e.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
+        e.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
         e.ival = flags;
         pk->entries.push_back(e);
         return pk;

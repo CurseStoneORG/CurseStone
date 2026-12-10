@@ -287,7 +287,8 @@ void Player::broadcastBowPose(bool drawing) {
     bow_pose_active_ = drawing;
     auto pk = std::make_shared<network::protocol::SetEntityDataPacket>();
     pk->eid = runtimeId();
-    pk->entries.push_back(makePoseFlagEntry(sneaking_, sprinting_, drawing, isOnFire(), invisible_));
+    pk->entries.push_back(
+        makePoseFlagEntry(sneaking_, sprinting_, drawing, isOnFire(), invisible_, breathing_));
     for (auto& other : srv_->playersSnapshotRef()) {
         if (!other || other.get() == this)
             continue;
