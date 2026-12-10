@@ -40,19 +40,19 @@ enum class DataKind : uint8_t {
     Block, ///< payload = block packing of TerrainParticle
 };
 
-/// @brief Protocol-84 item-break packing: item id in bits 16+, damage in
-///        the low 16 bits (reference ItemBreakParticle).
+/// @brief Item-break packing: item id in bits 16+, damage in the low 16
+///        bits (reference ItemBreakParticle).
 inline int32_t packItemData(uint16_t itemId, uint16_t damage) {
     return ((int32_t)itemId << 16) | (int32_t)damage;
 }
 
-/// @brief Protocol-84 terrain packing: block id in the low byte, meta in
-///        bits 8..11 (reference TerrainParticle).
+/// @brief Terrain packing: block id in the low byte, meta in bits 8..11
+///        (reference TerrainParticle).
 inline int32_t packBlockData(uint8_t blockId, uint8_t meta) {
     return ((int32_t)(meta & 0x0F) << 8) | (int32_t)blockId;
 }
 
-/// @brief True when the 0.15.10 client can render @p data for @p id.
+/// @brief True when the 1.1.x client can render @p data for @p id.
 ///
 /// The structured families validate in their own particle files: an item
 /// break of an unknown item (item id 0 on the wire included) and a terrain

@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// MobFlameParticle — protocol-84 particle id 14 ("mob_flame").
+// MobFlameParticle — 1.1.x particle id 16 ("mob_flame").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

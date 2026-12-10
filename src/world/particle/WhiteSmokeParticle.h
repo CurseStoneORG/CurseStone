@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// WhiteSmokeParticle — protocol-84 particle id 5 ("white_smoke").
+// WhiteSmokeParticle — 1.1.x particle id 6, the evaporation puff.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Scale. The client reads `data` as the scale/lifetime integer (0 = client default).
 #pragma once
@@ -31,7 +31,7 @@ namespace cursestone::world::particle {
 
 class CS_API WhiteSmokeParticle : public GenericParticle {
   public:
-    static constexpr ParticleId kId = PARTICLE_WHITE_SMOKE;
+    static constexpr ParticleId kId = PARTICLE_EVAPORATION;
     static constexpr DataKind kDataKind = DataKind::Scale;
     explicit WhiteSmokeParticle(Position pos, int32_t data = 0)
         : GenericParticle(kId, pos, data) {

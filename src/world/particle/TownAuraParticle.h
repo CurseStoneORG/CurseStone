@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// TownAuraParticle — protocol-84 particle id 17 ("town_aura").
+// TownAuraParticle — 1.1.x particle id 19 ("town_aura").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

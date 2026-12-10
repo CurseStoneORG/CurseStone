@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// LargeSmokeParticle — protocol-84 particle id 8 ("large_smoke").
+// LargeSmokeParticle — 1.1.x particle id 9 ("large_smoke").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

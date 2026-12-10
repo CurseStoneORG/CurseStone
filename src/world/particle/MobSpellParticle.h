@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// MobSpellParticle — protocol-84 particle id 24 ("mob_spell").
+// MobSpellParticle — 1.1.x particle id 26 ("mob_spell").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Color. The client reads `data` as packed RGB (0xRRGGBB; the renderer ignores alpha).
 #pragma once

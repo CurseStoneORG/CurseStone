@@ -21,7 +21,7 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// TerrainParticle — protocol-84 particle id 16 ("terrain").
+// TerrainParticle — 1.1.x particle id 18 ("terrain").
 // Family: Block. The client reads the payload as the block it shatters:
 // block id in the low byte, meta in bits 8..11 (reference
 // TerrainParticle). Air (id 0) has no break texture on the client, so
@@ -37,12 +37,12 @@ class CS_API TerrainParticle : public GenericParticle {
     static constexpr ParticleId kId = PARTICLE_TERRAIN;
     static constexpr DataKind kDataKind = DataKind::Block;
 
-    // Packs the payload the protocol-84 client parses: id low, meta at 8.
+    // Packs the payload the 1.1.x client parses: id low, meta at 8.
     static int32_t pack(uint8_t blockId, uint8_t meta) {
         return packBlockData(blockId, meta);
     }
 
-    // False for payloads the 0.15.10 client cannot render: air carries no
+    // False for payloads the 1.1.x client cannot render: air carries no
     // break texture, so id 0 is rejected (meta is masked to 4 bits anyway).
     static bool validData(int32_t data) {
         return (((uint32_t)data) & 0xFFu) != 0u;

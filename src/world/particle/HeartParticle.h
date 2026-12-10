@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// HeartParticle — protocol-84 particle id 15 ("heart").
+// HeartParticle — 1.1.x particle id 17 ("heart").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Scale. The client reads `data` as the scale/lifetime integer (0 = client default).
 #pragma once

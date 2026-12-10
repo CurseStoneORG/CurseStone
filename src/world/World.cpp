@@ -1625,10 +1625,12 @@ bool World::spawnSplashParticles(float x, float y, float z, uint32_t rgb) {
 
 void World::broadcastBlockParticles(int32_t bx, int32_t by, int32_t bz,
                                     uint8_t blockId, uint8_t blockData) {
-    // Block packing of protocol 84: id in the low byte, meta in bits 12+.
+    // The 1.1.x client reads the destroy payload as id in the low byte and
+    // meta in bits 8..11 (reference DestroyBlockParticle).
     broadcastLevelEvent(network::protocol::LevelEventPacket::EVENT_PARTICLE_DESTROY,
                         (float)bx + 0.5f, (float)by + 0.5f, (float)bz + 0.5f,
-                        ((int32_t)blockId & 0xFF) | ((int32_t)blockData << 12), bx >> 4, bz >> 4);
+                        ((int32_t)blockId & 0xFF) | ((int32_t)(blockData & 0x0F) << 8),
+                        bx >> 4, bz >> 4);
 }
 
 void World::addSound(const sound::Sound& s) {

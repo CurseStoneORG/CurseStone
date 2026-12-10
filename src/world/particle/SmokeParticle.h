@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// SmokeParticle — protocol-84 particle id 3 ("smoke").
+// SmokeParticle — 1.1.x particle id 4 ("smoke").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Scale. The client reads `data` as the scale/lifetime integer (0 = client default).
 #pragma once

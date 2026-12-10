@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// EnchantmentTableParticle — protocol-84 particle id 32 ("enchantment_table").
+// EnchantmentTableParticle — 1.1.x particle id 34 ("enchantment_table").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

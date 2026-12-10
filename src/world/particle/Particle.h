@@ -38,7 +38,7 @@ namespace cursestone::world::particle {
 
 class CS_API Particle {
   public:
-    // data = event payload (particle scale / color), protocol 84.
+    // data = event payload (particle scale / color).
     Particle(ParticleId id, Position pos, int32_t data = 0) : id_(id), pos_(pos), data_(data) {
     }
     ParticleId id() const {

@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// RainSplashParticle — protocol-84 particle id 29 ("rain_splash").
+// RainSplashParticle — 1.1.x particle id 31 ("rain_splash").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

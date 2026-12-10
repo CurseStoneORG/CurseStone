@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// WaterSplashParticle — protocol-84 particle id 19 ("water_splash").
+// WaterSplashParticle — 1.1.x particle id 21 ("water_splash").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

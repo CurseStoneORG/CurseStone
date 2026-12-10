@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// DripLavaParticle — protocol-84 particle id 22 ("drip_lava").
+// DripLavaParticle — 1.1.x particle id 24 ("drip_lava").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

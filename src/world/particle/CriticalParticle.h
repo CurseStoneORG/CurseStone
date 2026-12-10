@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// CriticalParticle — protocol-84 particle id 2 ("critical").
+// CriticalParticle — 1.1.x particle id 2 ("critical").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Scale. The client reads `data` as the scale/lifetime integer (0 = client default).
 #pragma once

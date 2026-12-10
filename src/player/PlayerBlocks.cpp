@@ -472,13 +472,15 @@ void Player::handleBlockBreak(int x, int y, int z) {
     ubp->blockData = 0;
     ubp->flags = network::protocol::UpdateBlockPacket::FLAG_ALL_PRIORITY;
 
-    // Send the break effect and sound at the block center.
+    // Send the break effect and sound at the block center. The 1.1.x
+    // client reads the destroy payload as id in the low byte and meta in
+    // bits 8..11 (reference DestroyBlockParticle).
     auto partEv = std::make_shared<network::protocol::LevelEventPacket>();
     partEv->evid = network::protocol::LevelEventPacket::EVENT_PARTICLE_DESTROY;
     partEv->x = (float)x + 0.5f;
     partEv->y = (float)y + 0.5f;
     partEv->z = (float)z + 0.5f;
-    partEv->data = ((int32_t)blockId & 0xFF) | ((int32_t)blockData << 12);
+    partEv->data = ((int32_t)blockId & 0xFF) | ((int32_t)(blockData & 0x0F) << 8);
 
     // Send updates to players whose view distance includes this chunk.
     int32_t pk_cx = x >> 4;

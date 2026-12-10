@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// WaterWakeParticle — protocol-84 particle id 20 ("water_wake").
+// WaterWakeParticle — 1.1.x particle id 22 ("water_wake").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

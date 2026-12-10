@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// LavaParticle — protocol-84 particle id 7 ("lava").
+// LavaParticle — 1.1.x particle id 8 ("lava").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

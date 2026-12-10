@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// DustParticle — protocol-84 particle id 23 ("dust").
+// DustParticle — 1.1.x particle id 25 ("dust").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: Color. The client reads `data` as packed RGB (0xRRGGBB; the renderer ignores alpha).
 #pragma once

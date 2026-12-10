@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// VillagerHappyParticle — protocol-84 particle id 31 ("villager_happy").
+// VillagerHappyParticle — 1.1.x particle id 33 ("villager_happy").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

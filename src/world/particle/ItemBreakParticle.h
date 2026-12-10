@@ -21,12 +21,12 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// ItemBreakParticle — protocol-84 particle id 10 ("item_break").
+// ItemBreakParticle — 1.1.x particle id 12 ("item_break").
 // Family: Item. The client reads the payload as the item it shatters:
 // item id in bits 16+, damage in the low 16 bits (reference
 // ItemBreakParticle). A payload whose item id resolves to nothing —
 // most visibly 0, what the client parses out of the old low-bits
-// packing — crashes the 0.15.10 renderer, so validData() rejects those
+// packing — crashes the 1.1.x renderer, so validData() rejects those
 // payloads before they reach the wire.
 #pragma once
 #include "cursestone/CsExport.h"
@@ -39,7 +39,7 @@ class CS_API ItemBreakParticle : public GenericParticle {
     static constexpr ParticleId kId = PARTICLE_ITEM_BREAK;
     static constexpr DataKind kDataKind = DataKind::Item;
 
-    // Packs the payload the protocol-84 client parses: id high, damage low.
+    // Packs the payload the 1.1.x client parses: id high, damage low.
     static int32_t pack(uint16_t itemId, uint16_t damage) {
         return packItemData(itemId, damage);
     }

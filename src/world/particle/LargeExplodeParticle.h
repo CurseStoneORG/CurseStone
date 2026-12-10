@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// LargeExplodeParticle — protocol-84 particle id 12 ("large_explode").
+// LargeExplodeParticle — 1.1.x particle id 14 ("large_explode").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

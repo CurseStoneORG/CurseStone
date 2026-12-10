@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// DripWaterParticle — protocol-84 particle id 21 ("drip_water").
+// DripWaterParticle — 1.1.x particle id 23 ("drip_water").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once

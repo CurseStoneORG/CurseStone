@@ -39,13 +39,16 @@ struct ParticleName {
 constexpr ParticleName kParticleNames[] = {
     {"bubble", PARTICLE_BUBBLE},
     {"critical", PARTICLE_CRITICAL},
+    {"block_force_field", PARTICLE_BLOCK_FORCE_FIELD},
     {"smoke", PARTICLE_SMOKE},
     {"explode", PARTICLE_EXPLODE},
-    {"white_smoke", PARTICLE_WHITE_SMOKE},
+    {"evaporation", PARTICLE_EVAPORATION},
+    {"white_smoke", PARTICLE_EVAPORATION}, // pre-1.1 alias
     {"flame", PARTICLE_FLAME},
     {"lava", PARTICLE_LAVA},
     {"large_smoke", PARTICLE_LARGE_SMOKE},
     {"redstone", PARTICLE_REDSTONE},
+    {"rising_red_dust", PARTICLE_RISING_RED_DUST},
     {"item_break", PARTICLE_ITEM_BREAK},
     {"snowball_poof", PARTICLE_SNOWBALL_POOF},
     {"large_explode", PARTICLE_LARGE_EXPLODE},
@@ -69,6 +72,15 @@ constexpr ParticleName kParticleNames[] = {
     {"villager_angry", PARTICLE_VILLAGER_ANGRY},
     {"villager_happy", PARTICLE_VILLAGER_HAPPY},
     {"enchantment_table", PARTICLE_ENCHANTMENT_TABLE},
+    {"tracking_emitter", PARTICLE_TRACKING_EMITTER},
+    {"note", PARTICLE_NOTE},
+    {"witch_spell", PARTICLE_WITCH_SPELL},
+    {"carrot", PARTICLE_CARROT},
+    {"end_rod", PARTICLE_END_ROD},
+    {"dragons_breath", PARTICLE_DRAGONS_BREATH},
+    {"spit", PARTICLE_SPIT},
+    {"totem", PARTICLE_TOTEM},
+    {"food", PARTICLE_FOOD},
 };
 
 } // namespace

@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PortalParticle — protocol-84 particle id 18 ("portal").
+// PortalParticle — 1.1.x particle id 20 ("portal").
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Family: None. The client ignores the payload; callers pass 0.
 #pragma once
