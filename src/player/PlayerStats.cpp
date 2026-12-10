@@ -50,7 +50,7 @@ void Player::sendHealthAttribute() {
     // registry; eid 0 does not reach the local player here.
     pk->eid = runtimeId();
     network::protocol::UpdateAttributesPacket::Entry h;
-    h.name = "generic.health";
+    h.name = "minecraft:health";
     h.min = 0.0f;
     h.max = maxHealth();
     h.value = health();
@@ -59,7 +59,7 @@ void Player::sendHealthAttribute() {
     sendPacket(pk);
 }
 
-// Synchronize hunger, saturation, and exhaustion using protocol 84 attributes.
+// Synchronize hunger, saturation, and exhaustion attributes.
 void Player::sendFoodLevel() {
     if (!connected_.load(std::memory_order_relaxed))
         return;
@@ -67,21 +67,21 @@ void Player::sendFoodLevel() {
     // Attribute packets must carry the real runtime id to reach the local player.
     pk->eid = runtimeId();
     network::protocol::UpdateAttributesPacket::Entry e;
-    e.name = "player.hunger";
+    e.name = "minecraft:player.hunger";
     e.min = 0.0f;
     e.max = 20.0f;
     e.value = (float)foodLevel();
     e.defaultValue = 20.0f;
     pk->entries.push_back(e);
     network::protocol::UpdateAttributesPacket::Entry s;
-    s.name = "player.saturation";
+    s.name = "minecraft:player.saturation";
     s.min = 0.0f;
     s.max = 20.0f;
     s.value = food_saturation_;
     s.defaultValue = 5.0f;
     pk->entries.push_back(s);
     network::protocol::UpdateAttributesPacket::Entry x;
-    x.name = "player.exhaustion";
+    x.name = "minecraft:player.exhaustion";
     x.min = 0.0f;
     x.max = 5.0f;
     x.value = food_exhaustion_;
@@ -98,40 +98,41 @@ void Player::sendAllAttributes() {
     // Attribute packets must carry the real runtime id to reach the local player.
     pk->eid = runtimeId();
     network::protocol::UpdateAttributesPacket::Entry h;
-    h.name = "generic.health";
+    h.name = "minecraft:health";
     h.min = 0.0f;
     h.max = maxHealth();
     h.value = health();
     h.defaultValue = 20.0f;
     pk->entries.push_back(h);
     // The 1.1.x client derives the local player's walk/sprint speed from
-    // this attribute; a spawn sync without it leaves the client's speed
-    // state unseeded by the server (the era reference sends it on every
-    // spawn sync). Effect multipliers ride their own packet via
-    // sendMovementSpeedAttribute().
+    // the movement attribute: getSpeed() reads the instance keyed under the
+    // registry name, so a packet carrying any other name never reaches it
+    // and the client keeps walking on its uninitialized fallback speed. The
+    // era reference sends minecraft:movement on every spawn sync. Effect
+    // multipliers ride their own packet via sendMovementSpeedAttribute().
     network::protocol::UpdateAttributesPacket::Entry m;
-    m.name = "generic.movementSpeed";
+    m.name = "minecraft:movement";
     m.min = 0.0f;
     m.max = 340282346638528859811704183484516925440.0f;
     m.value = movement_speed_base_;
     m.defaultValue = 0.1f;
     pk->entries.push_back(m);
     network::protocol::UpdateAttributesPacket::Entry f;
-    f.name = "player.hunger";
+    f.name = "minecraft:player.hunger";
     f.min = 0.0f;
     f.max = 20.0f;
     f.value = (float)foodLevel();
     f.defaultValue = 20.0f;
     pk->entries.push_back(f);
     network::protocol::UpdateAttributesPacket::Entry s;
-    s.name = "player.saturation";
+    s.name = "minecraft:player.saturation";
     s.min = 0.0f;
     s.max = 20.0f;
     s.value = food_saturation_;
     s.defaultValue = 5.0f;
     pk->entries.push_back(s);
     network::protocol::UpdateAttributesPacket::Entry x;
-    x.name = "player.exhaustion";
+    x.name = "minecraft:player.exhaustion";
     x.min = 0.0f;
     x.max = 5.0f;
     x.value = food_exhaustion_;
@@ -471,17 +472,17 @@ void Player::onEffectRemoved(const entity::Effect& e) {
         setAbsorption(0.0f);
 }
 
-// Push the vanilla generic.absorption attribute. The 0.15.10 client reads
-// this attribute from UpdateAttributesPacket to draw the absorption heart
-// row above the health bar; without it the extra hearts never appear even
-// though the server absorbs damage.
+// Push the vanilla absorption attribute. The client reads it from
+// UpdateAttributesPacket to draw the absorption heart row above the health
+// bar; without it the extra hearts never appear even though the server
+// absorbs damage.
 void Player::sendAbsorptionAttribute() {
     if (!spawned_.load(std::memory_order_relaxed))
         return;
     auto pk = std::make_shared<network::protocol::UpdateAttributesPacket>();
     pk->eid = runtimeId();
     network::protocol::UpdateAttributesPacket::Entry e;
-    e.name = "generic.absorption";
+    e.name = "minecraft:absorption";
     e.min = 0.0f;
     e.max = 340282346638528859811704183484516925440.0f;
     e.value = absorption();
@@ -530,7 +531,7 @@ void Player::sendMovementSpeedAttribute() {
     // Attribute packets must carry the real runtime id to reach the local player.
     pk->eid = runtimeId();
     network::protocol::UpdateAttributesPacket::Entry e;
-    e.name = "generic.movementSpeed";
+    e.name = "minecraft:movement";
     e.min = 0.0f;
     e.max = 340282346638528859811704183484516925440.0f;
     e.value = speed;
@@ -877,7 +878,7 @@ void Player::addExperience(int amount) {
             xp_progress_ = 0.0f;
     }
     // The attributes are pushed straight to the owning client (the binary
-    // updates player.experience and player.level at the tail of
+    // updates the experience and level attributes at the tail of
     // addExperience; the client renders the bar and the level number).
     sendExperienceLevel(xp_level_);
     sendExperience((int)(xp_progress_ * 100.0f + 0.5f));
@@ -898,9 +899,10 @@ void Player::addLevels(int levels) {
     sendExperience((int)(xp_progress_ * 100.0f + 0.5f));
 }
 
-// Sync the XP bar attributes (protocol 84: player.experience 0..1 and
-// player.level). Like health and hunger these ride UpdateAttributesPacket
-// with the real runtime id and only target the owning client.
+// Sync the XP bar attributes (minecraft:player.experience 0..1 and
+// minecraft:player.level). Like health and hunger these ride
+// UpdateAttributesPacket with the real runtime id and only target the
+// owning client.
 void Player::sendExperience(int exp) {
     if (exp < 0)
         exp = 0;
@@ -912,7 +914,7 @@ void Player::sendExperience(int exp) {
     auto pk = std::make_shared<network::protocol::UpdateAttributesPacket>();
     pk->eid = runtimeId();
     network::protocol::UpdateAttributesPacket::Entry e;
-    e.name = "player.experience";
+    e.name = "minecraft:player.experience";
     e.min = 0.0f;
     e.max = 1.0f;
     e.value = xp_progress_;
@@ -930,7 +932,7 @@ void Player::sendExperienceLevel(int level) {
     auto pk = std::make_shared<network::protocol::UpdateAttributesPacket>();
     pk->eid = runtimeId();
     network::protocol::UpdateAttributesPacket::Entry e;
-    e.name = "player.level";
+    e.name = "minecraft:player.level";
     e.min = 0.0f;
     e.max = 2147483647.0f;
     e.value = (float)level;
