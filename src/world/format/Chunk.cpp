@@ -1023,6 +1023,47 @@ static uint8_t* chunk_column_serialize_core(const mcp_chunk_section_t* const* se
 //   varint: extra-data count (always 0)
 // Tile spawn compounds are appended by the caller (PlayerChunks) in the
 // 1.1.x network NBT flavor.
+// The 1.1.x client reads the legacy section arrays in the pocket-edition
+// packing — ids indexed (x << 8) | (z << 4) | y with the data/sky/light
+// nibbles packed two-per-byte on that same index (low nibble for even y).
+// The resident arrays use the Anvil packing (y << 8) | (z << 4) | x, so
+// the wire copy must transpose x and y cell by cell; a raw memcpy shows
+// every streamed chunk mirrored onto its x/y diagonal.
+static void section_wire_write(uint8_t* dst, const mcp_chunk_section_t* s) {
+    dst[0] = 0x00; // storage version: legacy, non-paletted
+    uint8_t* ids = dst + 1;
+    uint8_t* data = ids + 4096;
+    uint8_t* sky = data + 2048;
+    uint8_t* light = sky + 2048;
+    const uint8_t* src_ids = s ? s->blocks : NULL;
+    const uint8_t* src_data = s ? s->data : NULL;
+    const uint8_t* src_sky = s ? s->sky_light : NULL;
+    const uint8_t* src_light = s ? s->block_light : NULL;
+    for (int x = 0; x < 16; ++x) {
+        for (int z = 0; z < 16; ++z) {
+            for (int y = 0; y < 16; ++y) {
+                const uint32_t si = (uint32_t)(x | (z << 4) | (y << 8));
+                const uint32_t wi = (uint32_t)((x << 8) | (z << 4) | y);
+                if (src_ids)
+                    ids[wi] = src_ids[si];
+                // The two packings share the byte index (idx >> 1) and the
+                // nibble side is selected by the same index bit, so the
+                // nibble value moves from the si bit side to the wi side.
+                const uint8_t rshift = (si & 1) ? 4 : 0;
+                const uint8_t lshift = (wi & 1) ? 4 : 0;
+                if (src_data)
+                    data[wi >> 1] |= (uint8_t)((src_data[si >> 1] >> rshift & 0x0F) << lshift);
+                if (src_sky)
+                    sky[wi >> 1] |= (uint8_t)((src_sky[si >> 1] >> rshift & 0x0F) << lshift);
+                else
+                    sky[wi >> 1] |= (uint8_t)(0x0F << lshift); // unallocated = open sky
+                if (src_light)
+                    light[wi >> 1] |= (uint8_t)((src_light[si >> 1] >> rshift & 0x0F) << lshift);
+            }
+        }
+    }
+}
+
 static uint8_t* chunk_network_serialize_113(const mcp_chunk_section_t* const* sec,
                                             const uint8_t* biomes,
                                             const int32_t* heights, size_t* out_len) {
@@ -1051,22 +1092,8 @@ static uint8_t* chunk_network_serialize_113(const mcp_chunk_section_t* const* se
     size_t off = 0;
     buf[off++] = (uint8_t)count;
     for (int sy = 0; sy < count; ++sy) {
-        const mcp_chunk_section_t* s = sec[sy];
-        buf[off++] = 0x00; // storage version: legacy, non-paletted
-        if (s && s->blocks)
-            memcpy(buf + off, s->blocks, kIds);
-        off += kIds;
-        if (s && s->data)
-            memcpy(buf + off, s->data, kNibbles);
-        off += kNibbles;
-        if (s && s->sky_light)
-            memcpy(buf + off, s->sky_light, kNibbles);
-        else
-            memset(buf + off, 0xFF, kNibbles); // unallocated section = open sky
-        off += kNibbles;
-        if (s && s->block_light)
-            memcpy(buf + off, s->block_light, kNibbles);
-        off += kNibbles;
+        section_wire_write(buf + off, sec[sy]);
+        off += per_section;
     }
 
     // Heightmap: 256 little-endian shorts.
