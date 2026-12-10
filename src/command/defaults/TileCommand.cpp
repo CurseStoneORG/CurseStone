@@ -94,6 +94,13 @@ bool TileCommand::execute(CommandSender* sender, const std::string&,
         sender->sendMessage("Y must be between 0 and 255");
         return true;
     }
+    // The block write and the tile only land together on a resident chunk:
+    // a tile registered beside a block write that was dropped (chunk still
+    // streaming) would render as an invisible actor the client cannot open.
+    if (!lvl->isChunkLoaded(x, z)) {
+        sender->sendMessage("That chunk is not loaded yet — move closer or wait for it to load");
+        return true;
+    }
 
     // The block actor renders the tile, so the block↔tile pair is placed
     // together: the block write first (the chest and furnace actors are
@@ -122,10 +129,11 @@ bool TileCommand::execute(CommandSender* sender, const std::string&,
     lvl->setTile(x, y, z, t);
     p->sendBlockEntityData(x, y, z, *t, nullptr);
 
-    sender->sendTranslatable("commands.tile.success",
-                             "Created " + type + " block entity at " + std::to_string(x) + " " +
-                                 std::to_string(y) + " " + std::to_string(z),
-                             {type, std::to_string(x), std::to_string(y), std::to_string(z)});
+    // Plain text rather than a translatable key: /tile is not a vanilla
+    // command, so no client lang table carries a template for it and the
+    // raw key would render as-is on the player's screen.
+    sender->sendMessage("Created " + type + " block entity at " + std::to_string(x) + " " +
+                        std::to_string(y) + " " + std::to_string(z));
     return true;
 }
 
