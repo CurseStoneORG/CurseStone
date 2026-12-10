@@ -24,13 +24,13 @@
 // pattern; shapeless recipes have a list of ingredients. Result is
 // always an ItemStack.
 //
-// Las recetas se registran en CraftingManager::registerBuiltinRecipes(),
-// en codigo. Cada tipo se construye con su helper:
-//   - RECIPE_SHAPED    shaped(w, h, grilla 3x3, resultado)
-//   - RECIPE_SHAPELESS shapeless(ingredientes, resultado)
-//   - RECIPE_FURNACE   furnace(entrada, meta, resultado)
+// Recipes are registered in CraftingManager::registerBuiltinRecipes(),
+// in code. Each type is built with its helper:
+//   - RECIPE_SHAPED    shaped(w, h, 3x3 grid, result)
+//   - RECIPE_SHAPELESS shapeless(ingredients, result)
+//   - RECIPE_FURNACE   furnace(input, meta, result)
 //
-// El meta de cada ingrediente es -1 cuando la receta acepta cualquier
+// Each ingredient's meta is -1 when the recipe accepts any
 // meta ("any damage", the era reference item->hasAnyDamageValue()).
 #pragma once
 #include "cursestone/CsExport.h"
@@ -60,7 +60,7 @@ class CS_API Recipe {
         return grid_;
     }
     // Required meta/damage per cell (-1 = any damage). Indices
-    // alineados 1:1 con grid().
+    // aligned 1:1 with grid().
     void setGridMeta(const std::array<int16_t, 9>& m) {
         grid_meta_ = m;
     }
@@ -74,8 +74,8 @@ class CS_API Recipe {
     const std::vector<uint16_t>& ingredients() const {
         return ingredients_;
     }
-    // Meta por ingrediente shapeless (-1 = cualquier damage). Alineado
-    // 1:1 con ingredients(); si viene corto se trata como -1.
+    // Meta per shapeless ingredient (-1 = any damage). Aligned
+    // 1:1 with ingredients(); a short list is treated as -1.
     void setIngredientMeta(const std::vector<int16_t>& ms) {
         ingredient_meta_ = ms;
     }
@@ -83,9 +83,9 @@ class CS_API Recipe {
         return ingredient_meta_;
     }
     // Bounding box of the shaped pattern as registered (1..3). For
-    // matchShaped basta grid(); width/height se guardan para el
+    // matchShaped, grid() is enough; width/height are kept for the
     // CraftingDataPacket (which serializes the pattern WITHOUT padding,
-    // Width x Height celdas exactas).
+    // exactly Width x Height cells).
     void setSize(int w, int h) {
         width_ = w;
         height_ = h;
@@ -96,8 +96,8 @@ class CS_API Recipe {
     int height() const {
         return height_;
     }
-    // Furnace input damage (-1 = cualquier damage, ENTRY_FURNACE en el
-    // wire; 0..n = damage exacto, ENTRY_FURNACE_DATA).
+    // Furnace input damage (-1 = any damage, ENTRY_FURNACE on the
+    // wire; 0..n = exact damage, ENTRY_FURNACE_DATA).
     void setFurnaceInputMeta(int16_t m) {
         furnace_input_meta_ = m;
     }
@@ -110,10 +110,10 @@ class CS_API Recipe {
     uint64_t uuid() const {
         return uuid_;
     }
-    // Los 16 bytes crudos del UUID de receta que viaja en
-    // CraftingDataPacket y vuelve en CraftingEventPacket (mismo orden
-    // the reference server's UUID::toBinary). The client echoes it back verbatim, so the
-    // match contra recetas se hace por estos bytes, no por uuid().
+    // The 16 raw bytes of the recipe UUID that travels in
+    // CraftingDataPacket and comes back in CraftingEventPacket (same order
+    // as the reference server's UUID::toBinary). The client echoes it back verbatim, so the
+    // match against recipes is done on these bytes, not on uuid().
     void setUuidBytes(const std::array<uint8_t, 16>& b) {
         uuid_bytes_ = b;
     }

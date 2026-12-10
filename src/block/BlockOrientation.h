@@ -24,31 +24,31 @@
 // BlockOrientation.h — vanilla block orientation tables for MCPE 0.15
 // (protocol 84) legacy 4-bit block metadata.
 //
-// Todas las tablas provienen DIRECTAMENTE de las clases equivalentes de
-// la referencia de la era (the reference server API*) que es la referencia usada por el resto del
-// proyecto para el comportamiento vanilla de este protocolo:
+// All tables come DIRECTLY from the equivalent classes of the era
+// reference (the reference server API*), the project-wide reference
+// for vanilla behavior on this protocol:
 //
-//   Escaleras        BlockStairs.place      faces {2,1,3,0} sobre el cuadrante E,W,S,N + bit 0x04 invertida
-//   Puerta           BlockDoor.place        faces {1,2,3,0} + bit bisagra 0x01 en la mitad superior
+//   Stairs           BlockStairs.place      faces {2,1,3,0} over the E,W,S,N quadrant + bit 0x04 flipped
+//   Door             BlockDoor.place        faces {1,2,3,0} + hinge bit 0x01 on the top half
 //   Piston           (project's earlier scheme) {3,4,2,5}
-//   Horno/Cofre      BlockFurnaceBurning / BlockChest  faces {2,5,3,4}
-//   Dispensador      BlockDispenser         cara opuesta a la de click (index 0..5)
-//   Hopper           BlockHopper            cara opuesta; UP colapsa a DOWN (0)
+//   Furnace/Chest    BlockFurnaceBurning / BlockChest  faces {2,5,3,4}
+//   Dispenser        BlockDispenser         face opposite the clicked face (index 0..5)
+//   Hopper           BlockHopper            opposite face; UP collapses to DOWN (0)
 //   Logs/Quartz      BlockWood / BlockQuartz  axis: Y=0/4, Z=8, X=4 per clicked face
-//   Calabaza         BlockPumpkin           cuadrante OPUESTO al del jugador (dan asco)
-//   Repeater         BlockRedstoneDiode     cuadrante OPUESTO al del jugador
-//   Trampilla        BlockTrapdoor.place    faces {2,1,3,0} + bit 0x04 (arriba)
-//   Escalera de mano BlockLadder.place      metadata = cara clickeada (2..5)
-//   Antorcha         BlockTorch.place       top→5; N:4, S:3, W:2, E:1
+//   Pumpkin          BlockPumpkin           quadrant OPPOSITE the player's
+//   Repeater         BlockRedstoneDiode     quadrant OPPOSITE the player's
+//   Trapdoor         BlockTrapdoor.place    faces {2,1,3,0} + bit 0x04 (top half)
+//   Ladder           BlockLadder.place      metadata = clicked face (2..5)
+//   Torch            BlockTorch.place       top→5; N:4, S:3, W:2, E:1
 //   Button           BlockButton.place      metadata = clicked face (2..5)
-//   Palanca          BlockLever (LeverOrientation.forFacings)
-//   Cartel de pared  BlockSignPost.place    metadata = cara clickeada (2..5)
-//   Vid              BlockVine.place        bit por cara: N=1, S=4, E=8, W=2
-//   Yunque           BlockAnvil.place       faces {1,2,3,0} (eje este-oeste por defecto)
+//   Lever            BlockLever (LeverOrientation.forFacings)
+//   Wall sign        BlockSignPost.place    metadata = clicked face (2..5)
+//   Vine             BlockVine.place        bit per face: N=1, S=4, E=8, W=2
+//   Anvil            BlockAnvil.place       faces {1,2,3,0} (east-west axis default)
 //
-// The quadrant index uses the same yaw→quadrant formula as
-// ya aplicaba el proyecto para puertas y pistones, asi ambos sistemas
-// quedan alineados y los mapeos son consistentes entre si.
+// The quadrant index uses the same yaw→quadrant formula the project
+// already applies for doors and pistons, so both systems stay aligned
+// and the mappings are consistent with each other.
 #pragma once
 #include "cursestone/CsExport.h"
 #include <cstdint>
@@ -56,7 +56,7 @@
 namespace cursestone::block {
 
 struct CS_API BlockOrientation {
-    // yaw (grados, [0,360)) → cuadrante 0=sur,1=oeste,2=norte,3=este.
+    // yaw (degrees, [0,360)) → quadrant 0=south,1=west,2=north,3=east.
     static uint8_t quadrant(float yawDeg) {
         yawDeg = yawDeg - 360.0f * (int)(yawDeg / 360.0f);
         if (yawDeg < 0.0f)
@@ -64,26 +64,26 @@ struct CS_API BlockOrientation {
         return (uint8_t)(((int)((yawDeg + 45.0f) / 90.0f)) & 0x03);
     }
 
-    // Cuadrante del jugador (hacia donde mira).
+    // The player's quadrant (the direction they face).
     static uint8_t yawToMeta(float yaw) {
         return quadrant(yaw);
     }
 
-    // Cuadrante OPUESTO (calabaza, repeater: miran hacia el jugador).
+    // The OPPOSITE quadrant (pumpkin, repeater: they face the player).
     static uint8_t yawToMetaOpposite(float yaw) {
         return (uint8_t)((quadrant(yaw) + 2) & 0x03);
     }
 
-    // Cara clickeada (0..5) → metadata "de cara" para bloques pegados a
-    // paredes: 2=norte, 3=sur, 4=oeste, 5=este. Cara arriba/abajo → 0
+    // Clicked face (0..5) → "facing" metadata for blocks attached to
+    // walls: 2=north, 3=south, 4=west, 5=east. Up/down face → 0
     // (although in practice the caller already filters those faces).
     static uint8_t faceIndexToMeta(uint8_t face) {
         static const uint8_t m[6] = {0, 0, 2, 3, 4, 5};
         return (face < 6) ? m[face] : 0;
     }
 
-    // Antorcha: cara de click → metadata vanilla.
-    // top(no aplica)/up→5 (antorchas de suelo), N→4, S→3, W→2, E→1.
+    // Torch: clicked face → vanilla metadata.
+    // top(not applicable)/up→5 (floor torches), N→4, S→3, W→2, E→1.
     static uint8_t torchMeta(uint8_t face) {
         static const uint8_t m[6] = {5, 5, 4, 3, 2, 1};
         return (face < 6) ? m[face] : 5;
@@ -102,7 +102,7 @@ struct CS_API BlockOrientation {
 
     // Logs / quartz / hay: axis per clicked face.
     // Y (up/down face) = no rotation, Z (N/S faces) = 0x08, X (E/W) = 0x04.
-    // `meta` conserva los bits bajos (tipo de madera/variante).
+    // `meta` keeps the low bits (wood type/variant).
     static uint8_t axisMeta(uint8_t face, uint8_t meta) {
         static const uint8_t bits[6] = {0, 0, 0x08, 0x08, 0x04, 0x04};
         return (uint8_t)((meta & 0x03) | ((face < 6) ? bits[face] : 0));
@@ -114,7 +114,7 @@ struct CS_API BlockOrientation {
         return m[quadrantBits & 0x03];
     }
 
-    // Horno / cofre / Dispensador horizontal: cuadrante → "cara" 0..5.
+    // Furnace / chest / horizontal dispenser: quadrant → "face" 0..5.
     static uint8_t horizontalFaceMeta(uint8_t quadrantBits) {
         static const uint8_t m[4] = {2, 5, 3, 4};
         return m[quadrantBits & 0x03];
@@ -132,31 +132,31 @@ struct CS_API BlockOrientation {
         return m[quadrantBits & 0x03];
     }
 
-    // Yunque: cuadrante → {1,2,3,0}.
+    // Anvil: quadrant → {1,2,3,0}.
     static uint8_t anvilMeta(uint8_t quadrantBits) {
         static const uint8_t m[4] = {1, 2, 3, 0};
         return m[quadrantBits & 0x03];
     }
 
-    // Trampilla: cuadrante → {2,1,3,0} (the era reference BlockTrapdoor).
+    // Trapdoor: quadrant → {2,1,3,0} (the era reference BlockTrapdoor).
     static uint8_t trapdoorMeta(uint8_t quadrantBits) {
         static const uint8_t m[4] = {2, 1, 3, 0};
         return m[quadrantBits & 0x03];
     }
 
-    // Palanca: cara de click + yaw del jugador → metadata LeverOrientation.
-    // Tabla vanilla de LeverOrientation.forFacings(clickFace, playerFacing):
-    //   click abajo (0)  → 0 (down_x, eje X)
-    //   click arriba (1) → 5 (up_x, eje X)   [click cara UP monta sobre el bloque]
-    //   laterales: montada sobre la cara opuesta al click;
-    //   N→3, S→2, E→1, W→4, y la mitad superior del bloque (fy>0.5) en
-    //   caras N/S rota a 6/7.
+    // Lever: clicked face + player yaw → LeverOrientation metadata.
+    // Vanilla table of LeverOrientation.forFacings(clickFace, playerFacing):
+    //   click bottom (0)  → 0 (down_x, X axis)
+    //   click top (1)     → 5 (up_x, X axis)   [an UP-face click mounts on the block]
+    //   sides: mounted on the face opposite the click;
+    //   N→3, S→2, E→1, W→4, and the block's top half (fy>0.5) on
+    //   N/S faces rotates to 6/7.
     static uint8_t leverMeta(uint8_t face, bool topHalf) {
         static const uint8_t side[6] = {0, 5, 3, 2, 1, 4};
         uint8_t m = side[(face < 6) ? face : 0];
         if (face == 1)
-            return 5;                            // click en cara superior
-        if ((face == 2 || face == 3) && topHalf) // mitad superior, caras N/S
+            return 5;                            // click on the top face
+        if ((face == 2 || face == 3) && topHalf) // top half, N/S faces
             m = (m == 3) ? 6 : 7;
         return m;
     }

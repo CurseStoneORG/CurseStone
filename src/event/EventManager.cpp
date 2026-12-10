@@ -49,11 +49,11 @@ HandlerList* EventManager::findList(const std::type_index& idx) const {
 size_t EventManager::unlistenAll(void* owner) {
     if (!owner)
         return 0;
-    // Snapshot de los HandlerList* bajo map_mtx_, y luego se llama a
-    // unregisterOwner() en cada uno FUERA de ese lock — cada
+    // Snapshot the HandlerList* under map_mtx_, then call
+    // unregisterOwner() on each of them OUTSIDE that lock — each
     // HandlerList has its own mutex, so there is no need
-    // mantener map_mtx_ tomado mientras tanto, y evita anidar los dos
-    // dominios de lock.
+    // to keep map_mtx_ held meanwhile, and it avoids nesting the two
+    // lock domains.
     std::vector<HandlerList*> all;
     {
         std::lock_guard<std::mutex> lk(map_mtx_);
@@ -87,7 +87,7 @@ void EventManager::call(Event& event) {
     // because Event is polymorphic (virtual destructor).
     HandlerList* list = findList(std::type_index(typeid(event)));
     if (!list)
-        return; // nadie escucha este tipo concreto todavia.
+        return; // nobody listens to this concrete type yet.
     list->dispatch(event);
 }
 

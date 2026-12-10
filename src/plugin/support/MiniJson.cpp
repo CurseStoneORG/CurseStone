@@ -63,7 +63,7 @@ struct Parser {
         return true;
     }
 
-    // Apila 4 bytes UTF-8 de un code point BMP; maneja surrogate pairs.
+    // Pushes 4 UTF-8 bytes of a BMP code point; handles surrogate pairs.
     bool utf8FromHex(unsigned first, std::string& out) {
         unsigned cp = first;
         if (cp >= 0xD800 && cp <= 0xDBFF) { // high surrogate
@@ -280,7 +280,7 @@ struct Parser {
             if (!parseValue())
                 return false;
             if (lua_isnil(luaState, -1))
-                lua_pop(luaState, 1); // null: omitir
+                lua_pop(luaState, 1); // null: omit
             else
                 lua_setfield(luaState, t, key.c_str());
             if (!peek(c))
@@ -329,7 +329,7 @@ struct Parser {
 };
 
 // ---------------------------------------------------------------------------
-// Serializador
+// Serializer
 // ---------------------------------------------------------------------------
 bool isArrayTable(lua_State* L, int abs, lua_Integer& n) {
     n = (lua_Integer)lua_rawlen(L, abs);
@@ -392,7 +392,7 @@ std::string quote(const std::string& s) {
 bool emitValue(lua_State* L, int idx, std::string& out, std::string& err) {
     // Normalize to an ABSOLUTE index before pushing anything: this
     // function
-    // recibe -1 en las llamadas recursivas y luego hace lua_pushnil /
+    // receives -1 on recursive calls and then does lua_pushnil /
     // lua_rawgeti — a frozen -1 would stop pointing at the value.
     int abs = (idx < 0) ? lua_gettop(L) + 1 + idx : idx;
     switch (lua_type(L, abs)) {

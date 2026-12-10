@@ -95,14 +95,13 @@ class CS_API ChunkManager : public generator::INeighborBlockSink {
     // The caller should treat nullptr as "not ready yet, try again
     // next tick" rather than as a permanent miss.
     //
-    // PERF (TPS 19 during exploration): the disk half used to run on the
-    // calling (main) thread under a "cheap enough" assumption that does
-    // not hold on real storage — each loadChunk() is region open + read
-    // + zlib inflate + NBT decode, and a player crossing fresh terrain
-    // requests up to 4 chunks per tick. That put multi-millisecond disk
+    // PERF (TPS 19 during exploration): the disk half must not run on the
+    // calling (main) thread — each loadChunk() is region open + read +
+    // zlib inflate + NBT decode, and a player crossing fresh terrain
+    // requests up to 4 chunks per tick, which puts multi-millisecond disk
     // stalls straight into the tick; over a one-second TPS window the
-    // accumulated overruns showed up as a lost tick. Loading now rides
-    // the same worker task generation already uses, at the cost of the
+    // accumulated overruns show up as a lost tick. Loading rides the
+    // same worker task generation already uses, at the cost of the
     // chunk arriving one tick later (the stream loop re-requests and
     // sends the next tick anyway).
     mcp_chunk_t* getChunkOrRequestAsync(int32_t x, int32_t z, scheduler::AsyncPool* pool);
@@ -122,8 +121,8 @@ class CS_API ChunkManager : public generator::INeighborBlockSink {
     // with its worker-lit interior (the cheap border pass). A chunk
     // arrival must NOT pay the full sweep: with async workers the main
     // thread installs dozens of chunks per second during a flight, and
-    // re-flooding chunk + 15 into every neighbour twice per tick is what
-    // dropped the flight TPS and re-stained the light chunk by chunk.
+    // re-flooding chunk + 15 into every neighbour twice per tick would
+    // drop the flight TPS and re-stain the light chunk by chunk.
     void setOnChunkAdded(std::function<void(int32_t, int32_t, bool)> cb) {
         on_chunk_added_ = std::move(cb);
     }
@@ -138,22 +137,21 @@ class CS_API ChunkManager : public generator::INeighborBlockSink {
         on_chunk_installed_ = std::move(cb);
     }
     void markDirty(int32_t x, int32_t z);
-    // Escribe TODO lo sucio de golpe, con mtx_ cogido de principio a fin.
-    // Bloquea al que llama (y a los workers de generacion que esperan ese
-    // lock) hasta que termina. Solo para las rutas que necesitan el mundo
-    // entero en disco: apagado / saveAll() / comando /save.
+    // Writes ALL dirty chunks in one go, with mtx_ held start to finish.
+    // Blocks the caller (and any generation workers waiting on that lock)
+    // until it completes. Only for paths that need the whole world on
+    // disk: shutdown / saveAll() / the /save command.
     int flushDirty();
-    // Igual que flushDirty() pero con PRESUPUESTO: escribe como maximo
-    // `max_chunks` chunks sucios y se corta antes si ya consumio
-    // `max_ms` milisegundos. Devuelve cuantos escribio.
+    // Same as flushDirty() but with a BUDGET: writes at most `max_chunks`
+    // dirty chunks and cuts out early if it has already consumed
+    // `max_ms` milliseconds. Returns how many it wrote.
     //
-    // Es la version que usa el autosave: llamandola cada tick, el coste
-    // de guardar el mundo queda repartido entre varios ticks en vez de
-    // caer como un pico unico en el tick loop. Medido antes de este
-    // cambio, con chunks de terreno real (generador Normal): 400 chunks
-    // sucios = ~300 ms de una sola vez (y 759 ms en el caso reportado,
-    // con el mundo mas cargado, ~1000 chunks) — eso es el congelamiento
-    // que el cliente acaba leyendo como desconexion.
+    // This is the version the autosave uses: calling it once per tick
+    // spreads the cost of saving the world across several ticks instead
+    // of landing as a single spike in the tick loop. An unbounded flush
+    // of real-terrain chunks (Normal generator) takes ~300 ms for 400
+    // dirty chunks (~759 ms at ~1000 chunks), a freeze long enough that
+    // the client reads it as a disconnect.
     int flushDirtyBudget(size_t max_chunks, uint64_t max_ms);
     // Frees a single chunk's memory. If `save` is true and a provider
     // is set, the chunk is saved first (only if it's actually dirty —
@@ -178,8 +176,8 @@ class CS_API ChunkManager : public generator::INeighborBlockSink {
     // the whole sweep (each unloadChunk() call above takes the lock
     // itself, per-chunk).
     std::vector<std::pair<int32_t, int32_t>> loadedChunkCoords() const;
-    // Numero de chunks en memoria con cambios sin escribir. El autosave
-    // lo usa para saber si tiene que seguir drenando el flush.
+    // Number of chunks in memory with unwritten changes. The autosave
+    // uses it to know whether it must keep draining the flush.
     size_t dirtyCount() const;
     // Number of chunk-generation requests currently in flight. unloadWorld
     // waits on this before destroying the world: the completion callback

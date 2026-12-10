@@ -556,9 +556,9 @@ PortalSpot buildPortalAt(world::World* w, int x, int z) {
 // ---------------------------------------------------------------------
 // checkPortal — per-tick portal block detection.
 // ---------------------------------------------------------------------
-// the travel dispara a sola time by entrada to the portal: in_portal_ prevents
-// re-disparos while the player siga inside, and last_portal_ms_ applies
-// the cooldown anti-rebote justo after leaving to the other lado.
+// The travel fires only once per portal entry: in_portal_ prevents
+// re-triggers while the player stays inside, and last_portal_ms_ applies
+// the debounce cooldown right after leaving to the other side.
 void Player::checkPortal() {
     if (!spawned_.load(std::memory_order_relaxed))
         return;

@@ -236,20 +236,18 @@ std::unique_ptr<protocol::DataPacket> Network::decodePacketById(uint8_t pid, con
     // Instantiate the right subclass via the PacketPool registry.
     auto pkt = protocol::PacketPool::get().create(pid);
     if (!pkt) {
-        // DIAGNOSTIC (bug "tapping a creative item never reaches the
-        // inventario"): antes esto se ignoraba en silencio TOTAL —
-        // or a log — so if the real client sends a kind of
-        // paquete que este server no tiene registrado en
-        // PacketPool::create() (por ejemplo InventoryTransactionPacket
-        // or CraftingEventPacket — neither exists here today), there was
-        // NO way to know. Gated behind debugMode()
-        // para no ensuciar el log en uso normal.
+        // DIAGNOSTIC: PacketPool::create() returns null for packet ids
+        // this server has not registered in PacketPool::create() (for
+        // example InventoryTransactionPacket or CraftingEventPacket —
+        // neither exists here today); such ids would otherwise be
+        // dropped with no trace at all. Gated behind debugMode()
+        // so normal play does not spam the log.
         char pidHex[4];
         snprintf(pidHex, sizeof(pidHex), "%02x", pid);
         const std::string detail =
             "len=" + std::to_string(bodyLen) + " bytes=" + hexDump(body, bodyLen);
         if (server_ && server_->debugMode()) {
-            utils::MainLogger::get().warn(std::string("[PKT] ID desconocido 0x") + pidHex + " " +
+            utils::MainLogger::get().warn(std::string("[PKT] Unknown packet id 0x") + pidHex + " " +
                                           detail);
         }
         // Always-on (no /workbench needed): record unknown packet IDs so a
@@ -298,14 +296,13 @@ std::unique_ptr<protocol::DataPacket> Network::decodePacketById(uint8_t pid, con
             "packet", std::string("decode() failed for id 0x") + pidHex, detail);
     }
     // Extra diagnostic specific to CONTAINER_SET_SLOT_PACKET
-    // (0x2c) — el sospechoso del bug de creativo. Se loguea SIEMPRE
-    // whether one arrives (decode success or failure), to compare
-    // los bytes reales que manda el cliente contra el formato que
-    // este server asume (ver el comentario de formato en
-    // ContainerSetSlotPacket.h). Gateado en debugMode().
+    // (0x2c). Logged whenever one arrives (decode success or
+    // failure), to compare the bytes the client actually sends
+    // against the format this server assumes (see the format comment
+    // in ContainerSetSlotPacket.h). Gated behind debugMode().
     if (pid == protocol::CONTAINER_SET_SLOT_PACKET && server_ && server_->debugMode()) {
         utils::MainLogger::get().info(std::string("[PKT] CONTAINER_SET_SLOT_PACKET decode=") +
-                                      (ok ? "OK" : "FALLO") + " len=" + std::to_string(bodyLen) +
+                                      (ok ? "OK" : "FAIL") + " len=" + std::to_string(bodyLen) +
                                       " bytes=" + hexDump(body, bodyLen));
     }
     if (!ok) {

@@ -20,16 +20,13 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// CraftingManager.cpp — registra las recetas de crafteo y construye el
-// indice de busqueda.
+// CraftingManager.cpp — registers the crafting recipes and builds the
+// lookup index.
 //
-// El set completo vive EN CODIGO, en registerBuiltinRecipes() mas abajo:
-// una llamada shaped()/shapeless()/furnace() por receta. No hay ningun
-// archivo de recetas que cargar: antes se leia uno externo que no se
-// empaqueta con el binario, asi que una release limpia arrancaba sin
-// ninguna receta y el crafting quedaba dead sin que nadie lo notara. El
-// estilo sigue a la referencia de la era, que tambien declara
-// todas las suyas en el CraftingManager.
+// The full set lives IN CODE, in registerBuiltinRecipes() below:
+// one shaped()/shapeless()/furnace() call per recipe. There is no
+// recipe file to load: the style follows the era reference, which
+// also declares all of its recipes in the CraftingManager.
 #include "CraftingManager.h"
 #include "item/ItemConstants.h"
 #include <algorithm>
@@ -37,16 +34,16 @@ namespace cursestone::inventory {
 CraftingManager::CraftingManager() = default;
 
 // ============================================================
-// Helpers de registro — cada llamada shaped()/shapeless()/furnace()
-// agrega UNA receta. Los usa registerBuiltinRecipes() para que el
-// dataset se lea como una linea por receta en vez de construirse a
-// mano con los setters de Recipe.
+// Registration helpers — each shaped()/shapeless()/furnace() call
+// adds ONE recipe. registerBuiltinRecipes() uses them so the
+// dataset reads as one line per recipe instead of being built
+// by hand with Recipe's setters.
 // ============================================================
 
-// shaped — grilla 3x3 zero-padded. Cada celda es {item_id, meta}; id 0
-// = vacia y meta -1 = "cualquier damage" (las dos cosas son lo que
-// matchShaped()/matchShapedWithMeta() esperan). w x h es el bounding
-// box real del patron: lo demas de la grilla debe estar vacio.
+// shaped — 3x3 zero-padded grid. Each cell is {item_id, meta}; id 0
+// = empty and meta -1 = "any damage" (both are what
+// matchShaped()/matchShapedWithMeta() expect). w x h is the real
+// bounding box of the pattern: the rest of the grid must be empty.
 void CraftingManager::shaped(int w, int h, std::initializer_list<std::pair<uint16_t, int16_t>> grid,
                              cursestone::item::ItemStack result) {
     if (w <= 0 || h <= 0 || w > 3 || h > 3)
@@ -68,9 +65,9 @@ void CraftingManager::shaped(int w, int h, std::initializer_list<std::pair<uint1
     recipes_.push_back(std::move(rec));
 }
 
-// shapeless — lista de ingredientes SIN orden en la grilla.
-// matchShapeless() compara contra la lista ordenada por id, asi que
-// ordenamos aqui una sola vez, al registrar.
+// shapeless — unordered list of ingredients in the grid.
+// matchShapeless() compares against the id-sorted list, so
+// we sort here once, at registration time.
 void CraftingManager::shapeless(std::initializer_list<std::pair<uint16_t, int16_t>> ing,
                                 cursestone::item::ItemStack result) {
     if (ing.size() == 0)
@@ -94,8 +91,8 @@ void CraftingManager::shapeless(std::initializer_list<std::pair<uint16_t, int16_
     recipes_.push_back(std::move(rec));
 }
 
-// furnace — una entrada (con damage -1 = "cualquier damage", que es
-// lo que matchFurnace() trata como ENTRY_FURNACE en el wire).
+// furnace — one input (with damage -1 = "any damage", which is
+// what matchFurnace() treats as ENTRY_FURNACE on the wire).
 void CraftingManager::furnace(uint16_t input_id, int16_t input_meta,
                               cursestone::item::ItemStack result) {
     if (input_id == 0)
@@ -106,9 +103,9 @@ void CraftingManager::furnace(uint16_t input_id, int16_t input_meta,
     recipes_.push_back(std::move(rec));
 }
 
-// buildIndex — UUID deterministas (1, 2, 3...) + indice por bytes, que
-// es como el CraftingDataPacket los manda y el cliente los ecoa en el
-// CraftingEventPacket. Se llama una vez al terminar de registrar todo.
+// buildIndex — deterministic UUIDs (1, 2, 3...) + by-bytes index, which
+// is how CraftingDataPacket sends them and the client echoes them back
+// in CraftingEventPacket. Called once when all registration is done.
 void CraftingManager::buildIndex() {
     by_uuid_.clear();
     uint64_t next = 1;
@@ -118,7 +115,7 @@ void CraftingManager::buildIndex() {
         uint64_t v = rec->uuid();
         for (int i = 0; i < 8; ++i)
             bytes[i] = (uint8_t)(v >> (56 - i * 8));
-        v = 0x9E3779B97F4A7C15ull * rec->uuid(); // segunda mitad distinta
+        v = 0x9E3779B97F4A7C15ull * rec->uuid(); // second half differs
         for (int i = 0; i < 8; ++i)
             bytes[8 + i] = (uint8_t)(v >> (56 - i * 8));
         rec->setUuidBytes(bytes);
@@ -127,15 +124,15 @@ void CraftingManager::buildIndex() {
 }
 
 // ============================================================
-// registerBuiltinRecipes — el set completo de recetas de MCPE 0.15.10
-// (protocolo 84), declarado en codigo. Esta es la unica fuente de
-// verdad de las recetas: para agregar o cambiar una se edita esta
-// funcion, no hay ningun archivo externo que cargar.
+// registerBuiltinRecipes — the complete recipe set of MCPE 0.15.10
+// (protocol 84), declared in code. This is the single source of
+// truth for the recipes: to add or change one, edit this
+// function; there is no external file to load.
 //
 // 290 shaped, 23 shapeless, 23 furnace.
 //
-// Cada linea es una receta: shaped(w, h, grilla 3x3, resultado),
-// shapeless(ingredientes, resultado) o furnace(entrada, meta, resultado).
+// Each line is one recipe: shaped(w, h, 3x3 grid, result),
+// shapeless(ingredients, result) or furnace(input, meta, result).
 // ============================================================
 void CraftingManager::registerPluginRecipe(std::unique_ptr<Recipe> recipe) {
     if (!recipe)
@@ -146,12 +143,12 @@ void CraftingManager::registerPluginRecipe(std::unique_ptr<Recipe> recipe) {
 int CraftingManager::registerBuiltinRecipes() {
     recipes_.clear();
     using namespace cursestone;
-    // Recetas registradas EN CODIGO, sin ningun archivo externo.
-    // Estilo alineado con la referencia de la era, que las
-    // registra todas en el constructor de su CraftingManager.
+    // Recipes registered IN CODE, with no external file.
+    // Style aligned with the era reference, which registers
+    // them all in its CraftingManager constructor.
 
-    // ---- Shaped: grilla 3x3 (0 = celda vacia, -1 = cualquier
-    // ---- damage). La grilla viene zero-padded a 3x3. ----
+    // ---- Shaped: 3x3 grid (0 = empty cell, -1 = any
+    // ---- damage). The grid comes zero-padded to 3x3. ----
     shaped(3, 3,
            {{item::PLANK, -1},
             {item::PLANK, -1},
@@ -2552,7 +2549,7 @@ int CraftingManager::registerBuiltinRecipes() {
             {172, -1}},
            {159, 0, 8});
 
-    // ---- Shapeless: lista de ingredientes ordenada por id ----
+    // ---- Shapeless: ingredient list sorted by id ----
     shapeless({{39, -1}, {40, -1}, {item::BOWL, 0}}, {item::MUSHROOM_STEW, 0, 1});
     shapeless({{86, -1}, {344, 0}, {353, 0}}, {400, 0, 1});
     shapeless({{item::STONE_BRICK, -1}, {106, -1}}, {item::STONE_BRICK, 1, 1});
@@ -2577,7 +2574,7 @@ int CraftingManager::registerBuiltinRecipes() {
     shapeless({{39, -1}, {353, 0}, {375, 0}}, {376, 0, 1});
     shapeless({{item::IRON_INGOT, 0}, {318, 0}}, {item::FLINT_AND_STEEL, 0, 1});
 
-    // ---- Furnace: id de entrada + damage requerido (-1 = any) ----
+    // ---- Furnace: input id + required damage (-1 = any) ----
     furnace(item::COBBLE, -1, {item::STONE, 0, 1});
     furnace(12, -1, {20, 0, 1});
     furnace(14, -1, {item::GOLD_INGOT, 0, 1});

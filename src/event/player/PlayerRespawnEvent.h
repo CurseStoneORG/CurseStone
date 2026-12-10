@@ -20,17 +20,17 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PlayerRespawnEvent — se dispara cuando un jugador va a reaparecer
-// tras morir. `respawnX/Y/Z` arranca en el spawn point del nivel; un
-// listener puede reescribirlo (p.ej. para implementar /sethome o un
-// spawn por equipo).
+// PlayerRespawnEvent — fired when a player is about to respawn
+// after dying. `respawnX/Y/Z` starts at the level spawn point; a
+// listener may rewrite it (e.g. to implement /sethome or a
+// per-team spawn).
 //
-// A diferencia de la mayoria de los eventos de este proyecto, este
-// NO es Cancellable — mirrors the reference server PlayerRespawnEvent (extends
-// PlayerEvent, no Cancellable). Cancelar un respawn dejaria al
-// jugador permanentemente muerto sin ningun otro disparador para
-// salir de ese estado, asi que la unica forma de influir en el
-// resultado es cambiar DONDE reaparece, no si reaparece.
+// Unlike most events in this project, this one
+// is NOT Cancellable — it mirrors the reference server PlayerRespawnEvent (extends
+// PlayerEvent, no Cancellable). Cancelling a respawn would leave the
+// player permanently dead with no other trigger to
+// exit that state, so the only way to influence the
+// outcome is to change WHERE the player respawns, not whether they respawn.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "event/Event.h"

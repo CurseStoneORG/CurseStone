@@ -24,10 +24,10 @@
 // FurnaceInventory — 3-slot container inventory (mirrors the era reference
 // FurnaceInventory).
 //
-// Es el backing store real de TileFurnace (misma arquitectura que
-// ChestInventory for TileChest): one place where the 3 slots live
-// slots (0=INPUT, 1=FUEL, 2=RESULT) para que inventario, NBT y UI no
-// puedan divergir.
+// It is TileFurnace's real backing store (same architecture as
+// ChestInventory for TileChest): one place where the 3 slots
+// (0=INPUT, 1=FUEL, 2=RESULT) live, so inventory, NBT and UI cannot
+// diverge.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "BaseInventory.h"

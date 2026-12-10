@@ -22,13 +22,12 @@
  */
 // RedstoneManager.h — redstone signal propagation engine.
 //
-// Design (hardened after the BlockFire v6 88s freeze from unbounded
-// cascades): wire propagation is capped at 15 power steps (a hard
+// Design: wire propagation is capped at 15 power steps (a hard
 // mathematical bound, not a heuristic); every update is a synchronous,
 // bounded computation finishing within the tick that requested it;
 // notifyNeighbors() is the only entry point external code calls.
 //
-// FIX: state changes are broadcast with UpdateBlockPacket (+ sound /
+// State changes are broadcast with UpdateBlockPacket (+ sound /
 // particle when applicable) the same way Player.cpp does for
 // break/place, so propagation is visible live instead of only after
 // reconnecting.
@@ -46,9 +45,9 @@ class CS_API Player;
 
 namespace cursestone::redstone {
 
-// Se llama tras romper o colocar CUALQUIER bloque en (x,y,z). Revisa los
-// 6 vecinos inmediatos y, si alguno es un componente de redstone
-// wire, torch, lever, button, pressure plate, redstone block — fires
+// Called after breaking or placing ANY block at (x,y,z). Checks the
+// 6 immediate neighbors and, if any of them is a redstone component
+// (wire, torch, lever, button, pressure plate, redstone block), fires
 // the matching update and broadcasts every visible change to players
 // viewing that chunk.
 //
@@ -57,17 +56,18 @@ namespace cursestone::redstone {
 void notifyNeighbors(cursestone::world::World* world, cursestone::Server* server, int32_t x,
                      int32_t y, int32_t z);
 
-// Recomputes the power (0-15) a redstone component should holdwire en (x,y,z) dado su entorno actual, y actualiza su `data` en el
-// and writes it to the world if changed, cascading to neighbor wires
+// Recomputes the power (0-15) the redstone wire at (x,y,z) should hold
+// given its current surroundings, and updates its `data` in the
+// world if changed, cascading to neighbor wires
 // when the power change affects them (max 15 steps).
-// Transmite cada wire que cambie a los jugadores cercanos.
+// Broadcasts every changed wire to nearby players.
 void updateWireAt(cursestone::world::World* world, cursestone::Server* server, int32_t x, int32_t y,
                   int32_t z);
 
 // Recomputes whether a redstone lamp at (x,y,z) should be lit
 // (LIT_REDSTONE_LAMP) or dark (REDSTONE_LAMP) and broadcasts the change.
 // A lamp only consumes signal, so unlike the wire there is
-// riesgo de cascada al llamar esto.
+// no cascade risk when calling this.
 void updateLampAt(cursestone::world::World* world, cursestone::Server* server, int32_t x, int32_t y,
                   int32_t z);
 
@@ -78,56 +78,56 @@ void updateTntAt(cursestone::world::World* world, cursestone::Server* server, in
                  int32_t y, int32_t z);
 
 // Returns the signal strength (0-15) the block at (x,y,z) emits
-// hacia afuera — considera antorchas encendidas, bloques de redstone,
-// wire ya calculado, y palancas/botones activados. Devuelve 0 si el
+// outward — considers lit torches, redstone blocks,
+// already-computed wire, and activated levers/buttons. Returns 0 if the
 // block is not a source or is off. Read-only, so no Server* needed.
 int getEmittedPower(cursestone::world::World* world, int32_t x, int32_t y, int32_t z);
 
 // True when the block at (x,y,z) currently receives redstone power
 // (> 0) from any neighbor or from itself (wires). Doors, pistons and
 // lamps query this
-// decidir si deben activarse.
+// to decide whether they should activate.
 bool isPowered(cursestone::world::World* world, int32_t x, int32_t y, int32_t z);
 
-// Intenta interactuar con un componente de redstone accionable por el
-// player (lever, button, wooden door — iron doors never react to
+// Attempts to interact with a redstone component the player can
+// actuate (lever, button, wooden door — iron doors never react to
 // clicks, only to redstone, like vanilla) at (x,y,z). If the block is
 // one of those types,
-// alterna/activa su estado, actualiza el mundo, transmite el cambio
+// toggles its state, updates the world, broadcasts the change
 // and returns true. Levers and buttons additionally notify neighbors
-// (pueden alimentar un circuito); la puerta NO lo hace al recibir
+// (they can power a circuit); the door does NOT do so on a
 // manual click — see the .cpp note for why. Non-interactive blocks do
 // nothing and return false, so the caller (Player) knows to continue
 // with its own item placement logic.
 //
 // `player` identifies who toggled the component (for DoorToggleEvent;
 // nullable). Doors also emit the vanilla open/close sound
-// (LevelEventPacket evid=1003 — fix de "las puertas no emiten sonido")
-// y dispara DoorToggleEvent, cancelable.
+// (LevelEventPacket evid=1003)
+// and fire DoorToggleEvent, which is cancelable.
 bool tryInteract(cursestone::world::World* world, cursestone::Server* server, int32_t x, int32_t y,
                  int32_t z, cursestone::Player* player = nullptr);
 
-// Recalcula si una antorcha de redstone en (x,y,z) debe estar
-// encendida (id REDSTONE_TORCH_ON) o apagada (id REDSTONE_TORCH_OFF).
+// Recomputes whether a redstone torch at (x,y,z) should be
+// lit (id REDSTONE_TORCH_ON) or unlit (id REDSTONE_TORCH_OFF).
 // Vanilla behavior (the torch is a logical INVERTER, not a source like
-// simple foco): se apaga si el bloque que la sostiene (el vecino hacia
-// it points at, usually below) receives signal, and lights up when that
-// support has none — the NOT gate of real circuits. Only the standing
-// antorchas orientadas hacia abajo (colocadas sobre un bloque) — es el
-// caso que cubre notifyNeighbors hoy; antorchas en pared quedan como
+// a lamp): it turns off when the block supporting it (the neighbor it
+// points at, usually below) receives signal, and lights up when that
+// support has none — the NOT gate of real circuits. Only standing
+// torches oriented downward (placed on top of a block) — the
+// case notifyNeighbors covers; wall torches remain
 // documented future work (see the .cpp comment).
 void updateRedstoneTorchAt(cursestone::world::World* world, cursestone::Server* server, int32_t x,
                            int32_t y, int32_t z);
 
-// Recalcula si una puerta (madera o hierro) debe estar abierta o
-// on whether its LOWER half receives redstone signal. Doors span two
+// Recomputes whether a door (wood or iron) should be open or
+// closed based on whether its LOWER half receives redstone signal. Doors span two
 // vertical blocks; only the lower half stores the hinge+open bit (0x04)
 // and only it is queried — like vanilla. Given the upper half, the
 // function resolves the lower one (y-1) automatically
-// que notifyNeighbors pueda llamarla con cualquiera de las dos mitades
+// so notifyNeighbors can call it with either of the two halves
 // without needing to know which was passed. Syncs bit 0x04 across both
 // halves
-// y transmite el cambio de las que hayan cambiado.
+// and broadcasts the change for the halves that changed.
 void updateDoorAt(cursestone::world::World* world, cursestone::Server* server, int32_t x, int32_t y,
                   int32_t z);
 
@@ -135,12 +135,12 @@ void updateDoorAt(cursestone::world::World* world, cursestone::Server* server, i
 // extended. Extending: if the block in front (facing from bits 0-2 of
 // `data`) is air or replaceable, places a PISTON_HEAD there and pushes
 // that content out
-// (lo reemplaza por aire, sin generar drop — igual que vanilla, que no
-// dropea el bloque empujado, lo reubica). Empuje limitado a UN bloque
+// (replaces it with air, generating no drop — like vanilla, which does
+// not drop the pushed block but relocates it). Pushing is limited to ONE block
 // and only when it is not adjacent to another solid: long push chains
 // and the vanilla 12-block limit are documented future work
-// futura documentada (ver comentario en el .cpp) — cubre el circuito
-// for the typical case (pushing a single block) without risking
+// (see the .cpp comment) — this covers the typical circuit
+// (pushing a single block) without risking
 // unbounded chains. Retracting removes the PISTON_HEAD; a sticky piston
 // pulling the block back is also documented future work.
 void updatePistonAt(cursestone::world::World* world, cursestone::Server* server, int32_t x,

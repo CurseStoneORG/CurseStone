@@ -20,22 +20,22 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// LuaCommand — un comando registrado desde Lua via commands.register().
+// LuaCommand — a command registered from Lua via commands.register().
 //
 // PERMISSIONS: the `permission` field of commands.register decides WHO can
-// ejecutarlo y se chequea en canUse() (llamado por SimpleCommandMap::
-// dispatch() ANTES de execute(), y por /help para filtrar la lista):
+// run it and is checked in canUse() (called by SimpleCommandMap::
+// dispatch() BEFORE execute(), and by /help to filter the list):
 //
-//   PUBLIC  ("default"/ausente)  -> cualquiera
-//   OP      ("op"/"admin")       -> ops, consola, o nodo cursestone.command.<name>
-//   NODE    (cualquier otro string) -> quien tenga el nodo concedido
-//                                   (player.setPermission) o un op
+//   PUBLIC  ("default"/absent)  -> anyone
+//   OP      ("op"/"admin")      -> ops, console, or the cursestone.command.<name> node
+//   NODE    (any other string)  -> whoever holds the granted node
+//                                  (player.setPermission) or an op
 //
-// ⚠️ HILOS: execute() puede correr en el hilo del CommandReader (consola)
+// ⚠️ THREADS: execute() may run on the CommandReader thread (console)
 // or on the main thread (players). Lua is NOT thread-safe, so
-// execute() NUNCA llama a Lua directamente: copia los datos del sender
-// (el puntero NO sobrevive: en consola es una variable local del
-// CommandReader), encola un CallbackTask con ServerScheduler::scheduleSync
+// execute() NEVER calls Lua directly: it copies the sender data
+// (the pointer does NOT survive: on console it is a local variable of the
+// CommandReader), enqueues a CallbackTask with ServerScheduler::scheduleSync
 // and the callback runs next tick, on the main thread.
 #pragma once
 #include "cursestone/CsExport.h"
@@ -54,12 +54,12 @@ class CS_API LuaCommand : public Command {
           fnRef_(fnRef), mode_(mode), node_(std::move(node)) {
     }
 
-    // Criterio de permiso de ESTE comando (ver doc de la clase).
+    // Permission criterion of THIS command (see the class doc).
     bool canUse(CommandSender* sender) const override;
 
-    // Owner para SimpleCommandMap::unregisterByOwner: /plugins reload
-    // borra los comandos de este plugin ANTES de cerrar su lua_State
-    // (los refs de fnRef_ apuntan al registry de ese state).
+    // Owner for SimpleCommandMap::unregisterByOwner: /plugins reload
+    // removes this plugin's commands BEFORE closing its lua_State
+    // (fnRef_'s refs point at that state's registry).
     void* owner() const override {
         return plugin_;
     }
@@ -71,7 +71,7 @@ class CS_API LuaCommand : public Command {
     LuaPlugin* plugin_;
     int fnRef_;
     PermMode mode_;
-    std::string node_; // solo en modo NODE
+    std::string node_; // only in NODE mode
 };
 
 }

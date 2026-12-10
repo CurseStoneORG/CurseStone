@@ -96,7 +96,7 @@ static void broadcastLevelEvent(World* world, cursestone::Server* server, int16_
 // playDoorSound — the wooden/iron door creak (the reference server
 // level/sound/DoorSound → LevelEventPacket evid=1003 at the door
 // block position, data = pitch*1000 = 0). The 0.15.10 client needs this
-// or the door toggles silently (bug: "las puertas no emiten sonido").
+// or the door toggles silently.
 static void playDoorSound(World* world, cursestone::Server* server, int32_t x, int32_t y,
                           int32_t z) {
     broadcastLevelEvent(world, server, network::protocol::LevelEventPacket::EVENT_SOUND_DOOR, 0,
@@ -111,7 +111,7 @@ int getEmittedPower(World* world, int32_t x, int32_t y, int32_t z) {
     if (y < 0 || y >= 256)
         return 0;
     // Never read blocks in unloaded chunks: World::getBlockId would
-    // trigger synchronous generation (the BlockFire v5 freeze pattern).
+    // trigger synchronous chunk generation inside a redstone update.
     // An unloaded neighbor counts as "no signal".
     if (!world->isChunkLoaded(x, z))
         return 0;
@@ -132,10 +132,10 @@ int getEmittedPower(World* world, int32_t x, int32_t y, int32_t z) {
         return (data & 0x08) ? 15 : 0;
     case block::WOOD_PRESSURE_PLATE:
     case block::STONE_PRESSURE_PLATE:
-        // data almacena 0 (sin pisar) o 1 (pisada) para placas simples.
+        // data stores 0 (not stepped on) or 1 (stepped on) for simple plates.
         return (data != 0) ? 15 : 0;
     case block::REDSTONE_WIRE:
-        // El wire emite su propia potencia actual (almacenada en data).
+        // The wire emits its own current power (stored in data).
         return data & 0x0F;
     default:
         return 0;
@@ -148,7 +148,7 @@ int getEmittedPower(World* world, int32_t x, int32_t y, int32_t z) {
 bool isPowered(World* world, int32_t x, int32_t y, int32_t z) {
     if (!world)
         return false;
-    // Los 6 vecinos directos.
+    // The 6 direct neighbors.
     static const int32_t dx[6] = {1, -1, 0, 0, 0, 0};
     static const int32_t dy[6] = {0, 0, 1, -1, 0, 0};
     static const int32_t dz[6] = {0, 0, 0, 0, 1, -1};
@@ -211,10 +211,10 @@ bool tryInteract(World* world, cursestone::Server* server, int32_t x, int32_t y,
             return false;
         uint8_t lowerId = world->getBlockId(x, lowerY, z);
         if (lowerId != block::WOODEN_DOOR)
-            return false; // desincronizada — no tocar
+            return false; // out of sync — do not touch
         uint8_t lowerData = world->getBlockData(x, lowerY, z);
         if ((lowerData & 0x08) != 0)
-            return false; // salvaguarda de datos corruptos, igual que updateDoorAt
+            return false; // safeguard against corrupt data, same as updateDoorAt
 
         // DoorToggleEvent (the reference server block/Door onActivate fires
         // DoorSound; the event type itself is this project's port of
@@ -231,7 +231,7 @@ bool tryInteract(World* world, cursestone::Server* server, int32_t x, int32_t y,
         uint8_t newLowerData = lowerData ^ 0x04;
         world->setBlock(x, lowerY, z, block::WOODEN_DOOR, newLowerData);
         broadcastBlock(world, server, x, lowerY, z, block::WOODEN_DOOR, newLowerData);
-        // FIX ("las puertas no emiten sonido"): the 0.15.10 client only
+        // The 0.15.10 client only
         // animates the swing locally — the creak itself is a server-side
         // LevelEventPacket (the reference server DoorSound), played for every viewer
         // including the clicker.
@@ -469,7 +469,7 @@ void updateDoorAt(World* world, cursestone::Server* server, int32_t x, int32_t y
         return;
     uint8_t lowerId = world->getBlockId(x, lowerY, z);
     if (lowerId != id)
-        return; // la mitad inferior no coincide (puerta rota a medias / desincronizada) — no tocar nada
+        return; // lower half does not match (half-broken / desynced door) — touch nothing
 
     uint8_t lowerData = world->getBlockData(x, lowerY, z);
     if ((lowerData & 0x08) != 0)
@@ -478,17 +478,16 @@ void updateDoorAt(World* world, cursestone::Server* server, int32_t x, int32_t y
     bool currentlyOpen = (lowerData & 0x04) != 0;
     bool shouldBeOpen = isPowered(world, x, lowerY, z);
     if (shouldBeOpen == currentlyOpen)
-        return; // sin cambio
+        return; // no change
 
     uint8_t newLowerData = lowerData ^ 0x04;
     world->setBlock(x, lowerY, z, id, newLowerData);
     broadcastBlock(world, server, x, lowerY, z, id, newLowerData);
-    // FIX ("las puertas no emiten sonido"): redstone also toggles doors,
+    // Redstone also toggles doors,
     // and the creak is a server-side LevelEventPacket on protocol 84 —
     // same call the hand-toggle path in tryInteract() makes.
     playDoorSound(world, server, x, lowerY, z);
 
-    // La mitad superior de este motor solo guarda el bit 0x08 (es
     // The upper half stores only 0x08 + hinge bits, never the open bit,
     // so it needs no data change on toggle: the MCPE client animates the
     // whole door from the lower half. Leaving it untouched also keeps
@@ -505,22 +504,22 @@ static void pistonDirOffset(uint8_t dirBits, int32_t& ox, int32_t& oy, int32_t& 
     switch (dirBits & 0x07) {
     case 0:
         oy = -1;
-        break; // abajo
+        break; // down
     case 1:
         oy = 1;
-        break; // arriba
+        break; // up
     case 2:
         oz = -1;
-        break; // norte
+        break; // north
     case 3:
         oz = 1;
-        break; // sur
+        break; // south
     case 4:
         ox = -1;
-        break; // oeste
+        break; // west
     case 5:
         ox = 1;
-        break; // este
+        break; // east
     default:
         break; // 6/7 are not valid vanilla facings — safe no-op
     }
@@ -541,7 +540,7 @@ void updatePistonAt(World* world, cursestone::Server* server, int32_t x, int32_t
     bool currentlyExtended = (data & 0x08) != 0;
     bool shouldExtend = isPowered(world, x, y, z);
     if (shouldExtend == currentlyExtended)
-        return; // sin cambio
+        return; // no change
 
     int32_t ox, oy, oz;
     pistonDirOffset(data, ox, oy, oz);
@@ -592,8 +591,8 @@ void updatePistonAt(World* world, cursestone::Server* server, int32_t x, int32_t
 }
 
 // ============================================================
-// notifyNeighbors — punto de entrada principal. Se llama tras romper o
-// colocar un bloque en (x,y,z); revisa los 6 vecinos y dispara su
+// notifyNeighbors — main entry point. Called after breaking or
+// placing a block at (x,y,z); checks the 6 neighbors and fires their
 // update if they are redstone components.
 // ============================================================
 void notifyNeighbors(World* world, cursestone::Server* server, int32_t x, int32_t y, int32_t z) {
@@ -603,8 +602,8 @@ void notifyNeighbors(World* world, cursestone::Server* server, int32_t x, int32_
     static const int32_t dy[6] = {0, 0, 1, -1, 0, 0};
     static const int32_t dz[6] = {0, 0, 0, 0, 1, -1};
 
-    // El propio bloque, si es wire (por ejemplo se acaba de colocar
-    // source), lamp, torch, door or piston, also needs recomputing.
+    // The block itself (freshly placed wire, source, lamp, torch,
+    // door or piston) also needs recomputing.
     if (y >= 0 && y < 256 && world->isChunkLoaded(x, z)) {
         uint8_t selfId = world->getBlockId(x, y, z);
         if (selfId == block::REDSTONE_WIRE) {
@@ -634,12 +633,12 @@ void notifyNeighbors(World* world, cursestone::Server* server, int32_t x, int32_
         } else if (nid == block::REDSTONE_LAMP || nid == block::LIT_REDSTONE_LAMP) {
             updateLampAt(world, server, nx, ny, nz);
         } else if (nid == block::REDSTONE_TORCH_ON || nid == block::REDSTONE_TORCH_OFF) {
-            // La antorcha reacciona a cambios en su SOPORTE (el bloque
-            // de abajo), no a cualquier vecino lateral — en vanilla
-            // vanilla: a lateral signal change does not affect it. Only
-            // recompute when the modified neighbor IS its support
-            // es decir, si estamos mirando "hacia arriba" desde (x,y,z)
-            // hacia la antorcha (nx,ny,nz) = (x,y+1,z).
+            // The torch reacts to changes in its SUPPORT (the block
+            // below), not to any lateral neighbor — in vanilla
+            // a lateral signal change does not affect it. Only
+            // recompute when the modified neighbor IS its support,
+            // i.e. when we are looking "up" from (x,y,z)
+            // toward the torch (nx,ny,nz) = (x,y+1,z).
             if (nx == x && nz == z && ny == y + 1) {
                 updateRedstoneTorchAt(world, server, nx, ny, nz);
             }

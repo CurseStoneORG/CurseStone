@@ -20,32 +20,32 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// MiniYaml — parser y serializador YAML (subconjunto) sobre lua_State.
+// MiniYaml — YAML (subset) parser and serializer over lua_State.
 //
-// Se usa para DOS cosas:
-//   1. Leer el manifiesto plugin.yml de cada plugin.
-//   2. La API data.loadYml / data.saveYml (configs de los plugins).
+// Used for TWO things:
+//   1. Reading each plugin's plugin.yml manifest.
+//   2. The data.loadYml / data.saveYml API (plugin configs).
 //
-// El resultado se apila DIRECTAMENTE como valores Lua (tablas anidadas,
+// The result is pushed DIRECTLY as Lua values (nested tables,
 // strings, numbers, booleans, nil): no intermediate types.
 //
-// SUBCONJUNTO SOPORTADO (documentado en PLUGINS.md):
+// SUPPORTED SUBSET (documented in PLUGINS.md):
 //
-//   # comentario
-//   api: "1.0.0"            # string con comillas
-//   name: Hello             # string pelado
-//   activado: true          # booleano
-//   max: 10                 # entero
-//   ratio: 0.5              # flotante
-//   vacio: null             # null / ~ -> nil (la clave se omite en Lua)
-//   lista:                  # lista de escalares
-//     - uno
-//     - "dos: con dos puntos"
+//   # comment
+//   api: "1.0.0"            # quoted string
+//   name: Hello             # bare string
+//   enabled: true           # boolean
+//   max: 10                 # integer
+//   ratio: 0.5              # float
+//   empty: null             # null / ~ -> nil (the key is omitted in Lua)
+//   list:                   # list of scalars
+//     - one
+//     - "two: with a colon"
 //   map:                    # nested map via indentation (2+ spaces)
-//     sub: valor
-//   items:                  # lista de mapas:
-//     - nombre: a           #   primera clave pegada al "-"
-//       extra: 1            #   claves siguientes alineadas
+//     sub: value
+//   items:                  # list of maps:
+//     - name: a             #   first key attached to the "-"
+//       extra: 1            #   following keys aligned
 //
 //   {} -> empty table, [] -> empty list
 //
@@ -57,13 +57,13 @@
 
 namespace cursestone::plugin::yaml {
 
-// Parsea `text` y apila UN valor (normalmente una tabla) en la pila de L.
-// Devuelve false y llena `err` si hay error de sintaxis.
+// Parses `text` and pushes ONE value (usually a table) onto L's stack.
+// Returns false and fills `err` on a syntax error.
 bool parseToLua(lua_State* L, const std::string& text, std::string& err);
 
 // Serializes the table at `idx` to YAML text. Also accepts scalars at
 // the root (single-value document). Returns false and fills `err` when
-// el valor no es serializable (tabla mixta rara, funciones, etc.).
+// the value is not serializable (weird mixed table, functions, etc.).
 bool fromLua(lua_State* L, int idx, std::string& out, std::string& err);
 
 } // namespace cursestone::plugin::yaml

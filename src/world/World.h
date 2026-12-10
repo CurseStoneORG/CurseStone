@@ -1276,8 +1276,8 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // ----- Chunk memory eviction -----
     // Stores a viewer's current chunk, configured view radius and world. A
     // viewer only protects chunks of its OWN world: coordinates overlap
-    // between worlds (overworld spawn vs the 1:8-scaled nether) used to
-    // pin chunks that nobody ever visited.
+    // between worlds (overworld spawn vs the 1:8-scaled nether) would
+    // otherwise pin chunks that nobody ever visits.
     struct ChunkViewer {
         int32_t cx, cz, view_radius;
         const World* world = nullptr;
@@ -1501,10 +1501,10 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // Per-chunk tile index: chunk key -> slots of (packed tile pos, tile).
     // Mirrors tiles_ under the same mutex (tiles_ stays the authority for
     // position lookups) so chunk-send, save grouping and eviction touch
-    // O(tiles of the chunk) instead of scanning the whole world map
-    // (CURSESTONE_ARCHITECTURE_AUDIT #16). The packed position lives in
-    // each slot so removal and eviction never re-derive keys from the
-    // tile's float position. Chunks without tiles carry no bucket.
+    // O(tiles of the chunk) instead of scanning the whole world map. The
+    // packed position lives in each slot so removal and eviction never
+    // re-derive keys from the tile's float position. Chunks without
+    // tiles carry no bucket.
     struct TileSlot {
         uint64_t key;
         std::shared_ptr<cursestone::tile::Tile> tile;

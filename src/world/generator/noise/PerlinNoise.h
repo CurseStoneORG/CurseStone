@@ -22,11 +22,11 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// PerlinNoise — la suma de octavas del vanilla: `levels` capas de
-// ImprovedNoise, cada una al doble de frecuencia y a la mitad de amplitud
+// PerlinNoise — the vanilla octave sum: `levels` layers of
+// ImprovedNoise, each at double the frequency and half the amplitude
 // (value += noise(x*pow, y*pow)/pow; pow /= 2).
 //
-// Copiado 1:1 de `handheld/src/world/level/levelgen/synth/PerlinNoise.h`
+// Copied 1:1 from `handheld/src/world/level/levelgen/synth/PerlinNoise.h`
 // (SSMGAlt/PocketEdition).
 #pragma once
 #include "cursestone/CsExport.h"
@@ -54,20 +54,20 @@ class CS_API PerlinNoise : public Synth {
 
     int hashCode();
 
-    // Anadido (no esta en el original): cuantas octavas tiene esta capa. El
-    // vanilla suma las octavas SIN dividir por la amplitud total, asi que su
-    // salida crece con `levels`; nuestro generador espera campos en [-1, 1] y
-    // usa esto para normalizar.
+    // Addition (not in the original): how many octaves this layer has.
+    // Vanilla sums the octaves WITHOUT dividing by the total amplitude,
+    // so its output grows with `levels`; our generator expects fields in
+    // [-1, 1] and uses this to normalize.
     int levelCount() const {
         return levels;
     }
 
-    // Optimizacion (NO cambia ni un bit): el puente del ruido vanilla
-    // (noise/VanillaNoise.h) necesita estas dos constantes en CADA
-    // evaluacion de campo, y antes las recalculeaba con un bucle por
-    // llamada. Son puros valores de la capa, asi que se guardan una vez
-    // en init() y se leen aqui. Mismos numeros, mismo orden de
-    // sumatoria: la salida de getValue() no se toca.
+    // Optimization (does not change a single bit): the vanilla noise
+    // bridge (noise/VanillaNoise.h) needs these two constants on EVERY
+    // field evaluation; recomputing them with a loop per call is pure
+    // overhead. They are pure layer values, so they are stored once in
+    // init() and read here. Same numbers, same order of summation: the
+    // output of getValue() is untouched.
     double amplitudeSum() const {
         return amp_sum_;
     }
@@ -79,9 +79,9 @@ class CS_API PerlinNoise : public Synth {
     ImprovedNoise** noiseLevels;
     int levels;
 
-    // Constantes precalculadas (ver accessors arriba). Identicas a las
-    // que calculaba el bucle de layerAmplitudeSum()/layerDominantScale()
-    // en VanillaNoise.h, solo que sin repetirlas por muestra.
+    // Precomputed constants (see the accessors above). Identical to what
+    // layerAmplitudeSum()/layerDominantScale() compute in VanillaNoise.h,
+    // just not repeated per sample.
     double amp_sum_ = 1.0;
     double dom_scale_ = 1.0;
 

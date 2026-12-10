@@ -20,11 +20,11 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PlayerChatEvent — se dispara cuando un jugador envia un mensaje de
-// chat (no un comando). `message` es el texto a difundir; un listener
-// puede reescribirlo (por ejemplo para anteponer un prefijo de rango)
-// antes de que se difunda a los demas jugadores. Cancelar el evento
-// evita el broadcast por completo.
+// PlayerChatEvent — fired when a player sends a chat
+// message (not a command). `message` is the text to broadcast; a listener
+// may rewrite it (for example to prepend a rank prefix)
+// before it is broadcast to the other players. Cancelling the event
+// suppresses the broadcast entirely.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "event/Event.h"

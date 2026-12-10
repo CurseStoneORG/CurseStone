@@ -183,22 +183,21 @@ static bool gzip_decompress(const uint8_t* src, size_t src_len, std::vector<uint
     return rc == Z_STREAM_END;
 }
 
-// Nivel de zlib al escribir un chunk en la region. El nivel NO forma
-// parte del formato: el byte de compresion del .mca es 2 (ZLIB) y
-// cualquier descompresor zlib lee el stream sea cual sea el nivel con
-// el que se genero.
+// Zlib level for writing a chunk into the region. The level is NOT
+// part of the format: the .mca compression byte is 2 (ZLIB) and any
+// zlib decompressor reads the stream no matter which level produced it.
 //
-// Por que no el default (6): medido sobre el codigo de abajo con chunks
-// de terreno normal (52.5 KB de NBT -> 8.5 KB comprimidos), el nivel 6
-// se come el ~90% de lo que tarda un autosave:
+// Why not the default (6): measured on the code below with normal
+// terrain chunks (52.5 KB of NBT -> 8.5 KB compressed), level 6 eats
+// ~90% of an autosave:
 //
-//   nivel 6 : 1.27 ms/chunk -> 8.5 KB      (349 chunks = 445 ms)
-//   nivel 1 : 0.45 ms/chunk -> 9.7 KB      (~3x mas rapido, +14% de espacio)
-//   nivel 9 : 8.90 ms/chunk -> 8.4 KB      (lo contrario, absurdo)
+//   level 6 : 1.27 ms/chunk -> 8.5 KB      (349 chunks = 445 ms)
+//   level 1 : 0.45 ms/chunk -> 9.7 KB      (~3x faster, +14% space)
+//   level 9 : 8.90 ms/chunk -> 8.4 KB      (the opposite, absurd)
 //
-// El autosave escribe en el hilo principal, asi que esos ms son freeze
-// de tick. El nivel 1 apenas compra espacio (14%) a cambio de 3x menos
-// CPU, que es exactamente el intercambio que quiere un servidor en vivo.
+// The autosave writes on the main thread, so those ms are tick freeze.
+// Level 1 buys only 14% space for 3x less CPU — exactly the trade a
+// live server wants.
 static constexpr int kChunkCompressionLevel = 1;
 
 // ZLIB-compress (raw deflate) — used for chunk payloads in .mca files.
@@ -400,17 +399,17 @@ std::optional<std::shared_ptr<FullChunk>> Anvil::loadChunk(int32_t x, int32_t z)
 //     on the calling thread, so it stays up front. Cost measured at
 //     ~0.1 ms/chunk (the 53 KB NBT is essentially memcpy-bound).
 //   * WORKER thread (workerLoop): ZLIB compression (0.45 ms/chunk at
-//     level 1) and the region-file write. The old synchronous path spent
-//     those milliseconds — plus any disk stall, which is where the
-//     reported 12 ms ticks came from — inside the server tick.
+//     level 1) and the region-file write. Doing this synchronously
+//     would put those milliseconds — plus any disk stall — inside the
+//     server tick.
 //
 // FIFO ordering: a chunk re-dirtied while its snapshot is still queued
 // gets a second job enqueued later; one worker + FIFO guarantees the
 // newer snapshot is written after the older one.
 //
 // The dirty flag is NOT touched here — ChunkManager::flushDirty/
-// flushDirtyBudget/unloadChunk clear it right after this call, which
-// now means "a snapshot has been accepted by the writer", exactly the
+// flushDirtyBudget/unloadChunk clear it right after this call, so the
+// flag means "a snapshot has been accepted by the writer" — exactly the
 // guarantee the async pipeline can make.
 // ============================================================================
 void Anvil::saveChunk(const std::shared_ptr<FullChunk>& chunk) {

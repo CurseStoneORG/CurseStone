@@ -681,14 +681,13 @@ bool mcp_rak_session_manager_send_encapsulated(mcp_rak_session_manager_t* sm, co
         return false;
     // ---- Flow control: never let one stalled session grow without end.
     // A client that has stopped acknowledging (crashed, saturated phone,
-    // proxy that stopped forwarding) used to keep the server queueing
-    // MORE reliable data and resending everything it had, at a fixed 5s
-    // cadence, until the 30s timeout: the field dump showed
-    // recovery_occupied=468 with retransmits=5136 for one such client.
-    // Past the ceiling this session is already lost, so refusing the new
-    // data keeps memory, CPU and the shared network thread free for the
-    // players that are actually still there (a healthy client sits in the
-    // tens, so this never fires in normal play).
+    // proxy that stopped forwarding) would otherwise keep the server
+    // queueing MORE reliable data and resending everything it had, at a
+    // fixed 5s cadence, until the 30s timeout. Past the ceiling this
+    // session is already lost, so refusing the new data keeps memory, CPU
+    // and the shared network thread free for the players that are actually
+    // still there (a healthy client sits in the tens, so this never fires
+    // in normal play).
     if (s->diag_recovery_occupied >= MCP_MAX_INFLIGHT_RELIABLE) {
         // Congestion backlog first: a healthy-but-slow client (phone over
         // Wi-Fi/mobile data during heavy chunk streaming) only needs the
@@ -710,30 +709,29 @@ bool mcp_rak_session_manager_send_encapsulated(mcp_rak_session_manager_t* sm, co
     }
     // The session timeout is a RECEIVE clock: last_activity_ms is only
     // stamped by datagrams/ACKs/NACKs arriving FROM the client (and by
-    // the handshake), never by our own sends. Stamping it here used to
-    // keep a half-dead session alive FOREVER: the client stops sending,
-    // but the server keeps broadcasting world updates (other players'
-    // movement, block sync, entity events) to it, and every one of those
-    // outbound sends reset the 30s sweep — the exact "player frozen, not
-    // moving, still takes damage, other players still see the ghost"
-    // report. last_packet_sent_ms stays send-stamped because it drives
-    // the keepalive PING cadence and the health line.
+    // the handshake), never by our own sends. The server keeps
+    // broadcasting world updates (other players' movement, block sync,
+    // entity events) to a half-dead session, and stamping the clock on
+    // those outbound sends would keep it alive past the 30s sweep — a
+    // player frozen, not moving, still taking damage, still visible to
+    // the others. last_packet_sent_ms stays send-stamped because it
+    // drives the keepalive PING cadence and the health line.
     s->last_packet_sent_ms = mcp_utils_time_ms();
     s->diag_sent_packets++;
     return mcp_rak_session_send_payload(s, sm, payload, plen, reliability, order_channel);
 }
 
 // =========================================================================
-// FIX (the Magmanode/"timeout without ever opening a session" diagnosis):
-// every handshake-phase reply (UNCONNECTED_PONG, OPEN_CONNECTION_REPLY_1/2)
-// used to go straight to the raw socket send, bypassing diag_sent_packets
-// and last_packet_sent_ms. A session that died during the handshake printed
-// the misleading "sent_packets=0 since_last_packet_sent_ms=<full session>"
-// seen in real disconnect dumps — even though replies HAD gone out — making
-// it impossible to tell "the server never replied" (code bug) from "the
-// server replied, the network lost it" (hosting panel / firewall / lossy
-// mobile-CGNAT path). This wrapper counts successful sends, stamps the sent
-// clock, and logs the FIRST send failure per session, so a host whose
+// Every handshake-phase reply (UNCONNECTED_PONG, OPEN_CONNECTION_REPLY_1/2)
+// goes through this wrapper instead of a raw socket send, so
+// diag_sent_packets and last_packet_sent_ms also cover sessions that die
+// during the handshake. A handshake-phase reply sent straight to the raw
+// socket would print the misleading "sent_packets=0
+// since_last_packet_sent_ms=<full session>" — even though replies HAD gone
+// out — making it impossible to tell "the server never replied" (code bug)
+// from "the server replied, the network lost it" (hosting panel / firewall /
+// lossy mobile-CGNAT path). The wrapper counts successful sends, stamps the
+// sent clock, and logs the FIRST send failure per session, so a host whose
 // outbound UDP is blocked shows one explicit WARNING in the console instead
 // of silently looking like a client that vanished into thin air.
 // `s` may be NULL for pre-session traffic (server-list pings) — such sends
@@ -829,30 +827,28 @@ static uint32_t rb_u24_le(const uint8_t* b, size_t len, size_t* i) {
 }
 
 // =========================================================================
-// FIX (audit priority 4): wrap-safe comparison for RakNet's 24-bit index
-// spaces (datagram sequence number, reliable message index, and ordering
-// index all share this format — 0x000000..0xFFFFFF, wrapping back to 0).
+// Wrap-safe comparison for RakNet's 24-bit index spaces (datagram
+// sequence number, reliable message index, and ordering index all share
+// this format — 0x000000..0xFFFFFF, wrapping back to 0).
 //
-// Before this fix, every one of those three systems compared indices by
-// plain (int32_t) subtraction/relational operators. That's correct as
-// long as values stay far from the 24-bit boundary, but breaks exactly
-// at the wrap: e.g. new=0x000001 arriving right after last=0xFFFFFE are
-// three CONSECUTIVE values in the real 24-bit circular space, but
+// Plain (int32_t) subtraction/relational comparison is correct as long
+// as values stay far from the 24-bit boundary, but breaks exactly at the
+// wrap: e.g. new=0x000001 arriving right after last=0xFFFFFE are three
+// CONSECUTIVE values in the real 24-bit circular space, but
 // (int32_t)1 - (int32_t)0xFFFFFE computes as a huge negative number —
-// the code would treat that as "wildly out of order / stale" instead of
-// "the very next expected value", and (depending on which of the three
-// systems hit it) either silently stop advancing its own bookkeeping or
-// silently reject the legitimate next packet. A session that stays
-// connected long enough / busy enough to advance 16.7 million indices
-// would hit this and go silent with no prior warning — matching the
-// "sudden total silence, no gradual degradation" failure mode reported.
+// such a comparison treats the very next expected value as "wildly out
+// of order / stale" and (depending on which of the three systems hit
+// it) either silently stops advancing its own bookkeeping or silently
+// rejects the legitimate next packet. A session that stays connected
+// long enough / busy enough to advance 16.7 million indices would hit
+// this and go silent with no prior warning.
 //
 // These treat the 24-bit space as circular: "greater than" means "reached
 // by counting forward fewer than half the space away", exactly like TCP
 // sequence number comparison (RFC 1323) adapted to 24 bits instead of 32.
-// NOTE: MCP_SEQ24_MASK itself now lives in Session.h — Session.c's send
-// path needs it too (see the comment there), so it moved out of this
-// file to avoid two independent, easily-desynced definitions of the
+// NOTE: MCP_SEQ24_MASK itself lives in Session.h — Session.c's send
+// path needs it too (see the comment there), so there is a single
+// definition instead of two independent, easily-desynced copies of the
 // same protocol constant.
 // =========================================================================
 #define MCP_SEQ24_HALF 0x00800000u
@@ -1005,11 +1001,10 @@ static size_t build_server_handshake(uint8_t* out, size_t cap, const uint8_t cli
 //
 // Handshake packets (OCR1/OCR2/CLIENT_CONNECT/CLIENT_HANDSHAKE) arrive a
 // handful of times per connection, so logging them unconditionally is
-// safe. This exists because those packets used to be dropped with a bare
-// `return`: a client whose handshake the server could not parse produced
-// a completely EMPTY log — the server never created a session and never
-// said why, which is exactly the "it just says the session closed and
-// nothing else" symptom. Data packets are NOT logged here (far too many).
+// safe. Without this, a client whose handshake the server could not
+// parse would produce a completely EMPTY log — the server never creates
+// a session and never says why. Data packets are NOT logged here (far
+// too many).
 static void note_handshake_drop(const uint8_t* data, size_t len, const uint8_t ip[4], uint16_t port,
                                 const char* why) {
     char hex[80];
@@ -1050,13 +1045,13 @@ static bool decode_ocr2(const uint8_t* data, size_t len, uint16_t* out_mtu, int6
     // RakNet's serverAddress is 7 bytes: [version u8][ip 4][port 2],
     // making a conforming packet 34 bytes. Several clients in the wild
     // (e.g. the LegacyBot stress tester) omit the version byte and write
-    // only 6, so the whole packet arrives 33 bytes long. The old code
-    // demanded `len >= 34` and dropped those packets SILENTLY, so such a
-    // client never received OPEN_CONNECTION_REPLY_2 and just sat there
-    // timing out. Accept both forms: 7-byte address whenever the packet
-    // is long enough for the canonical layout, 6-byte otherwise. Every
-    // read is bounds-checked, and the trailing clientID is optional
-    // (older clients omit it) rather than a hard failure.
+    // only 6, so the whole packet arrives 33 bytes long; a `len >= 34`
+    // gate would drop those SILENTLY and such a client would never
+    // receive OPEN_CONNECTION_REPLY_2, just sitting there timing out.
+    // Accept both forms: 7-byte address whenever the packet is long
+    // enough for the canonical layout, 6-byte otherwise. Every read is
+    // bounds-checked, and the trailing clientID is optional (older
+    // clients omit it) rather than a hard failure.
     if (len < 1 + 16 + 6 + 2)
         return false;
     size_t i = 1 + 16; // skip id + magic
@@ -1130,8 +1125,8 @@ static size_t parse_encap_record(const uint8_t* buf, size_t buf_len, const uint8
     i += 2;
     size_t plen = (bit_len + 7) / 8;
 
-    // FIX #9: define reliable/ordered/sequenced explicitly against all
-    // 8 PacketReliability values instead of only recognizing a subset —
+    // Define reliable/ordered/sequenced explicitly against all 8
+    // PacketReliability values instead of only recognizing a subset —
     // encoder (build_datagram) and decoder must agree on exactly which
     // values carry which fields, or a reliability this server hasn't
     // wired through consistently would desync the two sides silently.
@@ -1158,12 +1153,11 @@ static size_t parse_encap_record(const uint8_t* buf, size_t buf_len, const uint8
     if (is_reliable) {
         if (i + 3 > buf_len)
             return 0;
-        // FIX #2: actually decode this instead of just skipping past it.
-        // This is the reliable MESSAGE index — distinct from both the
-        // datagram sequence number and the ordering index. Needed to
-        // give reliable messages their own duplicate/staleness window,
-        // independent of which physical datagram (and possibly which
-        // retransmit) carried them.
+        // The reliable MESSAGE index — distinct from both the datagram
+        // sequence number and the ordering index. It gives reliable
+        // messages their own duplicate/staleness window, independent of
+        // which physical datagram (and possibly which retransmit)
+        // carried them.
         uint32_t mi = (uint32_t)buf[i] | ((uint32_t)buf[i + 1] << 8) | ((uint32_t)buf[i + 2] << 16);
         i += 3;
         *out_message_index = mi;
@@ -1180,9 +1174,8 @@ static size_t parse_encap_record(const uint8_t* buf, size_t buf_len, const uint8
     if (is_ordered) {
         if (i + 4 > buf_len)
             return 0;
-        // FIX: actually decode these instead of just skipping past them.
-        // Without this, the caller has no way to know a packet needs to
-        // wait for earlier packets on its channel.
+        // Needed by the caller to know a packet must wait for earlier
+        // packets on its channel.
         uint32_t oi = (uint32_t)buf[i] | ((uint32_t)buf[i + 1] << 8) | ((uint32_t)buf[i + 2] << 16);
         i += 3;
         uint8_t chan = buf[i++] & 0x1F;
@@ -1215,11 +1208,11 @@ static size_t parse_encap_record(const uint8_t* buf, size_t buf_len, const uint8
 }
 
 // =========================================================================
-// FIX #2: reliable message-index receive window.
+// Reliable message-index receive window.
 //
 // This is intentionally separate from recv_window (which tracks RakNet
 // transport datagram sequence numbers). The reliable message index
-// identifies a fiable MESSAGE, independent of which datagram (original
+// identifies a reliable MESSAGE, independent of which datagram (original
 // send or retransmit) carried it — a retransmit gets a brand new sequence
 // number but keeps the SAME message index. Without this check, a
 // retransmitted reliable message has no way to be recognized as "already
@@ -1278,8 +1271,8 @@ static bool reliable_already_delivered(mcp_rak_session_t* s, uint32_t message_in
 static bool reliable_index_accept(mcp_rak_session_t* s, uint32_t message_index,
                                   const uint8_t* payload, size_t plen) {
     if (s->last_reliable_index < 0) {
-        // FIX: first reliable message this session has ever seen — center
-        // the window on WHATEVER index it actually is, not unconditionally
+        // First reliable message this session has ever seen — center the
+        // window on WHATEVER index it actually is, not unconditionally
         // 0. A message_index doesn't have to start at 0 (mirrors the same
         // "first datagram sequence number needn't be 0" case for the
         // transport-level window above); starting reliable_window_start
@@ -1290,12 +1283,12 @@ static bool reliable_index_accept(mcp_rak_session_t* s, uint32_t message_index,
         s->reliable_window_start = message_index;
     }
 
-    // FIX (priority 4): wrap-safe circular check instead of plain
-    // subtraction — message_index is a 24-bit wire value with the same
-    // wrap-around hazard as the datagram sequence number (see seq24_*
-    // above). A plain `message_index - reliable_window_start` computed
-    // near the 24-bit boundary could wrap to a small-looking value and
-    // be wrongly accepted as "inside the window" when it's actually a
+    // Wrap-safe circular check instead of plain subtraction —
+    // message_index is a 24-bit wire value with the same wrap-around
+    // hazard as the datagram sequence number (see seq24_* above). A
+    // plain `message_index - reliable_window_start` computed near the
+    // 24-bit boundary could wrap to a small-looking value and be
+    // wrongly accepted as "inside the window" when it's actually a
     // stale index from before the wrap.
     if (!seq24_less(message_index, s->reliable_window_start) &&
         seq24_diff(message_index, s->reliable_window_start) < MCP_RELIABLE_WINDOW_SIZE) {
@@ -1335,12 +1328,12 @@ static bool reliable_index_accept(mcp_rak_session_t* s, uint32_t message_index,
         // Slide the window forward if we've accepted enough of the front
         // half — mirrors the same slide strategy already used for the
         // transport-level recv_window below.
-        // FIX: circular comparison — a plain >= here has the same
-        // wrap hazard as everywhere else message_index is compared.
+        // Circular comparison — a plain >= here has the same wrap hazard
+        // as everywhere else message_index is compared.
         if (seq24_diff(message_index, s->reliable_window_start) >=
             (int32_t)(MCP_RELIABLE_WINDOW_SIZE / 2)) {
             uint32_t new_start = (message_index - MCP_RELIABLE_WINDOW_SIZE / 2) & MCP_SEQ24_MASK;
-            // FIX: walk the cleared range in wrap-safe steps instead of a
+            // Walk the cleared range in wrap-safe steps instead of a
             // plain `for (m = old_start; m < new_start; ++m)`, which
             // silently does nothing (or the wrong thing) if new_start
             // wrapped below old_start numerically while still being
@@ -1372,15 +1365,12 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
                                 const uint8_t* payload, size_t plen);
 
 // =========================================================================
-// FIX: RELIABLE_ORDERED delivery gate.
+// RELIABLE_ORDERED delivery gate.
 //
 // RakNet's contract for an ordered channel: packets are handed to the
 // application in the exact sequence they were SENT (by order_index),
-// never in raw arrival order. Before this fix the server ignored
-// order_index entirely and called handle_encapsulated() the instant a
-// record was parsed — correct only as long as the network never
-// reorders datagrams, which plain UDP does not guarantee even without
-// any packet loss.
+// never in raw arrival order — plain UDP does not guarantee ordering
+// even without any packet loss.
 //
 // This holds back a packet that arrives ahead of the channel's expected
 // index, and replays the held queue in order as soon as the gap closes
@@ -1421,8 +1411,8 @@ static void deliver_ordered(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s,
                             uint32_t order_index, uint8_t order_channel, const uint8_t* payload,
                             size_t plen) {
     if (!is_ordered) {
-        // UNRELIABLE / RELIABLE (unordered) — deliver immediately, exactly
-        // as before. Only RELIABLE_ORDERED needs the gate.
+        // UNRELIABLE / RELIABLE (unordered) — deliver immediately. Only
+        // RELIABLE_ORDERED needs the gate.
         handle_encapsulated(sm, s, payload, plen);
         return;
     }
@@ -1432,10 +1422,10 @@ static void deliver_ordered(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s,
     if (order_index != s->recv_order_index[chan]) {
         // Arrived ahead of what we're expecting on this channel — hold it
         // instead of delivering out of sequence.
-        // FIX (priority 4): order_index is also a 24-bit wire value — use
-        // the same wrap-safe comparison as sequence number and reliable
-        // message index instead of plain `<`, which breaks exactly at the
-        // 24-bit boundary the same way documented in seq24_* above.
+        // order_index is also a 24-bit wire value — use the same wrap-safe
+        // comparison as sequence number and reliable message index instead
+        // of plain `<`, which breaks exactly at the 24-bit boundary the
+        // same way documented in seq24_* above.
         if (seq24_less(order_index, s->recv_order_index[chan])) {
             // Normally a stale index = retransmit of something already
             // delivered, so drop it. Compare the bytes before believing
@@ -1468,13 +1458,13 @@ static void deliver_ordered(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s,
             handle_encapsulated(sm, s, payload, plen);
             return;
         }
-        // FIX #3-A: reject if this exact order_index is already sitting
-        // in the hold buffer. Without this check, a retransmit of a
-        // still-pending ordered packet would claim a SECOND slot for the
-        // same index — wasting capacity and, when the gap finally
-        // closes, delivering that payload to the game layer twice.
-        // Same bytes = genuine duplicate; different bytes = a new message
-        // reusing the index, which replaces the held one.
+        // Reject if this exact order_index is already sitting in the hold
+        // buffer. A retransmit of a still-pending ordered packet must not
+        // claim a SECOND slot for the same index — that wastes capacity
+        // and, when the gap finally closes, delivers that payload to the
+        // game layer twice. Same bytes = genuine duplicate; different
+        // bytes = a new message reusing the index, which replaces the
+        // held one.
         int hold_replace = -1;
         for (int k = 0; k < MCP_ORDER_HOLD_CAP; ++k) {
             if (!s->order_hold[chan][k].used)
@@ -1503,13 +1493,13 @@ static void deliver_ordered(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s,
             if (!s->order_hold[chan][k].used) {
                 uint8_t* copy = (uint8_t*)malloc(plen);
                 if (!copy) {
-                    // FIX #3-B: malloc failed — do NOT mark the slot used.
-                    // The old code set used=true with data=NULL regardless,
-                    // permanently wasting that slot (it could never match
-                    // on delivery since held_data would always be NULL,
-                    // but it would never free up either). Simply drop this
-                    // packet; its own retransmit will give us another
-                    // chance to hold it once memory pressure clears.
+                    // malloc failed — do NOT mark the slot used: a slot
+                    // with used=true but data=NULL could never match on
+                    // delivery (held_data would always be NULL) yet would
+                    // never free up either, permanently wasting the slot.
+                    // Simply drop this packet; its own retransmit will
+                    // give us another chance to hold it once memory
+                    // pressure clears.
                     break;
                 }
                 memcpy(copy, payload, plen);
@@ -1530,11 +1520,9 @@ static void deliver_ordered(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s,
             }
         }
         if (!stored) {
-            // FIX #3-D: buffer full (or malloc failed on the last free
-            // slot) — this used to drop the packet with no record of it
-            // happening at all. Now it's at least counted, so a
-            // disconnect log can show whether ordered-channel backlog was
-            // a factor.
+            // Buffer full (or malloc failed on the last free slot) — the
+            // packet is counted but otherwise dropped. A disconnect log
+            // can show whether ordered-channel backlog was a factor.
             s->diag_order_hold_full++;
         }
         return;
@@ -1575,11 +1563,11 @@ static void deliver_ordered(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s,
 }
 
 // =========================================================================
-// FIX #3-C: evict order_hold entries that have been waiting too long for
-// their gap to close. Called from the per-session tick sweep alongside
-// the split-slot timeout eviction. A held packet only ever gets stuck
-// this way if the specific missing packet it's waiting on (and every one
-// of ITS retransmits) never arrives — at that point the channel is
+// Evict order_hold entries that have been waiting too long for their gap
+// to close. Called from the per-session tick sweep alongside the
+// split-slot timeout eviction. A held packet only ever gets stuck this
+// way if the specific missing packet it's waiting on (and every one of
+// ITS retransmits) never arrives — at that point the channel is
 // permanently stalled unless something forces it to skip ahead, which
 // this does by dropping the held backlog and re-syncing
 // recv_order_index to resume from the next lowest still-held index (or
@@ -1628,18 +1616,18 @@ static void expire_order_holds(mcp_rak_session_t* s, uint64_t now) {
             s->recv_order_advanced_ms[chan] = mcp_utils_time_ms();
         }
 
-        // FIX: the case expected_was_freed does NOT cover — a gap where
-        // the missing packet (and every retransmit of it) was lost
-        // outright, so nothing is even sitting in order_hold waiting for
-        // it. That's invisible to the loop above (there's no slot to
-        // expire), but it's exactly as capable of stalling this channel
-        // forever as the case that loop does handle. Detect it directly:
-        // if this channel hasn't advanced in over 10s AND there's at
-        // least one packet held further ahead (proof something DID get
-        // sent after the gap — the client isn't simply idle), the packet
-        // occupying recv_order_index itself must be considered lost.
-        // Skip past it so the channel can resume from whatever's next,
-        // rather than waiting on an index that will never arrive.
+        // The case expected_was_freed does NOT cover — a gap where the
+        // missing packet (and every retransmit of it) was lost outright,
+        // so nothing is even sitting in order_hold waiting for it. That's
+        // invisible to the loop above (there's no slot to expire), but
+        // it's exactly as capable of stalling this channel forever as the
+        // case that loop does handle. Detect it directly: if this channel
+        // hasn't advanced in over 10s AND there's at least one packet
+        // held further ahead (proof something DID get sent after the gap
+        // — the client isn't simply idle), the packet occupying
+        // recv_order_index itself must be considered lost. Skip past it
+        // so the channel can resume from whatever's next, rather than
+        // waiting on an index that will never arrive.
         if ((now - s->recv_order_advanced_ms[chan]) > 10000) {
             bool something_waiting_ahead = false;
             for (int k = 0; k < MCP_ORDER_HOLD_CAP; ++k) {
@@ -1693,25 +1681,23 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
 
             // Reply: SERVER_HANDSHAKE (0x10).
             //
-            // FIX (root cause of "never opens a session, then TIMEOUT" on
-            // lossy paths — mobile CGNAT, WiFi, shared hosting panels): this
-            // reply used to be built by hand and fired off as a raw,
-            // UNRELIABLE datagram straight to the socket. Unreliable means
-            // the client never ACKs it, so ONE lost datagram was gone
-            // forever: the client sits waiting for the handshake, gives up
-            // after ~10s of silence, and the server keeps the half-open
-            // session until the 30s sweep prints exactly the
-            // recv_packets=1 / sent_packets=0 / TIMEOUT dump from the
-            // Magmanode report. Wired, low-loss paths (and the playit.gg
-            // relay, a clean server-to-server hop) rarely lose it — which
-            // is why the tunnel "fixed" it while Magmanode/local kept
-            // failing. Real RakNet sends ConnectionRequestAccepted as
-            // RELIABLE_ORDERED on channel 0: the client ACKs or NACKs it,
-            // the NACK path resends from the recovery queue, and the 5s
+            // Real RakNet sends ConnectionRequestAccepted as
+            // RELIABLE_ORDERED on channel 0, and this reply must go out
+            // the same way. Unreliable means the client never ACKs it, so
+            // ONE lost datagram is gone forever: the client sits waiting
+            // for the handshake, gives up after ~10s of silence, and the
+            // server keeps the half-open session until the 30s sweep
+            // prints a recv_packets=1 / sent_packets=0 / TIMEOUT dump.
+            // Wired, low-loss paths (and clean relays such as the
+            // playit.gg tunnel, a clean server-to-server hop) rarely lose
+            // it, which is why the failure only shows up on lossy links
+            // (mobile CGNAT, WiFi, shared hosting panels). The
+            // RELIABLE_ORDERED path means the client ACKs or NACKs it, the
+            // NACK path resends from the recovery queue, and the 5s
             // stale-retransmit sweep covers outright loss. Going through
             // the standard encapsulated send path ALSO feeds
             // diag_sent_packets/last_packet_sent_ms, so the disconnect
-            // dump stops lying about the handshake phase.
+            // dump doesn't lie about the handshake phase.
             dgram_len = build_server_handshake(dgram, sizeof(dgram), s->ip, s->port, send_ping);
             if (dgram_len == 0 ||
                 !mcp_rak_session_manager_send_encapsulated(sm, s->ip, s->port, dgram, dgram_len,
@@ -1725,15 +1711,14 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
             return;
         }
 
-        // DIAGNOSTIC (temporary): anything else received while still in
-        // CONNECTING_2 was previously dropped completely silently — no
-        // log, no response, nothing. If the client is retrying
-        // CLIENT_CONNECT with a slightly different payload shape (e.g.
-        // an extra trailing byte some client builds add) it would fail
-        // the `plen >= 17` + pid check above and land here instead,
-        // which would explain recv_packets climbing to 17 while the
-        // server stays completely silent — every retry silently missing
-        // the 0x09 branch above.
+        // DIAGNOSTIC: anything else received while still in CONNECTING_2
+        // is dropped with no log, no response, nothing. If the client is
+        // retrying CLIENT_CONNECT with a slightly different payload shape
+        // (e.g. an extra trailing byte some client builds add) it fails
+        // the `plen >= 17` + pid check above and lands here instead,
+        // which would show as recv_packets climbing while the server
+        // stays completely silent — every retry silently missing the
+        // 0x09 branch above.
         if (mcp_debug_enabled() && pid != 0x13 && pid != 0x15) {
             fprintf(stderr,
                     "[RakLib][diag] Unhandled packet in CONNECTING_2: pid=0x%02x "
@@ -1773,7 +1758,7 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
                 sm->instance->on_close_session(sm->instance->impl, ipStr, s->port,
                                                "client disconnect");
             }
-            s->is_disconnecting = true; // Bug 2 fix: cleanup next tick
+            s->is_disconnecting = true; // session teardown is deferred to the next tick
             return;
         }
     }
@@ -1783,12 +1768,11 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
         // client is actively playing — but it DOES mean the connection is
         // still alive.
         //
-        // FIX (AFK kick): last_activity_ms is the CONNECTION-alive clock
-        // (what the timeout sweep checks), and every datagram touches it —
-        // PINGs included — exactly like RakLib's Connection::lastUpdate.
-        // Previously only non-PING game packets reset it, so an idle
-        // player (AFK: no input, just keepalives) was force-disconnected
-        // after 30s even though their connection was perfectly healthy.
+        // last_activity_ms is the CONNECTION-alive clock (what the timeout
+        // sweep checks), and every datagram touches it — PINGs included —
+        // exactly like RakLib's Connection::lastUpdate. An idle player
+        // (AFK: no input, just keepalives) has a perfectly healthy
+        // connection and must NOT be force-disconnected by the 30s sweep.
         //
         // Whether the client is actually still at the controls is tracked
         // separately by last_game_packet_received_ms (purely diagnostic),
@@ -1817,8 +1801,8 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
             uint8_t dp[64];
             size_t dp_len = mcp_rak_session_build_datagram(
                 s, dp, sizeof(dp), dgram, dgram_len, MCP_RELIABILITY_UNRELIABLE, 0, false, 0, 0, 0);
-            // FIX: count this send (see sm_send_reply) so the disconnect
-            // dump reflects keepalive traffic instead of always showing
+            // Count this send (see sm_send_reply) so the disconnect dump
+            // reflects keepalive traffic instead of always showing
             // sent_packets frozen at 0.
             if (dp_len > 0)
                 sm_send_reply(sm, s, dp, dp_len, s->ip, s->port);
@@ -1834,7 +1818,7 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
                 sm->instance->on_close_session(sm->instance->impl, ipStr, s->port,
                                                "client disconnect");
             }
-            s->is_disconnecting = true; // Bug 2 fix: cleanup next tick
+            s->is_disconnecting = true; // session teardown is deferred to the next tick
             return;
         }
 
@@ -1884,22 +1868,22 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
         return;
 
     // Sequence-number / window logic (mirrors the reference server Session).
-    // FIX (priority 4): use wrap-safe circular comparison instead of
-    // plain int32_t relational operators — see seq24_* above for why
-    // the old comparisons broke exactly at the 24-bit wrap boundary.
+    // Wrap-safe circular comparison instead of plain int32_t relational
+    // operators — see seq24_* above for why plain comparisons break
+    // exactly at the 24-bit wrap boundary.
     if (s->last_recv_seq < 0) {
-        // FIX (case G — first datagram this session ever receives, and
-        // its sequence number need not be 0; different sessions/clients
-        // can start their sequence counters anywhere). Accept whatever
-        // the first value is and center the window on it, generating no
-        // NACKs for "missing" numbers before it — there's nothing to
-        // recover, they were simply never part of this session.
+        // First datagram this session ever receives — its sequence number
+        // need not be 0; different sessions/clients can start their
+        // sequence counters anywhere. Accept whatever the first value is
+        // and center the window on it, generating no NACKs for "missing"
+        // numbers before it — there's nothing to recover, they were
+        // simply never part of this session.
         s->last_recv_seq = (int32_t)seq; // stored only as a bit pattern now
         s->window_start = seq;           // will be re-centered below via diff==0 path
-        // FIX: window_end used to stay at its init value
-        // (MCP_SESSION_WINDOW_SIZE) while window_start jumped to the
-        // client's actual first sequence number, leaving a lopsided window
-        // [seq, 2048) whenever the first seq was large. Center it the same
+        // window_end must be centered too: leaving it at its init value
+        // (MCP_SESSION_WINDOW_SIZE) while window_start jumps to the
+        // client's actual first sequence number leaves a lopsided window
+        // [seq, 2048) whenever the first seq is large. Center it the same
         // way every later slide does.
         s->window_end = (seq + MCP_SESSION_WINDOW_SIZE / 2) & MCP_SEQ24_MASK;
     } else {
@@ -1923,19 +1907,19 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
 
     if (diff != 1) {
         // Gap: queue NACKs for missing sequences.
-        // FIX: cap the gap span. A legitimate gap from real packet loss
-        // is at most a handful of sequence numbers; a gap anywhere near
+        // Cap the gap span. A legitimate gap from real packet loss is at
+        // most a handful of sequence numbers; a gap anywhere near
         // MCP_SESSION_WINDOW_SIZE would already have been rejected by the
         // window check above in normal operation, but guarding here too
         // means a single bad datagram can never force this loop to spin
         // for an unbounded number of iterations.
         if (diff > 0 && diff <= (int32_t)MCP_SESSION_WINDOW_SIZE) {
-            // FIX: walk the gap in 24-bit-wrap-safe steps instead of a
-            // plain int32_t range — a gap that straddles the wrap
-            // boundary (e.g. last=0xFFFFF0, seq=0x000005) must still
-            // generate NACKs for 0xFFFFF1..0xFFFFFF, 0x000000..0x000004,
-            // which a naive `for (m = last+1; m < seq; ++m)` over
-            // mismatched-sign int32_t values would not visit correctly.
+            // Walk the gap in 24-bit-wrap-safe steps instead of a plain
+            // int32_t range — a gap that straddles the wrap boundary
+            // (e.g. last=0xFFFFF0, seq=0x000005) must still generate
+            // NACKs for 0xFFFFF1..0xFFFFFF, 0x000000..0x000004, which a
+            // naive `for (m = last+1; m < seq; ++m)` over mismatched-sign
+            // int32_t values would not visit correctly.
             uint32_t m = (lastu + 1) & MCP_SEQ24_MASK;
             for (int32_t step = 0; step < diff - 1; ++step) {
                 uint32_t wslot = m % MCP_SESSION_WINDOW_SIZE;
@@ -1946,50 +1930,38 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
         }
     }
     if (diff >= 1) {
-        // CONFIRMED CRITICAL BUG (evidence: two real server.log
-        // distintos, ambos con recv_packets=2048 exactos antes del
-        // silencio total). recv_window[] marks a slot true on receipt
-        // (line above) but — unlike reliable_recv_window, which DOES
-        // clear stale slots when its window slides (see the `= false`
-        // a few lines up in reliable_index_accept) — this transport-level
-        // window never cleared anything. Once a slot was set true, it
-        // stayed true forever. With MCP_SESSION_WINDOW_SIZE=2048 and
-        // `seq % 2048` picking the slot, the very first datagram whose
-        // sequence number wraps back to an already-used slot — i.e.
-        // exactly the 2049th datagram received (seq 2048, since seq 0
-        // claimed slot 0) — collides with recv_window[0] still being
-        // true from the session's very first packet, and gets rejected
-        // as "duplicate" at the `return` a few lines above, even though
-        // it's a brand new, legitimate datagram. Every datagram after
-        // that keeps colliding the same way, and since that rejection
-        // happens BEFORE diag_recv_packets++ / last_packet_received_ms
-        // update, the connection goes read-side-silent from the
-        // server's point of view — explaining both the exact
-        // recv_packets=2048 ceiling seen in two separate real sessions,
-        // and the subsequent 30s-of-total-silence-then-TIMEOUT pattern,
-        // with no NACKs, no recovery pressure, and no split/order_hold
-        // activity to show for it (matching every diagnostic field in
-        // both logs).
+        // The transport receive window clears the slots it slides over;
+        // a slot only stays marked while its sequence number is inside
+        // [window_start, window_end). Otherwise the first datagram whose
+        // sequence number wraps back to an already-used slot (seq 2048,
+        // the session's 2049th datagram, with MCP_SESSION_WINDOW_SIZE=2048
+        // and `seq % 2048` picking the slot) collides with the stale mark
+        // left by the session's first packet and is rejected as a
+        // duplicate; every datagram after it collides the same way, and
+        // since that rejection happens before diag_recv_packets++ /
+        // last_packet_received_ms are updated, the session goes read-side
+        // silent (no ACKs, no NACKs, no recovery pressure) until the
+        // 30 s timeout reaps it.
         //
-        // Fix: clear the slots that just fell OUT of the window as it
-        // slides forward — mirroring exactly what reliable_index_accept()
-        // already does correctly for its own window. A slot only stays
-        // legitimately "true" while its sequence number is still inside
+        // So the slots that just fell OUT of the window are cleared as it
+        // slides forward — mirroring what reliable_index_accept() does
+        // for its own window. A slot only stays legitimately "true"
+        // while its sequence number is still inside
         // [window_start, window_end); anything that falls behind
         // window_start as the window advances must be reset so a later
         // datagram that happens to hash to the same slot isn't mistaken
         // for the old one.
         uint32_t old_start = s->window_start;
         uint32_t new_start = (seq - MCP_SESSION_WINDOW_SIZE / 2) & MCP_SEQ24_MASK;
-        // FIX (stall): the clear-ahead walk below used to have no bound on
-        // the distance. On a session's FIRST advance, old_start is the init
-        // value 0 while new_start is seq-1024 — numerically ~16.7 million
-        // slots BEHIND old_start in the circular 24-bit space — so that one
-        // datagram spun the loop ~16.7M times (tens of ms of hard stall on
-        // the network path, right in the middle of the handshake), and any
-        // large forward jump repeated it. The loop only ever needs to clear
-        // the slots the window slides OVER (at most MCP_SESSION_WINDOW_SIZE
-        // of them); anything farther is covered by clearing the whole array.
+        // The clear-ahead walk below is bounded. On a session's first
+        // advance, old_start is still the init value 0 while new_start is
+        // seq-1024 — numerically ~16.7 million slots away in the circular
+        // 24-bit space — so an unbounded walk would spin ~16.7M times on
+        // that one datagram (a hard multi-ms stall on the network path,
+        // right in the middle of the handshake). The loop only ever needs
+        // to clear the slots the window slides OVER (at most
+        // MCP_SESSION_WINDOW_SIZE of them); anything farther is covered by
+        // clearing the whole array.
         uint32_t fwd = (new_start - old_start) & MCP_SEQ24_MASK;
         if (fwd >= MCP_SESSION_WINDOW_SIZE) {
             memset(s->recv_window, 0, sizeof(s->recv_window));
@@ -2007,7 +1979,7 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
     // Any datagram received refreshes the session's alive clock (RakNet
     // Connection::lastUpdate semantics). A client that only sends ACKs
     // and keepalives still proves its connection is up, so it must NOT
-    // be reaped by the timeout sweep — that is the AFK-kick fix.
+    // be reaped by the timeout sweep.
     s->last_activity_ms = mcp_utils_time_ms();
     s->is_active = true;
     s->diag_recv_packets++;
@@ -2034,34 +2006,20 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
         if (consumed == 0 || done)
             break;
 
-        // CONFIRMED CRITICAL BUG (real server.log: split_completed=1 but
-        // the rest of the session suspiciously silent on traffic
-        // fiable — ver el hallazgo completo en el comentario de
-        // reliable_index_accept() below). In RakNet's real reference
-        // implementation, a fragmented message gets exactly ONE
-        // reliableMessageNumber for the whole logical message — every
-        // physical fragment on the wire carries that SAME index (fixed
-        // once, before splitting, in ReliabilityLayer::Send). That part
-        // of this codebase's earlier comment was correct.
-        //
-        // The bug was applying reliable_index_accept()'s duplicate check
-        // PER FRAGMENT, before reassembly, instead of once for the
-        // reassembled message. Since every fragment after the first
-        // shares the same message_index, reliable_index_accept() marked
-        // it "already seen" on fragment 0 and silently rejected every
-        // fragment after that as a duplicate — the split_slot would sit
-        // forever short of slot->count, never complete, and eventually
-        // get evicted by the 10s stale-split sweep with the chunk (or
-        // whatever it was) simply gone. No error, no log — indistinguishable
-        // from network silence, which matches exactly what's been
-        // observed: real gameplay traffic right up to a sudden, total,
-        // unexplained stop.
-        //
-        // Fix: skip the reliable_index_accept() check here for anything
-        // that's part of a split; the check runs ONCE on the reassembled
-        // payload instead (see the split-completion branch below), which
-        // is the point at which "duplicate of an already-delivered
-        // message" is actually the right question to ask.
+        // A fragmented message gets exactly ONE reliableMessageNumber for
+        // the whole logical message — every physical fragment on the wire
+        // carries that SAME index (fixed once, before splitting, in
+        // RakNet's ReliabilityLayer::Send). So reliable_index_accept()'s
+        // duplicate check must NOT run per fragment, before reassembly:
+        // every fragment after the first shares the same message_index
+        // and would be silently rejected as a duplicate — the split_slot
+        // would sit forever short of slot->count, never complete, and be
+        // evicted by the 10s stale-split sweep with the payload simply
+        // gone (no error, no log — indistinguishable from network
+        // silence). The check runs ONCE on the reassembled payload
+        // instead (see the split-completion branch below), the point at
+        // which "duplicate of an already-delivered message" is actually
+        // the right question to ask.
         if (is_reliable && !has_split &&
             !reliable_index_accept(s, message_index, epayload, eplen)) {
             ptr += consumed;
@@ -2070,12 +2028,10 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
         }
 
         if (has_split && split_count > 0 && split_count <= MCP_MAX_SPLIT_SEGMENTS) {
-            // FIX #1: find the slot already tracking this split_id, or
-            // claim a free one, or — if every slot is occupied by a
-            // DIFFERENT split_id — evict only the least-recently-touched
-            // one. This never discards an unrelated split just because a
-            // new split_id showed up, which the old single-slot code did
-            // unconditionally.
+            // Find the slot already tracking this split_id, or claim a
+            // free one, or — if every slot is occupied by a DIFFERENT
+            // split_id — evict only the least-recently-touched one. A new
+            // split_id must never discard an unrelated split.
             mcp_split_store_t* slot = NULL;
             for (int si = 0; si < MCP_MAX_CONCURRENT_SPLITS; ++si) {
                 if (s->split_slots[si].in_use && s->split_slots[si].split_id == split_id) {
@@ -2157,18 +2113,17 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
 
             // Check if all fragments received
             if (slot->received >= slot->count) {
-                // FIX (critical bug from server.log evidence): this is the
-                // ONE correct place to apply the reliable-message
-                // duplicate/staleness check for a fragmented message — on
-                // the reassembled whole, exactly once, matching RakNet's
-                // real semantics (one reliableMessageNumber per logical
-                // message, assigned before fragmentation). Skipping it
-                // here (via has_split above) and only checking here means
-                // a genuine retransmit of an entire already-delivered
-                // split message is still correctly recognized and
-                // dropped — the duplicate check isn't lost, just moved to
-                // where the message it actually describes exists as a
-                // whole.
+                // This is the ONE correct place to apply the
+                // reliable-message duplicate/staleness check for a
+                // fragmented message — on the reassembled whole, exactly
+                // once, matching RakNet's real semantics (one
+                // reliableMessageNumber per logical message, assigned
+                // before fragmentation). Skipping it above (via has_split)
+                // and only checking here means a genuine retransmit of an
+                // entire already-delivered split message is still
+                // correctly recognized and dropped — the duplicate check
+                // isn't lost, just moved to where the message it actually
+                // describes exists as a whole.
                 // Calculate total size
                 size_t total = 0;
                 for (uint32_t k = 0; k < slot->count; ++k) {
@@ -2176,11 +2131,11 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
                 }
 
                 // Concatenate all fragments FIRST, so the duplicate check
-                // below can compare real bytes. It used to run BEFORE
-                // reassembly with a NULL payload, and
-                // reliable_already_delivered() bails out on NULL — so the
-                // check was effectively disabled and a retransmitted split
-                // message was handed to the game layer twice.
+                // below can compare real bytes. Running it BEFORE
+                // reassembly would pass a NULL payload, and
+                // reliable_already_delivered() bails out on NULL — the
+                // check would be effectively disabled and a retransmitted
+                // split message handed to the game layer twice.
                 uint8_t* reassembled = (total > 0) ? (uint8_t*)malloc(total) : NULL;
                 if (total == 0) {
                     // Nothing to deliver (every segment empty) — just retire
@@ -2237,12 +2192,12 @@ static void handle_data_packet(mcp_rak_session_manager_t* sm, mcp_rak_session_t*
 }
 
 // =========================================================================
-// FIX #13: detailed disconnect log. A bare "session closed" tells us
-// nothing about what the reliability layer was actually doing at the
-// moment of the kick. This surfaces every counter tracked above so a
-// timeout can be correlated with, e.g., a recovery queue that was
-// clearly saturated, an ordered channel stuck waiting on a gap, or a
-// split reassembly that kept getting evicted — instead of guessing.
+// Detailed disconnect log. A bare "session closed" tells us nothing
+// about what the reliability layer was actually doing at the moment of
+// the kick. This surfaces every counter tracked above so a timeout can
+// be correlated with, e.g., a recovery queue that was clearly saturated,
+// an ordered channel stuck waiting on a gap, or a split reassembly that
+// kept getting evicted — instead of guessing.
 // =========================================================================
 static void log_session_diagnostics(const mcp_rak_session_t* s, const char* reason) {
     // Reliability-layer statistics are forensics data, not console chatter:
@@ -2333,7 +2288,7 @@ static void handle_ack(mcp_rak_session_t* s, const uint8_t* data, size_t len) {
                 break;
             hi = rb_u24_le(data, len, &i);
         }
-        // SECURITY FIX: a corrupt or malicious ACK can claim an enormous
+        // SECURITY: a corrupt or malicious ACK can claim an enormous
         // range (e.g. lo=0, hi=0xFFFFFF). Without a cap, the loop below
         // can iterate billions of times, hanging the RakLib thread for
         // seconds — which then starves every session on the server,
@@ -2354,7 +2309,7 @@ static void handle_ack(mcp_rak_session_t* s, const uint8_t* data, size_t len) {
         }
     }
     // ACKs refresh the alive clock too: they prove the client is still
-    // on the other end (AFK-kick fix — same rule as every other packet).
+    // on the other end (same rule as every other packet).
     s->last_activity_ms = mcp_utils_time_ms();
 }
 // =========================================================================
@@ -2379,7 +2334,7 @@ static void handle_nack(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s, con
                 break;
             hi = rb_u24_le(data, len, &i);
         }
-        // SECURITY FIX: same unbounded-range hang as handle_ack() above.
+        // SECURITY: same unbounded-range hang as handle_ack() above.
         if (hi < lo || (hi - lo) >= MCP_RECOVERY_CAP)
             continue;
         for (uint32_t seq = lo; seq <= hi; ++seq) {
@@ -2390,7 +2345,7 @@ static void handle_nack(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s, con
             }
         }
     }
-    // NACKs refresh the alive clock too — same rule as ACKs (AFK-kick fix).
+    // NACKs refresh the alive clock too — same rule as ACKs.
     s->last_packet_received_ms = mcp_utils_time_ms();
     s->last_activity_ms = mcp_utils_time_ms();
 }
@@ -2421,8 +2376,8 @@ static void handle_unconnected(mcp_rak_session_manager_t* sm, const uint8_t* dat
         uint64_t ping_time = rb_u64_be(data, len, &pi);
         out_len =
             build_unconnected_pong(out, sizeof(out), ping_time, sm->server_id, sm->server_name);
-        // FIX: count this reply (see sm_send_reply) so sends are visible
-        // in the disconnect dump instead of always reporting 0.
+        // Count this reply (see sm_send_reply) so sends are visible in
+        // the disconnect dump instead of always reporting 0.
         sm_send_reply(sm, NULL, out, out_len, ip, port);
         return;
     }
@@ -2457,17 +2412,16 @@ static void handle_unconnected(mcp_rak_session_manager_t* sm, const uint8_t* dat
 
         mcp_rak_session_t* s = mcp_rak_session_manager_find(sm, ip, port);
         if (s && s->state > MCP_SESSION_STATE_CONNECTING_1) {
-            // FIX (state downgrade): a duplicate/late OCR1 used to RESET a
-            // session that had already progressed (CONNECTING_2/CONNECTED)
-            // back to CONNECTING_1 via get_or_create + unconditional state
-            // assignment. On a lossy path the client losing REPLY_2 and
-            // restarting its handshake would silently tear down progress it
-            // had already made; its very next CLIENT_CONNECT /
-            // CLIENT_HANDSHAKE then arrived at a session in the wrong state
-            // and was silently ignored — the "never opens a session"
-            // signature. A still-alive session now just gets a fresh REPLY_1
-            // so the client can continue WITHOUT losing state; only a dead
-            // session (silent >10s) is reset for a new handshake attempt.
+            // State downgrade guard: a duplicate/late OCR1 must not RESET
+            // a session that has already progressed (CONNECTING_2/CONNECTED).
+            // Resetting it on a lossy path — the client losing REPLY_2 and
+            // restarting its handshake — silently tears down progress the
+            // session has already made; its very next CLIENT_CONNECT /
+            // CLIENT_HANDSHAKE then arrives at a session in the wrong
+            // state and is silently ignored. A still-alive session instead
+            // just gets a fresh REPLY_1 so the client can continue WITHOUT
+            // losing state; only a dead session (silent >10s) is reset for
+            // a new handshake attempt.
             uint64_t now = mcp_utils_time_ms();
             uint64_t last_seen = s->last_activity_ms > s->last_packet_received_ms
                                      ? s->last_activity_ms
@@ -2555,10 +2509,10 @@ static void handle_unconnected(mcp_rak_session_manager_t* sm, const uint8_t* dat
         if (mtu < RAKLIB_MIN_MTU)
             mtu = RAKLIB_MIN_MTU;
 
-        // FIX (state downgrade): same guard as the OCR1 handler — a
+        // State downgrade guard: same as the OCR1 handler — a
         // duplicate/retransmitted OCR2 must not reset a session that is
-        // already in CONNECTING_2 or CONNECTED (it used to assign
-        // state=CONNECTING_2 unconditionally, clobbering a live session).
+        // already in CONNECTING_2 or CONNECTED (an unconditional
+        // state=CONNECTING_2 assignment would clobber a live session).
         // Reply so the client can proceed, keep the state.
         if (s->state != MCP_SESSION_STATE_UNCONNECTED &&
             s->state != MCP_SESSION_STATE_CONNECTING_1) {
@@ -2617,12 +2571,11 @@ static void flush_ack_nack(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s) 
 // =========================================================================
 // Retransmit recovery entries that have been silent for too long
 //
-// Three changes over the previous fixed 5s / 32-per-session-per-tick
-// behaviour, all aimed at the same failure: ONE stalled client soaking
-// the single network thread that every player shares.
+// Three properties, all aimed at the same failure — ONE stalled client
+// soaking the single network thread that every player shares:
 //
 //  * a session with nothing in flight skips the 4096-slot scan entirely
-//    (with 20 idle players this used to be 82k useless iterations/tick);
+//    (82k useless iterations/tick at 20 idle players otherwise);
 //  * each entry backs off exponentially (5s, 10s, 20s, 40s) instead of
 //    being retried at the same rate forever;
 //  * the budget is GLOBAL for the whole tick (MCP_RETRANSMIT_MAX_PER_TICK)
@@ -2682,12 +2635,12 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
     // pathological case: past the pacing gate a dropped datagram costs one
     // recv syscall (~1.5 us), so 16384 is at most ~25 ms of one tick UNDER
     // sustained flood and costs nothing otherwise (the loop breaks on
-    // EAGAIN the moment the queue is empty). The old fixed 512 cap put the
-    // pacing gate BEHIND the flood instead of in front of it: the 4 MB
-    // rcvbuf absorbs tens of thousands of queued flood datagrams, and at
-    // 512 per tick the honest player's keepalives sat behind them for whole
-    // seconds — long enough for the timeout sweep to reap live players
-    // while the gate never even saw their packets.
+    // EAGAIN the moment the queue is empty). The cap must sit IN FRONT of
+    // the flood, not behind it: the 4 MB rcvbuf absorbs tens of thousands
+    // of queued flood datagrams, and a cap of 512 per tick would leave the
+    // honest player's keepalives sitting behind them for whole seconds —
+    // long enough for the timeout sweep to reap live players while the
+    // gate never even saw their packets.
 #define MCP_SM_DRAIN_MAX 16384
     uint32_t drain_count = 0;
     for (int n = 0; n < MCP_SM_DRAIN_MAX; ++n) {
@@ -2710,11 +2663,11 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
 
         if (pid >= 0x80 && pid <= 0x8F) {
             sm->diag_data_pkts++;
-            // Bug 3 fix: use find() instead of get_or_create() for
-            // DATA_PACKETs. Connected DATA_PACKETs should only arrive
-            // for sessions that already completed the handshake. Using
-            // get_or_create would recreate zombie sessions for in-flight
-            // retransmits arriving after a client disconnect.
+            // DATA_PACKETs are looked up with find(), never get_or_create():
+            // a connected DATA_PACKET should only arrive for a session that
+            // already completed the handshake. get_or_create would recreate
+            // zombie sessions for in-flight retransmits arriving after a
+            // client disconnect.
             mcp_rak_session_t* s = mcp_rak_session_manager_find(sm, ip, port);
             if (s)
                 handle_data_packet(sm, s, buf, (size_t)r);
@@ -2782,24 +2735,24 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
         // coalesced into datagrams processed before this sweep.
         session_backlog_flush(sm, s);
 
-        // FIX: evict an incomplete split-packet reassembly buffer that's
-        // been waiting more than 10s for a missing fragment. Without this,
-        // a permanently-lost fragment (the retransmit itself lost, or the
-        // sender gone) left `in_use` set forever, holding every fragment
-        // received so far in memory for no reason — this doesn't cause a
-        // disconnect by itself, but it's unbounded per-session state that
-        // should never persist longer than a couple of RTTs.
-        // FIX #3-C: evict order-hold entries stuck waiting for a gap
-        // that will never close.
+        // Split-packet reassembly buffers that have waited more than 10s
+        // for a missing fragment are evicted: a permanently-lost fragment
+        // (the retransmit itself lost, or the sender gone) would otherwise
+        // leave `in_use` set forever, holding every fragment received so
+        // far in memory — this doesn't cause a disconnect by itself, but
+        // it's unbounded per-session state that should never persist
+        // longer than a couple of RTTs. Order-hold entries stuck waiting
+        // for a gap that will never close are evicted as well
+        // (expire_order_holds).
         expire_order_holds(s, now);
 
-        // FIX: evict any incomplete split-packet reassembly slot that's
-        // been waiting more than 10s for a missing fragment. Without this,
-        // a permanently-lost fragment (the retransmit itself lost, or the
-        // sender gone) left a slot occupied forever, holding every
-        // fragment received so far in memory for no reason. Only the
-        // slot(s) that actually timed out are evicted — every other
-        // in-flight split_id for this session is left untouched.
+        // Evict any incomplete split-packet reassembly slot that has been
+        // waiting more than 10s for a missing fragment: a permanently-lost
+        // fragment (the retransmit itself lost, or the sender gone) would
+        // otherwise leave a slot occupied forever, holding every fragment
+        // received so far in memory for no reason. Only the slot(s) that
+        // actually timed out are evicted — every other in-flight split_id
+        // for this session is left untouched.
         for (int si = 0; si < MCP_MAX_CONCURRENT_SPLITS; ++si) {
             if (s->split_slots[si].in_use && (now - s->split_slots[si].started_ms) > 10000) {
                 for (uint32_t k = 0; k < s->split_slots[si].count && k < MCP_MAX_SPLIT_SEGMENTS;
@@ -2816,7 +2769,7 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
 
         s->is_active = false;
 
-        // Timeout (5s — user request, see MCP_SESSION_TIMEOUT_MS).
+        // Timeout (5s — MCP_SESSION_TIMEOUT_MS).
         // last_activity_ms is refreshed by EVERY received datagram — game
         // packets, keepalive PINGs and ACK/NACKs alike — so the sweep only
         // removes sessions whose connection is genuinely dead (no datagram
@@ -2824,10 +2777,6 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
         // client's receive-silence, so an AFK player answering pongs
         // refreshes last_activity_ms twice per window and is never kicked;
         // a dead client answers nothing and is reaped at 5s.
-        //
-        // (Historical note: this used to fire on "no non-PING game packet
-        // for 15s/30s", which force-disconnected healthy idle players —
-        // the AFK kick that players kept reporting.)
         bool should_remove =
             s->is_disconnecting || mcp_rak_session_is_timed_out(s, now, MCP_SESSION_TIMEOUT_MS);
 
@@ -2835,10 +2784,9 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
         // A session that has had nothing to say for MCP_KEEPALIVE_PING_MS
         // gets a PING and, when the PONG comes back, a real RTT. That is
         // the only thing that separates "the client died" from "the client
-        // is alive but its uplink is drowning in our chunk data" — the
-        // ambiguity behind every "the second player joins and then the
-        // game closes for everybody" report. The health line prints while
-        // it is happening, not 30 seconds later in a disconnect dump.
+        // is alive but its uplink is drowning in our chunk data". The
+        // health line prints while it is happening, not 30 seconds later
+        // in a disconnect dump.
         if (s->state == MCP_SESSION_STATE_CONNECTED &&
             (now - s->last_activity_ms) >= MCP_KEEPALIVE_PING_MS &&
             (now - s->keepalive_ping_sent_ms) >= MCP_KEEPALIVE_PING_MS) {

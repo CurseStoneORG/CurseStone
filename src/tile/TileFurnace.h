@@ -29,12 +29,12 @@
 //   - tick() advances burn_time_/cook_time_, consumes 1 input per
 //     completed smelt, consumes fuel when burn runs out and writes the
 //     result to slot 2.
-//   - El progreso se transmite SOLO a los jugadores con el horno
-//     abierto y SOLO mientras arde (ContainerSetDataPacket property
-//     0/1, escala 0..200). Un horno apagado manda a lo sumo un par
-//     final en ceros y se calla: replicar (0,0) cada tick es un flood
-//     de 0x2D que tumba al cliente.
-//   - Persistencia NBT legacy de the era reference: { BurnDuration, BurnTicks,
+//   - Progress is sent ONLY to players with the furnace
+//     open and ONLY while it burns (ContainerSetDataPacket property
+//     0/1, scale 0..200). An idle furnace sends at most one final
+//     zeroed pair and goes quiet: replicating (0,0) every tick is a
+//     flood of 0x2D that takes the client down.
+//   - Legacy NBT persistence from the reference era: { BurnDuration, BurnTicks,
 //     CookTicks, Items: [{Slot,id,Damage,Count}] }.
 #pragma once
 #include "cursestone/CsExport.h"
@@ -93,8 +93,8 @@ class CS_API TileFurnace : public Tile, public Container, public Nameable, publi
 
     // The backing inventory (same architecture as TileChest::inventory
     // -> ChestInventory): the single place the 3 slots live so the
-    // inventory, NBT and UI never diverge. Returned as shared_ptr
-    // propietario para que los eventos de inventario nunca cuelguen.
+    // inventory, NBT and UI never diverge. Returned as an owning
+    // shared_ptr so inventory events can never dangle.
     std::shared_ptr<cursestone::inventory::FurnaceInventory> inventory() const {
         return inv_;
     }
@@ -106,10 +106,10 @@ class CS_API TileFurnace : public Tile, public Container, public Nameable, publi
     // lights or goes out, and tells the players looking at it.
     void setFlame(bool lit);
 
-    // Ticks totales que rinde ese item como fuel (0 = no es fuel).
+    // Total ticks this item yields as fuel (0 = not fuel).
     static int fuelBurnTicks(uint16_t id);
-    // Resultado de fundir `in` (receta de horno del CraftingManager).
-    // Devuelve false si ese input no se puede fundir.
+    // Smelting result for `in` (furnace recipe from the CraftingManager).
+    // Returns false if that input cannot be smelted.
     bool smeltResult(const cursestone::item::ItemStack& in, cursestone::item::ItemStack& out) const;
     // The real backing inventory. Container methods delegate here so
     // the player inventory and NBT live in one place.

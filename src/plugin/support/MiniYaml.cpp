@@ -33,7 +33,7 @@ namespace cursestone::plugin::yaml {
 namespace {
 
 // ---------------------------------------------------------------------------
-// Utilidades de texto
+// Text utilities
 // ---------------------------------------------------------------------------
 std::string trim(const std::string& s) {
     size_t a = s.find_first_not_of(" \t\r");
@@ -65,7 +65,7 @@ std::string stripComment(const std::string& in) {
     return in;
 }
 
-// Quita comillas de un string YAML: "..." (con escapes) o '...' ('' -> ').
+// Strips quotes from a YAML string: "..." (with escapes) or '...' ('' -> ').
 bool unquote(const std::string& raw, std::string& out, std::string& err) {
     char q = raw[0];
     if (raw.size() < 2 || raw.back() != q) {
@@ -74,7 +74,7 @@ bool unquote(const std::string& raw, std::string& out, std::string& err) {
     }
     std::string body = raw.substr(1, raw.size() - 2);
     if (q == '\'') {
-        // YAML single: '' dentro de comillas simples es una comilla literal.
+        // YAML single: '' inside single quotes is a literal quote.
         out.clear();
         for (size_t i = 0; i < body.size(); ++i) {
             if (body[i] == '\'' && i + 1 < body.size() && body[i + 1] == '\'') {
@@ -85,7 +85,7 @@ bool unquote(const std::string& raw, std::string& out, std::string& err) {
         }
         return true;
     }
-    // Doble: escapes estilo JSON (\n \t \\ \" \r \0 y \uXXXX -> UTF-8).
+    // Double: JSON-style escapes (\n \t \\ \" \r \0 and \uXXXX -> UTF-8).
     out.clear();
     for (size_t i = 0; i < body.size(); ++i) {
         char c = body[i];
@@ -180,7 +180,7 @@ bool scalarToNumber(lua_State* L, const std::string& s) {
     return false;
 }
 
-// Parsea un escalar YAML y apila su valor Lua. `raw` ya viene recortado y
+// Parses a YAML scalar and pushes its Lua value. `raw` arrives already trimmed and
 // without comment. `pushedNil` reports a nil value (null/~/empty).
 bool parseScalar(lua_State* L, const std::string& raw, bool& pushedNil, std::string& err) {
     pushedNil = false;
@@ -217,7 +217,7 @@ bool parseScalar(lua_State* L, const std::string& raw, bool& pushedNil, std::str
     }
     if (scalarToNumber(L, raw))
         return true;
-    lua_pushlstring(L, raw.data(), raw.size()); // string pelado
+    lua_pushlstring(L, raw.data(), raw.size()); // bare string
     return true;
 }
 
@@ -255,7 +255,7 @@ bool splitLines(const std::string& text, std::vector<YLine>& out, std::string& e
     return true;
 }
 
-// Localiza los ':' que separan "clave: valor" (respetando comillas; YAML
+// Locates the ':' that separates "key: value" (respecting quotes; YAML
 // requires whitespace or end of line after mapping ':'s).
 bool findKeyColon(const std::string& s, size_t& colon) {
     bool inDq = false, inSq = false;
@@ -285,12 +285,12 @@ bool isListLine(const std::string& text) {
     return text == "-" || text.rfind("- ", 0) == 0;
 }
 
-// Parsea el bloque que empieza en lines[idx] al nivel `indent` y apila UNA
+// Parses the block starting at lines[idx] at level `indent` and pushes ONE
 // table (map or list) on the stack. Advances idx past the block.
 bool parseBlock(lua_State* L, std::vector<YLine>& lines, size_t& idx, int indent,
                 std::string& err) {
     bool isList = isListLine(lines[idx].text);
-    lua_newtable(L); // [..., tabla]
+    lua_newtable(L); // [..., table]
     int t = lua_gettop(L);
     lua_Integer n = 0;
 
@@ -321,10 +321,10 @@ bool parseBlock(lua_State* L, std::vector<YLine>& lines, size_t& idx, int indent
                     return false;
             } else if (rest[0] != '"' && rest[0] != '\'' && rest != "{}" && rest != "[]" &&
                        (isListLine(rest) || findKeyColon(rest, colon))) {
-                // "- clave: valor" o "- - item" (mapa / sub-lista inline):
+                // "- key: value" or "- - item" (inline map / sub-list):
                 // rewrite the line as a block at the inner column and
                 // reuse parseBlock (that is how the following keys
-                // alineadas tras el "- ").
+                // end up aligned after the "- ").
                 lines[idx] = YLine{indent + 2, rest};
                 if (!parseBlock(L, lines, idx, indent + 2, err))
                     return false;
@@ -342,7 +342,7 @@ bool parseBlock(lua_State* L, std::vector<YLine>& lines, size_t& idx, int indent
             continue;
         }
 
-        // --- Entrada de mapa: "clave: valor" / "clave:" + bloque anidado ---
+        // --- Map entry: "key: value" / "key:" + nested block ---
         size_t colon;
         if (!findKeyColon(ln.text, colon)) {
             err = "expected 'key: value' but found '" + ln.text + "'";
@@ -383,18 +383,18 @@ bool parseBlock(lua_State* L, std::vector<YLine>& lines, size_t& idx, int indent
         if (!lua_isnil(L, -1))
             lua_setfield(L, t, key.c_str());
         else
-            lua_pop(L, 1); // nil: no guardar la clave
+            lua_pop(L, 1); // nil: do not store the key
     }
     return true;
 }
 
 // ---------------------------------------------------------------------------
-// Serializador: tabla Lua -> YAML
+// Serializer: Lua table -> YAML
 // ---------------------------------------------------------------------------
 // Normalizes a stack index (possibly relative) to ABSOLUTE. CRITICAL:
 // these functions push values while working; a stored -1 would stop
-// apuntar al valor original tras el primer push (y lua_next sobre la pila
-// desplazada = crash). Normalizar al entrar evita toda la clase de bug.
+// pointing at the original value after the first push (and lua_next on the
+// shifted stack = crash). Normalizing on entry avoids that whole class of bug.
 inline int absIndex(lua_State* L, int idx) {
     return (idx < 0) ? lua_gettop(L) + 1 + idx : idx;
 }
@@ -411,7 +411,7 @@ bool isArrayTable(lua_State* L, int abs, lua_Integer& n) {
         if (missing)
             return false;
     }
-    // Verificar que no haya claves extra fuera de 1..n.
+    // Verify there are no extra keys outside 1..n.
     lua_Integer extras = 0;
     lua_pushnil(L);
     while (lua_next(L, abs)) {
@@ -422,11 +422,11 @@ bool isArrayTable(lua_State* L, int abs, lua_Integer& n) {
 }
 
 bool tableIsEmpty(lua_State* L, int idx) {
-    int abs = absIndex(L, idx); // antes de apilar nada
+    int abs = absIndex(L, idx); // before pushing anything
     lua_pushnil(L);
     bool empty = (lua_next(L, abs) == 0);
     if (!empty)
-        lua_pop(L, 2); // clave + valor
+        lua_pop(L, 2); // key + value
     return empty;
 }
 
@@ -527,7 +527,7 @@ bool emitList(lua_State* L, int idx, lua_Integer n, int indent, std::string& out
                 lua_pop(L, 1);
                 continue;
             }
-            // Cualquier tabla (mapa o sub-lista): emitir el bloque a
+            // Any table (map or sub-list): emit the block at
             // indent+2 and "glue" the dash onto the first line:
             //   body  = "    k: v\n    k2: v2\n"      (indent+2 = 4)
             //   out  += "  -" + body.substr(3)  ->  "  - k: v\n    k2: v2\n"
@@ -548,9 +548,9 @@ bool emitList(lua_State* L, int idx, lua_Integer n, int indent, std::string& out
     return true;
 }
 
-// Emite un valor Lua (tabla o escalar) con el indent dado.
+// Emits a Lua value (table or scalar) with the given indent.
 bool emitValue(lua_State* L, int idx, int indent, std::string& out, std::string& err) {
-    int abs = absIndex(L, idx); // normalizar ANTES de cualquier push
+    int abs = absIndex(L, idx); // normalize BEFORE any push
     if (!lua_istable(L, abs)) {
         out = scalarRepr(L, abs) + "\n";
         return true;
@@ -562,7 +562,7 @@ bool emitValue(lua_State* L, int idx, int indent, std::string& out, std::string&
     std::string pad(indent, ' ');
     lua_pushnil(L);
     while (lua_next(L, abs)) {
-        // -2 clave, -1 valor
+        // -2 key, -1 value
         if (lua_type(L, -2) != LUA_TSTRING) {
             err = "non-string key in the table (use strings as keys)";
             lua_pop(L, 2);

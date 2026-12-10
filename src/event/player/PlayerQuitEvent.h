@@ -20,13 +20,13 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PlayerQuitEvent — se dispara cuando un jugador se desconecta.
-// `message` es el mensaje de broadcast ("Steve left the game"); un
-// listener puede reescribirlo o vaciarlo para silenciarlo.
+// PlayerQuitEvent — fired when a player disconnects.
+// `message` is the broadcast message ("Steve left the game"); a
+// listener may rewrite or empty it to silence it.
 //
-// Cancelar el evento solo suprime el mensaje de broadcast — para
-// cuando este evento se dispara la desconexion ya esta en curso y no
-// puede revertirse.
+// Cancelling the event only suppresses the broadcast message — by
+// the time this event fires the disconnection is already in progress and
+// cannot be reverted.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "event/Event.h"

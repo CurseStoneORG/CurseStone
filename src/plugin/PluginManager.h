@@ -41,10 +41,10 @@
 // with an already-loaded plugin is rejected after load.
 //
 // It also ensures the data folders: <dataPath>/data_pl/ (server root, outside
-// plugins/) and data_pl/<folder or stem>/ for every loaded plugin. the
-// plugins only can touch its folder through the API data.*.
-// Singleton: server::start flame loadAll() and server::runTickLoop flame
-// disableAll() tras leaving of the tick loop.
+// plugins/) and data_pl/<folder or stem>/ for every loaded plugin. Plugins
+// may only touch their own folder through the data.* API.
+// Singleton: server::start calls loadAll() and server::runTickLoop calls
+// disableAll() after leaving the tick loop.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "plugin/core/PluginBase.h"
@@ -78,13 +78,13 @@ class CS_API PluginManager {
      */
     void loadAll(const std::string& pluginsDir, const std::string& dataRoot);
 
-    // /plugins reload: only thread main (touches Lua). disables all
-    // (onDisable + listeners + tareas), removes the commands of the plugins
-    // of the CommandMap, destroys the lua_States and scans again to scan and load
-    // pluginsDir_ from zero. returns how many plugins remain loaded.
+    // /plugins reload: main thread only (touches Lua). Disables all
+    // plugins (onDisable + listeners + tasks), removes the plugins'
+    // commands from the CommandMap, destroys the lua_States and re-scans
+    // pluginsDir_ from scratch. Returns how many plugins remain loaded.
     size_t reloadAll();
 
-    // disables all (is flame when shutting down the server).
+    // Disables all plugins (called when shutting down the server).
     void disableAll();
 
     /// @brief Removes plugin commands from the CommandMap and destroys the
@@ -102,7 +102,7 @@ class CS_API PluginManager {
     };
     std::vector<Info> list() const;
 
-    /// @brief returns the plugin with that name, or nullptr if not exists.
+    /// @brief Returns the plugin with that name, or nullptr if it does not exist.
     ///        Live resolution: never retain the returned PluginBase pointer
     ///        beyond the tick it was obtained in (a /plugins reload
     ///        destroys and recreates the objects). Callers that need the

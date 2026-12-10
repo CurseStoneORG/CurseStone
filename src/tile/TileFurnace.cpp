@@ -74,7 +74,7 @@ void TileFurnace::removeViewer(void* player) {
     viewers_.erase(std::remove(viewers_.begin(), viewers_.end(), player), viewers_.end());
 }
 // ============================================================
-// Fuel — valores vanilla del servidor de referencia/la referencia de la era (Fuel).
+// Fuel — vanilla values from the reference-era server (Fuel).
 // MCPE 0.15 note: lava bucket = id 327 (ItemIds::LAVA_BUCKET); empty
 // bucket = 325. Lava fuel lasts 20000 ticks and leaves an empty bucket
 // in the fuel slot when consumed.
@@ -121,9 +121,9 @@ bool TileFurnace::smeltResult(const cursestone::item::ItemStack& in,
     return true;
 }
 
-// setFlame — el fuego se ve cambiando el bloque (vanilla: 61 apagado /
-// 62 encendido), no solo la barra de la UI. El cambio de id se hace en
-// el World (sin broadcast) y el UpdateBlock solo se manda si el bloque
+// setFlame — the fire is visible by swapping the block (vanilla: 61 off /
+// 62 lit), not just the UI bar. The id swap happens in
+// the World (no broadcast) and the UpdateBlock is only sent if the block
 // actually changed.
 void TileFurnace::setFlame(bool lit) {
     if (lit == lit_)
@@ -162,10 +162,10 @@ void TileFurnace::tick(uint64_t) {
     if (burn_time_ > 0) {
         --burn_time_;
     }
-    // La llama del bloque sigue al fuego real.
+    // The block's flame follows the real fire.
     setFlame(burn_time_ > 0);
-    // Encender fuel si: no hay burn activo, se puede fundir, y hay
-    // fuel consumible (the reference server: checkUsedFuel).
+    // Light fuel when: no burn is active, something can smelt, and there is
+    // consumable fuel (the reference server: checkUsedFuel).
     if (burn_time_ <= 0 && canSmelt && !fuel.isEmpty()) {
         int ticks = fuelBurnTicks(fuel.id);
         if (ticks > 0) {
@@ -251,21 +251,21 @@ void TileFurnace::tick(uint64_t) {
         }
     }
     dirty_inventory_ = false;
-    // Progreso de UI — solo mientras el fuego está vivo, como el tile
-    // de referencia: su Level solo re-tickea los tiles cuyo update
-    // devuelve true, así que un horno apagado sale de la lista y deja
-    // de mandar 0x2D. Repetir (0,0) cada tick sobre la ventana abierta
-    // es un flood de ~40 paquetes/s que el cliente 0.15.10 procesa
-    // hasta morir (el crash del horno de aldea). Al apagarse se manda
-    // UN par final en ceros para que la UI se reinicie y después
-    // silencio hasta que vuelva a arder.
+    // UI progress — only while the fire is alive, like the reference
+    // tile: its Level only re-ticks tiles whose update
+    // returns true, so an idle furnace drops off the list and stops
+    // sending 0x2D. Repeating (0,0) every tick on the open window
+    // is a flood of ~40 packets/s that the 0.15.10 client processes
+    // until it dies (the village-furnace crash). On burnout one
+    // final zeroed pair is sent so the UI resets, and after that
+    // silence until it burns again.
     if (burn_time_ > 0 || progress_active_)
         sendProgressToViewers();
 }
 void TileFurnace::sendProgressToViewers() {
-    // Los viewers son Player* crudos: un jugador puede desconectarse
-    // (window cerrado via closeOpenChest en Player::close) sin que este
-    // tile lo sepa — filtrar muertos antes de mandar nada.
+    // The viewers are raw Player*: a player can disconnect
+    // (window closed via closeOpenChest in Player::close) without this
+    // tile knowing — filter out dead ones before sending anything.
     viewers_.erase(std::remove_if(viewers_.begin(), viewers_.end(),
                                   [](void* v) {
                                       auto* p = static_cast<cursestone::Player*>(v);
@@ -278,9 +278,9 @@ void TileFurnace::sendProgressToViewers() {
     const int cook = std::clamp(cook_time_, 0, 200);
     const int fuel =
         max_burn_time_ > 0 ? std::clamp((burn_time_ * 200) / max_burn_time_, 0, 200) : 0;
-    // Silencio mientras nada se haya movido desde el ultimo envio: el
-    // tile de referencia solo emite valores que acaban de cambiar, asi
-    // que un horno idle no genera trafico aunque alguien lo mire.
+    // Stay silent while nothing has moved since the last send: the
+    // reference tile only emits freshly changed values, so
+    // an idle furnace generates no traffic even while watched.
     if (progress_active_ && cook == last_sent_cook_ && fuel == last_sent_fuel_)
         return;
     progress_active_ = true;
@@ -293,12 +293,12 @@ void TileFurnace::sendProgressToViewers() {
     auto pk2 = std::make_shared<network::protocol::ContainerSetDataPacket>();
     pk2->property = network::protocol::ContainerSetDataPacket::PROPERTY_FURNACE_FUEL;
     pk2->value = fuel;
-    // Un paquete por viewer: cada jugador tiene SU propio window id de
-    // contenedor (Player::openContainerWindow), asi que un paquete
-    // compartido llevaria el id equivocado al segundo que mire. Como el
-    // servidor de referencia, saltar cualquier viewer sin window real
-    // (>0): un 0x2D con windowid 0 aplicaria propiedades de horno sobre
-    // la ventana de inventario propia del cliente.
+    // One packet per viewer: each player has their OWN container
+    // window id (Player::openContainerWindow), so a shared
+    // packet would carry the wrong id to the second viewer. Like the
+    // reference server, skip any viewer without a real window
+    // (>0): a 0x2D with windowid 0 would apply furnace properties on
+    // the client's own inventory window.
     for (void* v : viewers_) {
         auto* p = static_cast<cursestone::Player*>(v);
         if (p->containerWindowId() == 0)
@@ -310,7 +310,7 @@ void TileFurnace::sendProgressToViewers() {
     }
 }
 // ============================================================
-// Persistencia — formato legacy de la referencia de la era {BurnDuration, BurnTicks,
+// Persistence — legacy format of the era reference {BurnDuration, BurnTicks,
 // CookTicks, Items:[{Slot,id,Damage,Count}]}.
 // ============================================================
 void TileFurnace::writeNBT(cursestone::nbt::Tag* tag) const {
@@ -398,7 +398,7 @@ void TileFurnace::readNBT(const cursestone::nbt::Tag* tag) {
             continue;
         // id / Count / Damage + enchantments, shared with every other
         // container (src/item/ItemNbt.h) — a smelted/kept enchanted item
-        // now survives a restart like it does in a chest.
+        // survives a restart like it does in a chest.
         item::ItemStack stack;
         if (!item::itemStackFromNbt(entry, stack))
             continue;

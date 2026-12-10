@@ -22,20 +22,20 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// VanillaNoise — el juego COMPLETO de ruido vanilla.
+// VanillaNoise — the COMPLETE vanilla noise set.
 //
-// Son las ocho capas de PerlinNoise que RandomLevelSource construye, con
-// sus mismos niveles y en el MISMO orden de construccion:
+// The eight PerlinNoise layers RandomLevelSource builds, with the same
+// levels and in the SAME construction order:
 //
 //   lperlinNoise1(&random, 16)   lperlinNoise2(&random, 16)
 //   perlinNoise1 (&random,  8)   perlinNoise2 (&random,  4)
 //   perlinNoise3 (&random,  4)   scaleNoise   (&random, 10)
 //   depthNoise   (&random, 16)   forestNoise  (&random,  8)
 //
-// El orden importa: las ocho capas se alimentan del MISMO MersenneRandom, asi
-// que cada una consume su parte de la secuencia. Cambiar el orden (o los
-// niveles de una) desplaza el resto y el mundo deja de coincidir con el
-// vanilla. Esta es la parte que no se puede improvisar.
+// Order matters: the eight layers feed off the SAME MersenneRandom, so
+// each consumes its share of the sequence. Changing the order (or a
+// layer's levels) shifts the rest and the world stops matching vanilla.
+// This is the part that cannot be improvised.
 #pragma once
 #include "cursestone/CsExport.h"
 
@@ -52,33 +52,34 @@ class CS_API VanillaNoise {
           scaleNoise(&random, 10), depthNoise(&random, 16), forestNoise(&random, 8) {
     }
 
-    // Tiene que ir primero: todas las capas toman &random.
+    // Must come first: every layer takes &random.
     MersenneRandom random;
 
-    PerlinNoise lperlinNoise1; // ruido "bajo" A (continentes/hondonadas)
-    PerlinNoise lperlinNoise2; // ruido "bajo" B (relleno del medio)
-    PerlinNoise perlinNoise1;  // ruido selector principal (8 octavas)
-    PerlinNoise perlinNoise2;  // clima
-    PerlinNoise perlinNoise3;  // clima
-    PerlinNoise scaleNoise;    // escala del relieve
-    PerlinNoise depthNoise;    // profundidad vertical
-    PerlinNoise forestNoise;   // densidad de vegetacion
+    PerlinNoise lperlinNoise1; // "low" noise A (continents/hollows)
+    PerlinNoise lperlinNoise2; // "low" noise B (middle fill)
+    PerlinNoise perlinNoise1;  // main selector noise (8 octaves)
+    PerlinNoise perlinNoise2;  // climate
+    PerlinNoise perlinNoise3;  // climate
+    PerlinNoise scaleNoise;    // terrain scale
+    PerlinNoise depthNoise;    // vertical depth
+    PerlinNoise forestNoise;   // vegetation density
 };
 
 // ============================================================
-// Puente del ruido vanilla a un valor [-1, 1]
+// Bridge from the vanilla noise to a [-1, 1] value
 // ============================================================
-// El PerlinNoise vanilla suma las octavas AL REVES que un fbm normal:
+// Vanilla PerlinNoise sums the octaves BACKWARDS from a normal fbm:
 //
 //     vanilla(x, y) = sum(noise(x/2^i, y/2^i) * 2^i)      (pow /= 2)
 //     fbm(x, y)     = sum(noise(x*2^i, y*2^i) * 0.5^i)
 //
-// asi que su octava dominante (la ultima) cae 2^(levels-1) veces mas lejos
-// que la frecuencia que le pasan, y a la escala de bloque del generador el
-// campo sale casi constante. Estas funciones devuelven la octava dominante a
-// la frecuencia base (multiplicando la entrada por 2^(levels-1)) y dividen por
-// la amplitud total sum(2^i) = 2^levels - 1, dejando un valor acotado en
-// [-1, 1] comparable al del fbm que usaba el generador.
+// so its dominant octave (the last) sits 2^(levels-1) times farther
+// out than the frequency it is passed, and at the generator's block
+// scale the field comes out nearly constant. These functions bring the
+// dominant octave back to the base frequency (multiplying the input by
+// 2^(levels-1)) and divide by the total amplitude sum(2^i) =
+// 2^levels - 1, leaving a value bounded in [-1, 1] comparable to the
+// fbm the generator was calibrated against.
 inline double layerAmplitudeSum(int levels) {
     double s = 0.0, amp = 1.0;
     for (int i = 0; i < levels; ++i) {
@@ -93,10 +94,10 @@ inline double layerDominantScale(int levels) {
 }
 
 inline double noiseValue2d(PerlinNoise& p, double x, double y) {
-    // Las dos constantes ya vienen precalculadas en la capa (init());
-    // antes se recalculaban con un bucle en CADA evaluacion de campo, y
-    // cada columna de terreno pide decenas de estas. Mismos valores,
-    // mismos bits, sin el bucle.
+    // The two constants come precomputed from the layer (init());
+    // recomputing them with a loop on EVERY field evaluation is pure
+    // overhead, and each terrain column asks for dozens of these. Same
+    // values, same bits, no loop.
     const double sum = p.amplitudeSum();
     if (sum <= 0.0)
         return 0.0;

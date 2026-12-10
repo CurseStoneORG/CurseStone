@@ -41,33 +41,34 @@ class CS_API SimpleCommandMap : public CommandMap {
     SimpleCommandMap& operator=(SimpleCommandMap&&) = default;
 
     bool registerCommand(std::unique_ptr<Command> cmd) override;
-    // Reemplaza un comando existente por este (o lo registra normal si
-    // el nombre no existia). El comando desplazado queda guardado como
-    // fallback en overridden_ y unregisterByOwner() lo restaura cuando
-    // el plugin que lo piso se descarga — un /plugins reload deja el
-    // nucleo siempre con sus comandos originales. Devuelve false solo
-    // si cmd es null.
+    // Replaces an existing command with this one (or registers it
+    // normally if the name did not exist). The displaced command is
+    // kept as a fallback in overridden_ and unregisterByOwner()
+    // restores it when the plugin that displaced it is unloaded — a
+    // /plugins reload always leaves the core with its original
+    // commands. Returns false only if cmd is null.
     bool overrideCommand(std::unique_ptr<Command> cmd) override;
-    // Registra un alias: teclear /alias despacha /target. target puede
-    // llevar argumentos prefijados ("gamemode 1"), y los argumentos que
-    // el emisor escriba se AGREGAN al final. Los comandos reales ganan
-    // siempre: un nombre ocupado por un comando no puede ser alias, y la
-    // resolucion solo se intenta cuando la busqueda exacta fallo.
+    // Registers an alias: typing /alias dispatches /target. target may
+    // carry prefixed arguments ("gamemode 1"), and the arguments the
+    // sender types are APPENDED at the end. Real commands always win:
+    // a name taken by a command cannot be an alias, and alias lookup
+    // is only attempted when the exact-name search fails.
     bool registerAlias(const std::string& alias, const std::string& target,
                        void* owner) override;
-    // Borra UN alias registrado por el mismo owner (nullptr = los alias
-    // nativos del software). Un plugin nunca puede soltar un alias ajeno
-    // o nativo por esta via. true si existia y ya no esta.
+    // Removes ONE alias registered by the same owner (nullptr = the
+    // software's native aliases). A plugin can never drop another
+    // plugin's or a native alias through this path. true if it existed
+    // and is now gone.
     bool unregisterAlias(const std::string& alias, void* owner) override;
     bool dispatch(CommandSender* sender, const std::string& cmd_line) override;
     Command* getCommand(const std::string& name) const override;
     std::vector<Command*> allCommands() const override;
     std::vector<std::string> aliasesOf(const std::string& name) const override;
-    // Borra todos los comandos cuyo Command::owner() == owner (los
-    // LuaCommand de un plugin, antes de que /plugins reload destruya su
-    // lua_State) y tambien sus alias. Si un comando borrado habia pisado
-    // a otro (override), the displaced one is restored in place. Returns
-    // how many commands and aliases were removed.
+    // Removes every command whose Command::owner() == owner (a plugin's
+    // LuaCommands, before /plugins reload destroys their lua_State)
+    // and their aliases too. If a removed command had displaced
+    // another (override), the displaced one is restored in place.
+    // Returns how many commands and aliases were removed.
     size_t unregisterByOwner(void* owner) override;
     size_t size() const {
         return commands_.size();
@@ -75,12 +76,13 @@ class CS_API SimpleCommandMap : public CommandMap {
 
   private:
     std::unordered_map<std::string, std::unique_ptr<Command>> commands_;
-    // comandos desplazados por override: nombre -> el comando original
-    // (nucleo o de otro plugin) que vuelve cuando el que lo piso se va.
+    // commands displaced by an override: name -> the original command
+    // (core or another plugin's) that comes back when the displacing
+    // one goes away.
     std::unordered_map<std::string, std::unique_ptr<Command>> overridden_;
-    // alias -> linea destino ("comando [argumentos prefijados]") + dueno
-    // (nullptr = el software: alias nativos). Resueltos en dispatch()
-    // solo cuando el nombre exacto no es un comando.
+    // alias -> target line ("command [prefixed arguments]") + owner
+    // (nullptr = the software: native aliases). Resolved in dispatch()
+    // only when the exact name is not a command.
     struct AliasEntry {
         std::string target;
         void* owner;

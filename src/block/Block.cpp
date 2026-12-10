@@ -30,12 +30,12 @@ namespace {
 
 // Flat light tables — the chunk light passes call lightOpacity/
 // lightEmission hundreds of thousands of times per second (every cell
-// of every sweep/flood), and each call used to be a registry load plus
-// two virtual calls. A 256-entry lookup indexed by block id turns the
-// hot path into one array read. registerBlock() refreshes the two
-// slots for the registered id, so the tables always mirror the
-// registry: unregistered ids keep the same fallback the registry path
-// had (opacity 15 = solid, emission 0).
+// of every sweep/flood), and each call would otherwise be a registry
+// load plus two virtual calls. A 256-entry lookup indexed by block id
+// turns the hot path into one array read. registerBlock() refreshes
+// the two slots for the registered id, so the tables always mirror
+// the registry: unregistered ids keep the same fallback the registry
+// path had (opacity 15 = solid, emission 0).
 struct LightTables {
     uint8_t opacity[256];  // 15 = solid (unknown ids too)
     uint8_t emission[256]; // 0 = dark
@@ -49,14 +49,10 @@ LightTables s_tables;
 // Generic flyweight standing in for ids no concrete Block was ever
 // registered for. Block::get() must never hand out null: the join
 // settle, the mob-egg ground scan and the bed-support probes all
-// dereference the pointer bare, and a world holding one unregistered
-// id used to segfault the server the moment a saved join spot sat
-// inside it (the reported crash: tall grass 31, which the vanilla
-// generator decorates plains and forests with, had no flyweight).
-// Unknown ids behave like a plain full solid block — exactly what the
-// guarded call sites already assumed for null (full collision box,
-// full light opacity, not replaceable) — so registering the real ids
-// only ever sharpens behavior, never flips it.
+// dereference the pointer bare. Unknown ids behave like a plain full
+// solid block (full collision box, full light opacity, not
+// replaceable) — exactly what the guarded call sites assume for null
+// — so registering a real id only sharpens behavior, never flips it.
 class BlockUnknown final : public Block {
   public:
     explicit BlockUnknown(uint8_t id) : id_(id) {}

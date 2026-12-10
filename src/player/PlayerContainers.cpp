@@ -290,8 +290,8 @@ void Player::broadcastFurnaceSlotToViewers(int slot) {
 }
 
 void Player::closeOpenChest() {
-    // Cubre ambos contenedores (chest or furnace) — only UNO can estar
-    // abierto to the time, this way that basta with close that which is seteado.
+    // Covers both containers (chest or furnace) — only ONE can be
+    // open at a time, so it suffices to close whichever is set.
     if (open_chest_) {
         // InventoryCloseEvent fires for every window teardown (client close,
         // replaced window, disconnect) — chest-UI plugins react here. A
@@ -331,16 +331,16 @@ void Player::closeOpenChest() {
     container_window_id_ = 0;
 }
 
-// openFurnaceAt — mirror exacto of openChestAt for the furnace:
-// TileFurnace persistente via World::getTile/setTile, viewers for the
-// progress of the tick, ContainerOpenPacket tipo furnace and dump of
+// openFurnaceAt — exact mirror of openChestAt for the furnace:
+// TileFurnace made persistent via World::getTile/setTile, viewers for
+// the progress of the tick, a furnace-type ContainerOpenPacket and a dump of
 // the 3 slots (input / fuel / output).
 void Player::openFurnaceAt(int x, int y, int z) {
     auto* lvl = getWorld();
     if (!lvl)
         return;
 
-    // only a contenedor abierto per player.
+    // only one container open per player.
     if (open_chest_ || open_furnace_) {
         closeOpenChest();
     }
@@ -350,7 +350,7 @@ void Player::openFurnaceAt(int x, int y, int z) {
     if (existing) {
         furnace = std::dynamic_pointer_cast<tile::TileFurnace>(existing);
         if (!furnace)
-            return; // other tipo of tile in that position
+            return; // another kind of tile at that position
     } else {
         furnace = std::make_shared<tile::TileFurnace>(
             cursestone::world::Position((double)x, (double)y, (double)z));
@@ -436,11 +436,11 @@ uint8_t Player::openContainerWindow() {
 }
 
 // ============================================================
-// handleSignEdit — portado of the era reference player::handleDataPacket case
-// BLOCK_ENTITY_DATA_PACKET (protocolo 84): editing of sign.
-//   - descarta ediciones to more of 100 blocks;
-//   - requires that the tile is a Sign and that the NBT "id" is "Sign";
-//   - only the Creator (UUID of the player) can edit;
+// handleSignEdit — port of the era reference player::handleDataPacket case
+// BLOCK_ENTITY_DATA_PACKET (protocol 84): sign editing.
+//   - rejects edits to more than 100 blocks away;
+//   - requires the tile to be a Sign and the NBT "id" to be "Sign";
+//   - only the creator (the player's UUID) can edit;
 //   - fires SignChangeEvent (cancellable) and applies the lines.
 // ============================================================
 void Player::handleSignEdit(network::protocol::BlockEntityDataPacket& pk) {
@@ -478,19 +478,19 @@ void Player::handleSignEdit(network::protocol::BlockEntityDataPacket& pk) {
                                         cursestone::nbt::get_string(root.get(), "Text3", ""),
                                         cursestone::nbt::get_string(root.get(), "Text4", "")};
 
-    // the era reference compares the Creator contra the NBT of the tile of the server
-    // (the sign's stored creator), not contra the packet — the client never
-    // the Creator takes precedence in its BlockEntityData, so reading it
-    // from the packet would cancel every edit (bug). The owner is whoever
+    // The era reference compares the Creator against the server-side tile NBT
+    // (the sign's stored creator), not against the packet — the client never
+    // sends the Creator in its BlockEntityData, so reading it
+    // from the packet would cancel every edit. The owner is whoever
     // placed the
-    // sign (player::handleBlockPlace setea the Creator of the tile).
+    // sign (player::handleBlockPlace sets the tile's Creator).
     auto ev = event::EventManager::get().fire<event::block::SignChangeEvent>(pk.x, pk.y, pk.z, this,
                                                                              lines);
     const std::string& creator = sign->creator();
     if (creator.empty() || creator != cfg_.uuid)
         ev.setCancelled(true);
     if (ev.isCancelled()) {
-        // the era reference: spawnTo(player) — forwards the NBT current of the sign
+        // The era reference: spawnTo(player) — forwards the sign's current NBT
         // to the editor to revert the text the client already showed.
         sendBlockEntityData(pk.x, pk.y, pk.z, *sign, this);
         return;
@@ -498,17 +498,17 @@ void Player::handleSignEdit(network::protocol::BlockEntityDataPacket& pk) {
 
     for (int i = 0; i < 4; ++i)
         sign->setLine(i, ev.getLine(i));
-    // the era reference: Sign::setText() termina in spawnToAll() — the sign
-    // is respawns to all its viewers so that vean the text new without
-    // recargar the chunk.
+    // The era reference: Sign::setText() ends in spawnToAll() — the sign
+    // is re-spawned to all its viewers so they see the new text without
+    // reloading the chunk.
     sendBlockEntityData(pk.x, pk.y, pk.z, *sign, nullptr);
 }
 
 // ============================================================
-// sendBlockEntityData — serializa the NBT of a tile and it takes precedence as
-// BlockEntityDataPacket. `only` selecciona a only destinatario
-// (the era reference tile::spawnTo), or all those that trackean the chunk
-// (the era reference tile::spawnToAll). Reutilizable by any block entity.
+// sendBlockEntityData — serializes a tile's NBT and sends it as a
+// BlockEntityDataPacket. `only` selects a single recipient
+// (the era reference tile::spawnTo), or everyone tracking the chunk
+// (the era reference tile::spawnToAll). Reusable by any block entity.
 // ============================================================
 void Player::sendBlockEntityData(int32_t x, int32_t y, int32_t z, tile::Tile& t, Player* only) {
     if (!srv_)

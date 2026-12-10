@@ -20,9 +20,9 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// CraftingManager — registers crafting recipes and answers "what
-// produce esta grilla 3x3?" a partir de CraftingEventPacket.
-// Espeja inventory/CraftingManager.
+// CraftingManager — registers crafting recipes and answers "what does
+// this 3x3 grid produce?" from CraftingEventPacket.
+// Mirrors the reference inventory/CraftingManager.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "Recipe.h"
@@ -49,19 +49,16 @@ class CS_API CraftingManager {
     CraftingManager(CraftingManager&&) = delete;
     CraftingManager& operator=(CraftingManager&&) = delete;
 
-    // Registra TODAS las recetas de MCPE 0.15.10 (protocolo 84)
-    // llamando shaped()/shapeless()/furnace() desde
-    // registerBuiltinRecipes(), en el .cpp. Devuelve cuantas quedaron.
+    // Registers ALL MCPE 0.15.10 recipes (protocol 84)
+    // by calling shaped()/shapeless()/furnace() from
+    // registerBuiltinRecipes() in the .cpp. Returns how many there are.
     //
-    // El set completo vive en codigo: no hay ningun archivo de recetas
-    // que cargar. Antes se leia uno externo que no se empaqueta con el
-    // binario, asi que una release limpia arrancaba con 0 recetas y el
-    // crafting quedaba dead. Estilo alineado con
-    // la referencia de la era, que declara todas las recetas en
-    // su CraftingManager.
+    // The full set lives in code: there is no recipe file to load.
+    // The style follows the era reference, which declares all
+    // its recipes in its CraftingManager.
     //
-    // Para agregar o cambiar una receta se edita registerBuiltinRecipes()
-    // en el .cpp; no hay ninguna ruta de carga externa.
+    // To add or change a recipe, edit registerBuiltinRecipes()
+    // in the .cpp; there is no external load path.
     int registerBuiltinRecipes();
 
     // Appends a plugin-registered recipe (registry/API surface). The
@@ -73,44 +70,44 @@ class CS_API CraftingManager {
     void registerPluginRecipe(std::unique_ptr<Recipe> recipe);
 
     // Finds the matching shaped recipe for a 3x3 grid (item ids only).
-    // grid() de la receta tambien esta zero-padded, asi que la
-    // comparacion es directa. Ignora recipes con "any damage" en
-    // alguna celda (para esas usar matchShapedWithMeta).
+    // The recipe's grid() is also zero-padded, so the
+    // comparison is direct. Ignores recipes with "any damage" in
+    // some cell (use matchShapedWithMeta for those).
     const Recipe* matchShaped(const std::array<uint16_t, 9>& grid) const;
 
-    // Igual que matchShaped pero validando tambien el meta de cada
-    // celda (grid_meta); las celdas de receta con meta -1 aceptan
-    // cualquier damage del jugador.
+    // Same as matchShaped but also validating the meta of each
+    // cell (grid_meta); recipe cells with meta -1 accept
+    // any damage from the player.
     const Recipe* matchShapedWithMeta(const std::array<uint16_t, 9>& grid,
                                       const std::array<uint16_t, 9>& grid_meta) const;
 
     // Finds the matching shapeless recipe for an ingredient list.
-    // `ingredients` debe venir ordenado ascendente (ids). Ignora
-    // recipes con "any damage" (usar matchShapelessWithMeta).
+    // `ingredients` must come sorted ascending (ids). Ignores
+    // recipes with "any damage" (use matchShapelessWithMeta).
     const Recipe* matchShapeless(const std::vector<uint16_t>& ing) const;
 
-    // Igual que matchShapeless validando meta por ingrediente
-    // (-1 en la receta = cualquier damage).
+    // Same as matchShapeless, also validating meta per ingredient
+    // (-1 in the recipe = any damage).
     const Recipe* matchShapelessWithMeta(const std::vector<uint16_t>& ing,
                                          const std::vector<uint16_t>& meta) const;
 
     // Finds furnace result for a given input id (any damage).
     const Recipe* matchFurnace(uint16_t input_id) const;
 
-    // Igual que matchFurnace pero exigiendo damage exacto cuando la
-    // receta lo declara (meta != -1). Usado por TileFurnace, donde el
-    // input tiene meta concreto.
+    // Same as matchFurnace but requiring the exact damage when the
+    // recipe declares it (meta != -1). Used by TileFurnace, where the
+    // input has a concrete meta.
     const Recipe* matchFurnaceWithMeta(uint16_t input_id, uint16_t meta) const;
 
-    // Busqueda por los 16 bytes del UUID de receta (binario, mismo
-    // orden que el que escribio CraftingDataPacket). El cliente los
-    // ecoa en CraftingEventPacket — esta es la lookup principal del
-    // flujo de crafteo. Devuelve nullptr si no existe.
+    // Lookup by the recipe UUID's 16 bytes (binary, the same
+    // order CraftingDataPacket wrote them). The client echoes them
+    // back in CraftingEventPacket — this is the main lookup of the
+    // crafting flow. Returns nullptr if there is no match.
     const Recipe* getRecipeByUuidBytes(const uint8_t* uuid16) const;
 
-    // Recipes agrupadas por item resultante — usado como fallback
-    // cuando el UUID que ecoa el cliente no coincide (bug conocido de
-    // Win10: ecoa el UUID de otra receta desplazada en la grilla).
+    // Recipes grouped by resulting item — used as the fallback
+    // when the UUID the client echoes does not match (a known
+    // Win10 client quirk: it echoes the UUID of another recipe shifted in the grid).
     std::vector<const Recipe*> recipesByResult(uint16_t result_id, uint16_t result_meta) const;
 
     size_t size() const {
@@ -121,42 +118,43 @@ class CS_API CraftingManager {
     }
 
   private:
-    // Helpers de registro — los usa registerBuiltinRecipes() para
-    // escribir cada receta como una linea legible en vez de construir
-    // los Recipe a mano con los setters.
+    // Registration helpers — registerBuiltinRecipes() uses them to
+    // write each recipe as one readable line instead of building
+    // the Recipe objects by hand with the setters.
     //
-    // shaped(): `grid` son las 9 celdas en orden row-major (3x3
-    // zero-padded). Cada celda es {item_id, meta}; id 0 = celda vacia
-    // y meta -1 = "cualquier damage", que es lo que matchShaped() y
-    // matchShapedWithMeta() esperan. w x h es el bounding box real del
-    // patron: lo demas de la grilla tiene que estar vacio.
+    // shaped(): `grid` is the 9 cells in row-major order (3x3
+    // zero-padded). Each cell is {item_id, meta}; id 0 = empty cell
+    // and meta -1 = "any damage", which is what matchShaped() and
+    // matchShapedWithMeta() expect. w x h is the real bounding box of
+    // the pattern: the rest of the grid must be empty.
     //
-    // Se toma initializer_list y no std::array<std::pair<...>,9> porque
-    // std::pair no es un aggregate: no elide los braces internos y una
-    // lista de 9 pares a mano necesita un nivel extra de llaves, lo que
-    // haria ilegible el dataset. Con initializer_list cada celda se
-    // escribe plano: {{5,-1},{5,-1},{0,-1}, ...}.
+    // Takes an initializer_list and not std::array<std::pair<...>,9>
+    // because std::pair is not an aggregate: it does not elide the
+    // inner braces and a hand-written 9-pair list needs an extra
+    // brace level, which would make the dataset unreadable. With
+    // initializer_list each cell is written flat:
+    // {{5,-1},{5,-1},{0,-1}, ...}.
     void shaped(int w, int h, std::initializer_list<std::pair<uint16_t, int16_t>> grid,
                 cursestone::item::ItemStack result);
 
-    // shapeless(): lista de ingredientes sin orden en la grilla.
+    // shapeless(): unordered list of ingredients in the grid.
     void shapeless(std::initializer_list<std::pair<uint16_t, int16_t>> ing,
                    cursestone::item::ItemStack result);
 
-    // furnace(): input_meta -1 = "cualquier damage" (lo que
-    // matchFurnace() trata como ENTRY_FURNACE en el wire).
+    // furnace(): input_meta -1 = "any damage" (what
+    // matchFurnace() treats as ENTRY_FURNACE on the wire).
     void furnace(uint16_t input_id, int16_t input_meta, cursestone::item::ItemStack result);
 
-    // Asigna UUID deterministas (1, 2, 3...) a todas las recetas
-    // registradas y construye el indice por bytes. Se llama una vez al
-    // terminar de registrar, en registerBuiltinRecipes().
+    // Assigns deterministic UUIDs (1, 2, 3...) to all registered
+    // recipes and builds the by-bytes index. Called once when
+    // registration finishes, in registerBuiltinRecipes().
     void buildIndex();
 
     std::vector<std::unique_ptr<Recipe>> recipes_;
 
-    // Indice uuid(16 bytes crudos) -> receta, construido por
-    // buildIndex(). El array de 16 bytes como clave via array<uint8_t,16>
-    // (hashable con un functor propio).
+    // Index uuid(16 raw bytes) -> recipe, built by
+    // buildIndex(). The 16-byte array as key via array<uint8_t,16>
+    // (hashable with a custom functor).
     struct Uuid16Hash {
         size_t operator()(const std::array<uint8_t, 16>& k) const {
             size_t h = 1469598103934665603ull; // FNV offset basis

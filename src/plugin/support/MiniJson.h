@@ -20,17 +20,17 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// MiniJson — parser y serializador JSON sobre lua_State.
+// MiniJson — JSON parser and serializer over lua_State.
 //
-// Se usa para la API data.loadJson / data.saveJson (configs y datos
-// estructurados de los plugins en data_pl/<plugin>/*.json).
+// Used by the data.loadJson / data.saveJson API (plugin configs and
+// structured data in data_pl/<plugin>/*.json).
 //
-// Igual que MiniYaml, el resultado se apila DIRECTAMENTE como valores Lua:
-//   objeto  -> tabla {clave=valor}
-//   array   -> tabla {1=n, 2=m, ...}
+// Like MiniYaml, the result is pushed DIRECTLY as Lua values:
+//   object  -> table {key=value}
+//   array   -> table {1=n, 2=m, ...}
 //   string  -> string
-//   number  -> integer si no tiene parte fraccional, number si no
-//   true/false/null -> booleano / nil
+//   number  -> integer when it has no fractional part, number otherwise
+//   true/false/null -> boolean / nil
 //
 // Supports the FULL standard: \uXXXX escapes with surrogate pairs -> UTF-8.
 #pragma once
@@ -39,13 +39,13 @@
 
 namespace cursestone::plugin::json {
 
-// Parsea `text` y apila UN valor. Devuelve false y llena `err` si el JSON
+// Parses `text` and pushes ONE value. Returns false and fills `err` if the JSON
 // is invalid (with an approximate offset).
 bool parseToLua(lua_State* L, const std::string& text, std::string& err);
 
-// Serializa el valor en `idx` a JSON. Las tablas con parte de array
-// (1..n consecutivo) salen como arrays; el resto como objetos.
-// Devuelve false y llena `err` ante valores no serializables.
+// Serializes the value at `idx` to JSON. Tables with an array part
+// (consecutive 1..n) come out as arrays; everything else as objects.
+// Returns false and fills `err` on non-serializable values.
 bool fromLua(lua_State* L, int idx, std::string& out, std::string& err);
 
 } // namespace cursestone::plugin::json

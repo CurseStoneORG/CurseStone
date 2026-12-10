@@ -24,16 +24,16 @@
 //
 // MersenneRandom — the RNG the vanilla noise is seeded from.
 //
-// Copiado 1:1 de `handheld/src/util/Random.h` (SSMGAlt/PocketEdition), que a
-// su vez es mt19937ar de Makoto Matsumoto. La secuencia tiene que coincidir
-// byte a byte con la del original: ImprovedNoise saca sus offsets (xo, yo,
-// zo) y su permutacion p[512] de aqui, asi que un bit de diferencia cambia
-// TODO el terreno.
+// Copied 1:1 from `handheld/src/util/Random.h` (SSMGAlt/PocketEdition),
+// which is in turn Makoto Matsumoto's mt19937ar. The sequence has to
+// match the original byte for byte: ImprovedNoise draws its offsets
+// (xo, yo, zo) and its p[512] permutation from here, so a single bit of
+// difference changes ALL the terrain.
 //
-// Lo unico que se cambio respecto del original es el encabezado (pragma once
-// + namespace + el estilo de includes del proyecto) y que el constructor sin
-// argumentos ya no usa el reloj de la plataforma: el ruido siempre se
-// construye con una semilla explicita.
+// The only differences from the original are the header (pragma once +
+// namespace + the project's include style) and the no-argument
+// constructor, which does not use the platform clock: the noise is
+// always built with an explicit seed.
 #pragma once
 #include "cursestone/CsExport.h"
 

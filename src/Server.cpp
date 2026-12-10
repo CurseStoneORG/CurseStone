@@ -1832,9 +1832,9 @@ void Server::tickAutosaveDrain() {
             } else {
                 utils::MainLogger::get().info(
                     "[SAVE] Autosave done: " + std::to_string(autosave_drain_written_) +
-                    " chunk(s) en " + std::to_string(total_ms) + "ms (" +
+                    " chunk(s) in " + std::to_string(total_ms) + "ms (" +
                     std::to_string(autosave_drain_ticks_) + " tick(s), max " +
-                    std::to_string(autosave_drain_max_tick_ms_) + "ms en un tick).");
+                    std::to_string(autosave_drain_max_tick_ms_) + "ms in one tick).");
             }
         }
         autosave_drain_manual_ = false;

@@ -20,14 +20,14 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PlayerJoinEvent — se dispara justo despues de que un jugador termina
-// de spawnear en el mundo. `message` es el mensaje de broadcast
-// ("Steve joined the game"); un listener puede reescribirlo, o
-// vaciarlo para silenciar el aviso por completo.
+// PlayerJoinEvent — fired right after a player finishes
+// spawning into the world. `message` is the broadcast message
+// ("Steve joined the game"); a listener may rewrite it, or
+// empty it to silence the notice entirely.
 //
-// Cancelar el evento solo suprime el mensaje de broadcast — el
-// jugador ya esta conectado y spawneado para cuando este evento se
-// dispara, asi que cancelar no puede rechazar la conexion en si.
+// Cancelling the event only suppresses the broadcast message — the
+// player is already connected and spawned by the time this event
+// fires, so cancelling cannot reject the connection itself.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "event/Event.h"

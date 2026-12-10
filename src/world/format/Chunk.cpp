@@ -58,14 +58,13 @@ static inline uint32_t block_index(int x, int y, int z) {
 // Nibble index for the 2048-byte data/sky/blocklight arrays (4096
 // nibbles packed 2-per-byte).
 //
-// REAL BUG (corrupted chunks/light): `y` used to shift only 7 bits.
-// With z in bits 4-7, a y-shift of 7 made the top z bit (z>=8) and the
-// lowest y&15 bit (odd y within the section) collide on the same index
-// bit, so (x, z=0, y) and (x, z=8, y) with odd y&15 mapped to the same
-// physical byte and silently overwrote each other. Visible as corrupt
-// sky light and black stripes aligned with z=8. block_index() above
-// already packs 4 clean bits per axis; nibble_index just needed the
-// same scheme.
+// `y` must shift a full 8 bits, same as block_index(): with z in bits
+// 4-7, a 7-bit y shift makes the top z bit (z>=8) and the lowest y&15
+// bit (odd y within the section) collide on the same index bit, so
+// (x, z=0, y) and (x, z=8, y) with odd y&15 map to the same physical
+// byte and silently overwrite each other — corrupt sky light and black
+// stripes aligned with z=8. block_index() above packs 4 clean bits per
+// axis; nibble_index needs the same scheme.
 static inline uint32_t nibble_index(int x, int y, int z) {
     return (uint32_t)((x & 15) | ((z & 15) << 4) | ((y & 15) << 8));
 }
@@ -522,8 +521,8 @@ static void propagate_layer(mcp_chunk_t* c, int maxTop, int isSky,
             const int nz = (int)n.z + dz[d];
             if (ny < 0 || ny > maxTop)
                 continue;
-            // single-chunk pass: no cruzamos a chunks vecinos (World's
-            // LightEngine se encarga del cruce de fronteras).
+            // single-chunk pass: no crossing into neighbouring chunks
+            // (World's LightEngine handles border crossing).
             if (nx < 0 || nx > 15 || nz < 0 || nz > 15)
                 continue;
             const int cand = (int)cur - light_cost(mcp_chunk_get_block_id(c, nx, ny, nz));
@@ -624,7 +623,7 @@ void mcp_chunk_propagate_sky_light(mcp_chunk_t* c) {
 // plateau/hell = brown. Unknown biome -> plains.
 static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8_t* b) {
     switch (biomeId) {
-    // --- Templado ---
+    // --- Temperate ---
     case 0:
         *r = 0x8E;
         *g = 0xB9;
@@ -636,13 +635,13 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
         *b = 0x59;
         break; // PLAINS
     // NOTE (CurseStone): the chunk biome byte uses vanilla ids (vgen):
-    // 3 = EXTREME_HILLS, 4 = FOREST. These two cases used to be swapped,
-    // which tinted stone-mountain grass like forest.
+    // 3 = EXTREME_HILLS, 4 = FOREST — keep the mapping straight; swapping
+    // the two cases tints stone-mountain grass like forest.
     case 3:
         *r = 0x8A;
         *g = 0xB6;
         *b = 0x89;
-        break; // EXTREME_HILLS (verde grisaceo de montana)
+        break; // EXTREME_HILLS (gray-green mountain)
     case 4:
         *r = 0x79;
         *g = 0xC0;
@@ -657,7 +656,7 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
         *r = 0x91;
         *g = 0xBD;
         *b = 0x59;
-        break; // BEACH (igual a plains)
+        break; // BEACH (same as plains)
     case 18:
         *r = 0x79;
         *g = 0xC0;
@@ -674,7 +673,7 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
         *b = 0x59;
         break; // PLAINS_PLATEAU
 
-    // --- Frio: verde palido azulado ---
+    // --- Cold: pale bluish green ---
     case 5:
         *r = 0x86;
         *g = 0xB7;
@@ -706,12 +705,12 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
         *b = 0x83;
         break; // TAIGA_HILLS
 
-    // --- Humedo: verde oscuro ---
+    // --- Humid: dark green ---
     case 6:
         *r = 0x6A;
         *g = 0x70;
         *b = 0x39;
-        break; // SWAMPLAND (oliva, como en Java)
+        break; // SWAMPLAND (olive, as in Java)
     case 21:
         *r = 0x59;
         *g = 0xC9;
@@ -733,7 +732,7 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
         *b = 0x3F;
         break; // MUSHROOM_ISLAND
 
-    // --- Calido/seco: verde amarillento ---
+    // --- Warm/dry: yellowish green ---
     case 2:
         *r = 0xBF;
         *g = 0xB7;
@@ -760,7 +759,7 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
         *b = 0x4D;
         break; // MESA
 
-    // --- No terrestre ---
+    // --- Non-terrestrial ---
     case 8:
         *r = 0x90;
         *g = 0x59;
@@ -776,7 +775,7 @@ static void mcp_biome_grass_color(uint8_t biomeId, uint8_t* r, uint8_t* g, uint8
         *r = 0x91;
         *g = 0xBD;
         *b = 0x59;
-        break; // desconocido -> plains
+        break; // unknown -> plains
     }
 }
 
@@ -859,8 +858,8 @@ static uint8_t* chunk_column_serialize_core(const mcp_chunk_section_t* const* se
     off += kBlocks;
 
     // --- Block data (nibbles): same column order ---
-    // Mismo empaquetado que nibble_index() arriba — shift de 8, no de 7
-    // (ver el fix de nibble_index).
+    // Same packing as nibble_index() above — shift of 8, not 7
+    // (see nibble_index).
     for (int sy = 0; sy < 8; ++sy) {
         const mcp_chunk_section_t* s = sec[sy];
         if (!s || !s->data)
@@ -888,10 +887,10 @@ static uint8_t* chunk_column_serialize_core(const mcp_chunk_section_t* const* se
     off += kData;
 
     // --- Sky light: real per-column values from mcp_chunk_propagate_sky_light. ---
-    // REAL BUG (black world/grass): this used to be a fixed memset(0xFF)
-    // that ignored the computed light entirely. Fix: read the real
-    // sky light values, same nibble packing as the "Block data" section
-    // above. Unallocated sections mean open sky — full brightness 15.
+    // A fixed memset(0xFF) would ignore the computed light entirely; read
+    // the real sky light values, same nibble packing as the "Block data"
+    // section above. Unallocated sections mean open sky — full brightness
+    // 15.
     for (int sy = 0; sy < 8; ++sy) {
         const mcp_chunk_section_t* s = sec[sy];
         const int y0 = sy << 4;
@@ -929,12 +928,11 @@ static uint8_t* chunk_column_serialize_core(const mcp_chunk_section_t* const* se
     off += kSkyLight;
 
     // --- Block light: real values, same nibble packing as sky light ---
-    // BUG REAL (antorchas invisibles): esto mandaba kBlockLight bytes de
-    // cero sin mirar el chunk. Aunque el servidor calculase y guardase
-    // la luz de una antorcha (TileFurnace/Torch + el pase de
-    // generacion), el cliente recibia un array de block light todo en
-    // cero en cada FullChunkDataPacket — es decir, la luz de antorchas
-    // se quedaba enteramente en el servidor y nunca se veia en el juego.
+    // Block light must be read from the chunk's computed arrays, never
+    // sent as kBlockLight zero bytes: torch/furnace light computed by
+    // the server (TileFurnace/Torch + the generation pass) only reaches
+    // the game through these bytes; an all-zero block-light array in
+    // every FullChunkDataPacket makes torch light invisible in game.
     for (int sy = 0; sy < 8; ++sy) {
         const mcp_chunk_section_t* s = sec[sy];
         if (!s || !s->block_light)
@@ -970,21 +968,19 @@ static uint8_t* chunk_column_serialize_core(const mcp_chunk_section_t* const* se
     }
     off += kHeightMap;
 
-    // --- Biome colors: BE uint32 por columna = (biomeId<<24)|(R<<16)|(G<<8)|B.
-    // REAL BUG (global black grass): an earlier fix assumed the MODERN
-    // (1.0+) client behavior where the client computes grass tint from
-    // the biome id. Protocol 84 clients (MCPE 0.15.x) render exactly
-    // the RGB the server sends — R=G=B=0 paints grass black, the exact
-    // reported bug.
+    // --- Biome colors: BE uint32 per column = (biomeId<<24)|(R<<16)|(G<<8)|B.
+    // Protocol 84 clients (MCPE 0.15.x) render exactly the RGB the server
+    // sends — they do NOT compute grass tint from the biome id the way
+    // modern (1.0+) clients do — so R=G=B=0 paints grass black.
     //
-    // Fix: keep the biome id in the high byte (harmless, used for
-    // IO/leveldb) and write the real per-biome grasscolor RGB into the
-    // low 3 bytes, like the reference server did before API
-    // 3.0.0-ALPHA1 (see World::setBiomeColor()).
+    // Keep the biome id in the high byte (harmless, used for IO/leveldb)
+    // and write the real per-biome grasscolor RGB into the low 3 bytes,
+    // like the reference server did before API 3.0.0-ALPHA1 (see
+    // World::setBiomeColor()).
     for (int x = 0; x < 16; ++x) {
         for (int z = 0; z < 16; ++z) {
             int idx = (x & 15) + (z & 15) * 16;
-            uint8_t biomeId = biomes ? biomes[idx] : 1; // 1 = plains si no hay array
+            uint8_t biomeId = biomes ? biomes[idx] : 1; // 1 = plains when there is no array
             uint8_t r, g, b;
             mcp_biome_grass_color(biomeId, &r, &g, &b);
             size_t o = off + (size_t)idx * 4;

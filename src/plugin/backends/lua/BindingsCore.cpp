@@ -20,9 +20,9 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// BindingsCore — API core expuesta to the plugins Lua.
+// BindingsCore — core API exposed to Lua plugins.
 //
-//   log.info/warn/error(msg)          antepone "[NombrePlugin] "
+//   log.info/warn/error(msg)          prefixes "[PluginName] "
 //   server.broadcast(msg)             message to all the players
 //   server.players()                  list of names connected
 //   server.getPlayer(name)            player handle (nil if not online);
@@ -32,14 +32,14 @@
 //                                     and the player.* actions as methods
 //                                     (p:message, p:teleport, p:getHealth, ...)
 //   player.message(name, msg)         message to a player (false if not exists)
-//   player.tip(name, msg)             TIP flotante (false if not exists)
-//   player.popup(name, msg)           POPUP about the hotbar (false if not exists)
-//   player.kick(name, reason)         expulsa (false if not exists)
-//   player.teleport(name, x, and, z)    teletransporta (false if not exists)
-//   player.teleportWorld(name, world, // teletransporta to other world
-//                        x, and, z)     (false if not exist)
-//   player.getWorld(name)             handle world of the player (nil if not)
-//   player.isOp(name)                 true if is op (false if not exists)
+//   player.tip(name, msg)             floating TIP (false if not exists)
+//   player.popup(name, msg)           POPUP above the hotbar (false if not exists)
+//   player.kick(name, reason)         kicks (false if not exists)
+//   player.teleport(name, x, y, z)    teleports (false if not exists)
+//   player.teleportWorld(name, world, teleports to another world
+//                        x, y, z)     (false if not exists)
+//   player.getWorld(name)             world handle of the player (nil if missing)
+//   player.isOp(name)                 true if op (false if not exists)
 //   player.giveItem(name, id, count, meta, customName)
 //                                     adds a stack to the inventory;
 //                                     customName (optional) = visible
@@ -53,54 +53,54 @@
 //                                     themselves through the custom name
 //   player.setNameTag(name, tag)      nametag above the head + in the
 //                                     server tab list (§ codes = ranks)
-//   player.getNameTag(name)           nametag actual (nil si no existe)
-//   player.setDisplayName(name, dn)   nombre SOLO para el chat
-//   player.getDisplayName(name)       display name actual (nil si no)
+//   player.getNameTag(name)           current nametag (nil if missing)
+//   player.setDisplayName(name, dn)   name used ONLY for chat
+//   player.getDisplayName(name)       current display name (nil if missing)
 //   player.getSkin(name)              the player's { id, data } skin pair,
 //                                     data = the raw RGBA bytes
 //                                     (nil when the player is not online)
-//   player.setPermission(name, node, v) concede/niega a node of permiso
-//                                     in memory (false if not exists the player)
+//   player.setPermission(name, node, v) grants/revokes a permission node
+//                                     in memory (false if the player is missing)
 //   player.hasPermission(name, node)  has that node? (false if missing)
-//   player.getPosition(name)          x, y, z (pies) | nil si no existe
-//   player.kill(name)                 mata por el pipeline normal de muerte
-//                                     (pantalla de muerte, drops, evento);
+//   player.getPosition(name)          x, y, z (feet) | nil if missing
+//   player.kill(name)                 kills through the normal death pipeline
+//                                     (death screen, drops, event);
 //                                     false if missing or already dead
-//   player.getRotation(name)          yaw, pitch | nil si no existe
+//   player.getRotation(name)          yaw, pitch | nil if missing
 //   player.setRotation(name, yaw, pitch) turns the player's CAMERA:
 //                                     sets rotation server-side and re-syncs
-//                                     al cliente con un MovePlayerPacket RESET
+//                                     the client with a MovePlayerPacket RESET
 //                                     (same pattern as the anti-cheat revert and
-//                                     el teleport; el cliente 0.15 gira la vista
-//                                     con ese paquete). false si no existe.
+//                                     the teleport; the 0.15 client turns the view
+//                                     with that packet). false if missing.
 //   player.setMotion(name, x, y, z)   pushes the player (knockback/launch):
-//                                     SetEntityMotionPacket con eid=0 al
+//                                     SetEntityMotionPacket with eid=0 to the
 //                                     own client (protocol convention
-//                                     84 para el self-motion). false si no existe.
-//   scheduler.later(ticks, fn)        runs fn a time; returns id
-//   scheduler.every(ticks, fn)        runs fn each ticks; returns id
-//   scheduler.cancel(id)              cancela a tarea
-//   plugin.api                        version of the API of the server
+//                                     84 for the self-motion). false if missing.
+//   scheduler.later(ticks, fn)        runs fn once after those ticks; returns id
+//   scheduler.every(ticks, fn)        runs fn every those ticks; returns id
+//   scheduler.cancel(id)              cancels the task
+//   plugin.api                        version of the server API
 //   plugin.name / .author / .version  metadata of this plugin
-//   plugin.getResource(name)          lee <plugin>/resources/<name>; UNICA
-//                                     carpeta de recursos valida (nil+err si no)
-//   plugin.saveResource(name, replace) copia resources/<name> a la carpeta de
-//                                     datos del plugin (instala el config por
-//                                     defecto); true | false, motivo
-//   plugin.listResources()            rutas relativas de resources/ (recursivo)
-//   import("core/Example")            function global: load a module Lua
-//                                     of the own plugin (looks for in src/,
+//   plugin.getResource(name)          reads <plugin>/resources/<name>; the ONLY
+//                                     valid resource folder (nil+err if missing)
+//   plugin.saveResource(name, replace) copies resources/<name> into the plugin's
+//                                     data folder (installs the default
+//                                     config); true | false, reason
+//   plugin.listResources()            relative paths of resources/ (recursive)
+//   import("core/Example")            global function: loads a Lua module
+//                                     of the own plugin (looks in src/,
 //                                     extension optional, with cache)
-//   plugin.include("src/x.lua")       variante explicit of import (path
-//                                     exact relativa to its folder, with cache)
+//   plugin.include("src/x.lua")       explicit variant of import (path
+//                                     exactly relative to its folder, with cache)
 //
-// REGLAS:
-//   - everything by name of player (string). never is saves a player*:
-//     is looks for with getPlayerExact in each call. The handles of
+// RULES:
+//   - everything is keyed by player name (string). A player* is never
+//     stored: it is looked up with getPlayerExact on each call. The handles of
 //     server.getPlayer() follow the same rule: the userdata only carries
 //     the name (same shape as the world handles).
-//   - the scheduler runs in the thread main; the functions Lua is
-//     are stored as refs in the registry of the state of the plugin.
+//   - the scheduler runs on the main thread; Lua functions are
+//     stored as refs in the registry of the plugin's state.
 #include "plugin/backends/lua/LuaBindings.h"
 #include "plugin/backends/lua/LuaPlugin.h"
 #include "plugin/support/PathSafe.h"
@@ -127,8 +127,8 @@ namespace cursestone::plugin {
 static constexpr const char* kPlayerMeta = "CS.Player";
 
 // ---------- log ----------
-// The log.* bridges moved to the csbridge namespace below: the descriptor
-// (XB rows) owns their registration since F13; the bodies are unchanged.
+// The log.* bridges live in the csbridge namespace below: the descriptor
+// (XB rows) owns their registration; the bodies are unchanged.
 namespace csbridge {
 
 int logWith(lua_State* L, int level) {
@@ -159,7 +159,7 @@ int log_error(lua_State* L) {
 
 namespace {
 
-// Helper for register a tabla of functions as global.
+// Helper to register a table of functions as global.
 void setTable(lua_State* L, const char* name, const luaL_Reg* funcs) {
     lua_newtable(L);
     luaL_setfuncs(L, funcs, 0);
@@ -958,7 +958,7 @@ int plugin_listResources(lua_State* L) {
 
 // ---------- scheduler ----------
 // common to later() and every(): save the function as ref, schedule a
-// CallbackTask in the ServerScheduler and return the id of tarea to Lua.
+// CallbackTask in the ServerScheduler and return the task id to Lua.
 int scheduleImpl(lua_State* L, bool repeat) {
     LuaPlugin* pl = LuaPlugin::from(L);
     int ticks = (int)luaL_checkinteger(L, 1);
@@ -968,15 +968,15 @@ int scheduleImpl(lua_State* L, bool repeat) {
 
     lua_pushvalue(L, 2);
     int ref = luaL_ref(L, LUA_REGISTRYINDEX);      // save the function
-    auto idHolder = std::make_shared<uint64_t>(0); // the id is is known after schedule
+    auto idHolder = std::make_shared<uint64_t>(0); // the id is only known after scheduling
 
     auto task = std::make_shared<scheduler::CallbackTask>([pl, ref, repeat, idHolder]() {
         if (!pl->isEnabled())
-            return; // plugin already deshabilitado
+            return; // plugin already disabled
         lua_rawgeti(pl->L(), LUA_REGISTRYINDEX, ref);
         pl->pcall(0, 0);
         if (!repeat)
-            pl->releaseTask(*idHolder); // one-shot: soltar the ref
+            pl->releaseTask(*idHolder); // one-shot: release the ref
     });
 
     uint64_t id = scheduler::ServerScheduler::get().scheduleSync(task, ticks, repeat ? ticks : 0);
@@ -996,14 +996,14 @@ int scheduler_cancel(lua_State* L) {
     return 0;
 }
 
-// ---------- plugin (metadata + load of files of the plugin) ----------
-// plugin.include(path) -> delegates in LuaPlugin::include (validation of path
-// safe relativa to the folder of the plugin + cache tipo require).
+// ---------- plugin (metadata + plugin file loading) ----------
+// plugin.include(path) -> delegates to LuaPlugin::include (path-safety
+// validation relative to the plugin's folder + require-style cache).
 int plugin_include(lua_State* L) {
     return LuaPlugin::from(L)->include(L);
 }
-// import(path) -> delegates in LuaPlugin::import (looks for in src/, extension
-// optional, same cache). is registers as function global `import`.
+// import(path) -> delegates to LuaPlugin::import (looks in src/, extension
+// optional, same cache). Registered as the `import` global function.
 int plugin_import(lua_State* L) {
     return LuaPlugin::from(L)->import(L);
 }

@@ -21,43 +21,41 @@
  *
  */
 // EventManager — the server-wide event bus. Owns ONE
-// HandlerList por cada subclase concreta de Event (indexado por
+// HandlerList per concrete Event subclass (keyed by
 // std::type_index via RTTI on the polymorphic Event base) and is the
-// only entry point the rest of the code uses
-// disparar eventos y escucharlos.
+// only entry point the rest of the code uses to
+// fire events and listen for them.
 //
-// Esta es la pieza que hace que las ~120 subclases de Event bajo
-// src/event/ hagan algo de verdad. Antes de esto:
-//   - None of those ~120 classes were ever instantiated outside their
-//     own folder.
-//   - HandlerList::dispatch() took the event by const-ref, so no
-//     listener could ever cancel anything.
-//   - EventPriority.h did not even exist as a file.
+// This bus is what makes the ~120 Event subclasses under src/event/
+// actually functional: an event only has an effect when dispatched
+// through call()/fire(), listeners receive it by non-const reference
+// (so they can mutate and cancel it), and EventPriority.h defines
+// the dispatch order.
 //
-// USO — escuchar un evento:
+// USAGE — listening to an event:
 //     EventManager::get().listen<event::block::BlockBreakEvent>(this,
 //         [](event::block::BlockBreakEvent& e) {
-//             if (algunaCondicion) e.setCancelled();
+//             if (someCondition) e.setCancelled();
 //         }, EventPriority::HIGH);
 //
-// USO — disparar un evento ya construido y leer si fue cancelado:
+// USAGE — firing an already-built event and reading whether it was cancelled:
 //     event::block::BlockBreakEvent ev(player, pos, blockId);
 //     EventManager::get().call(ev);
 //     if (ev.isCancelled()) return;
 //
-// USO — construir + disparar + devolver por valor en un solo paso:
+// USAGE — construct + dispatch + return by value in one step:
 //     auto ev = EventManager::get().fire<event::player::PlayerChatEvent>(
 //         this, message);
 //     if (ev.isCancelled()) return;
-//     broadcast(ev.message); // el listener pudo haber reescrito el mensaje
+//     broadcast(ev.message); // the listener may have rewritten the message
 //
-// HILOS: listen()/unlisten()/call() pueden invocarse desde cualquier
-// hilo — cada HandlerList protege sus propios registros con un mutex.
+// THREADING: listen()/unlisten()/call() may be invoked from any
+// thread — each HandlerList guards its own registrations with a mutex.
 // That said, by convention (like the rest of the tick loop) gameplay
 // events should fire on the main thread: nothing here prevents it, but
 // World/Player are not thread-safe by themselves, so
-// que un callback que los toque debe seguir corriendo en el hilo
-// principal.
+// a callback that touches them must keep running on the main
+// thread.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "Event.h"
@@ -77,16 +75,16 @@ class CS_API EventManager {
   public:
     static EventManager& get();
 
-    // Registra `handler` para EventT en la prioridad dada. `owner` es
-    // una etiqueta opaca (normalmente `this`) que solo sirve para que
-    // unlistenAll(owner) can find and remove this subscription later
-    // adelante — nunca se desreferencia. Devuelve un id de registro
-    // utilizable con unlisten<EventT>().
+    // Registers `handler` for EventT at the given priority. `owner` is
+    // an opaque tag (usually `this`) whose only purpose is to let
+    // unlistenAll(owner) find and remove this subscription later
+    // on — it is never dereferenced. Returns a registration id
+    // usable with unlisten<EventT>().
     template <typename EventT>
     uint64_t listen(void* owner, std::function<void(EventT&)> handler,
                     EventPriority priority = EventPriority::NORMAL, bool ignoreCancelled = false) {
         static_assert(std::is_base_of<Event, EventT>::value,
-                      "EventManager::listen<T>() requiere que T herede de event::Event");
+                      "EventManager::listen<T>() requires T to derive from event::Event");
         HandlerList& list = listFor(std::type_index(typeid(EventT)));
         return list.registerListener(owner, priority, ignoreCancelled, [handler](Event& e) {
             handler(static_cast<EventT&>(e));
@@ -97,35 +95,35 @@ class CS_API EventManager {
     template <typename EventT>
     bool unlisten(uint64_t id) {
         static_assert(std::is_base_of<Event, EventT>::value,
-                      "EventManager::unlisten<T>() requiere que T herede de event::Event");
+                      "EventManager::unlisten<T>() requires T to derive from event::Event");
         HandlerList* list = findList(std::type_index(typeid(EventT)));
         return list ? list->unregister(id) : false;
     }
 
-    // Quita TODOS los registros (de cualquier tipo de evento) que
-    // pertenezcan a `owner`. Llamar esto cuando un objeto Listener se
+    // Removes ALL registrations (of any event type) that
+    // belong to `owner`. Call this when a Listener object is
     // destroyed, so a dangling callback never survives
-    // memoria liberada.
+    // freed memory.
     size_t unlistenAll(void* owner);
 
-    // Despacha `event` a cada listener registrado para su tipo
+    // Dispatches `event` to every listener registered for its
     // DYNAMIC type, in priority order. No-op (beyond the lookup) when
     // nobody ever registered for that concrete type.
     void call(Event& event);
 
-    // Construye un EventT con `args`, lo despacha y lo devuelve por
-    // valor para que el llamador pueda inspeccionar el resultado
-    // (isCancelled(), campos reescritos por listeners, etc).
+    // Builds an EventT from `args`, dispatches it, and returns it by
+    // value so the caller can inspect the result
+    // (isCancelled(), fields rewritten by listeners, etc.).
     template <typename EventT, typename... Args>
     EventT fire(Args&&... args) {
         static_assert(std::is_base_of<Event, EventT>::value,
-                      "EventManager::fire<T>() requiere que T herede de event::Event");
+                      "EventManager::fire<T>() requires T to derive from event::Event");
         EventT ev(std::forward<Args>(args)...);
         call(ev);
         return ev;
     }
 
-    // Cantidad de listeners registrados actualmente para EventT.
+    // Number of listeners currently registered for EventT.
     // Mostly for diagnostics/tests.
     template <typename EventT>
     size_t listenerCount() const {

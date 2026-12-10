@@ -24,7 +24,7 @@
 #include "plugin/PluginManager.h"
 #include "plugin/backends/lua/LuaBindings.h" // CURSESTONE_API
 #include "plugin/backends/lua/LuaPlugin.h"
-#include "plugin/support/MiniYaml.h"    // leer the field `name` of plugin.yml
+#include "plugin/support/MiniYaml.h"    // reads the `name` field of plugin.yml
 #include "plugin/backends/sdk/SdkPlugin.h"
 #include "event/EventManager.h"
 #include "event/plugin/PluginEnableEvent.h"
@@ -57,10 +57,10 @@ std::string toLowerAscii(std::string s) {
     return s;
 }
 
-// reads the fields of the plugin.yml of a folder using a lua_State
-// temporal: parsea the YAML (parser interno of the binario) but not
-// executes nothing of the plugin. `name`/`main` stay "" when not is pudo
-// leer; the dependency lists stay empty.
+// Reads the plugin.yml fields of a folder using a temporary
+// lua_State: parses the YAML (the binary's internal parser) but does
+// not execute anything of the plugin. `name`/`main` stay "" when unreadable;
+// the dependency lists stay empty.
 struct ManifestFields {
     std::string name;
     std::string main;
@@ -116,7 +116,7 @@ ManifestFields manifestFields(const std::string& dir) {
         out.softdepend = manifestStringList(L, -1, "softdepend");
         out.loadBefore = manifestStringList(L, -1, "loadBefore");
     }
-    lua_pop(L, lua_gettop(L)); // stack clean before close the state temporal
+    lua_pop(L, lua_gettop(L)); // stack emptied before closing the temporary state
     lua_close(L);
     return out;
 }
@@ -180,7 +180,7 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
     dataRoot_ = dataRoot;
     log().debug("Plugin API: " + std::string(CURSESTONE_API));
 
-    // create the folder plugins/ if not exists (first execution).
+    // Create the plugins/ folder if it does not exist (first run).
     fs::create_directories(pluginsDir, ec);
     ec.clear();
 
@@ -260,8 +260,8 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
                                          !mf.name.empty() ? mf.name : folder, mf.main});
                     continue;
                 }
-                // without plugin.yml not is a plugin. warn only when it LOOKS like
-                // to plugin attempt (to loose main.lua) to keep the log clean of
+                // A folder without plugin.yml is not a plugin. Warn only when it LOOKS
+                // like a plugin attempt (a loose main.lua) to keep the log clean of
                 // random user folders.
                 std::error_code e3;
                 if (fs::exists(entry.path() / "main.lua", e3)) {
@@ -444,8 +444,8 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         killed[i] = true;
     }
 
-    // ---- 2. duplicates. is marks for disable (not load) all the
-    //         implicados, with warning claro. two claves sobre el MISMO
+    // ---- 2. duplicates. Mark every involved candidate for disable (not
+    //         load), with a clear warning. Two keys on the SAME
     //         namespace: a) same data identity (folder name or file stem,
     //         case-insensitive) — their data_pl folders would collide;
     //         b) same plugin name (Lua manifest name, native stem).
@@ -488,9 +488,9 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
 
     // ---- 3. load + enable those that remain, in dependency order.
     //         Folder candidates run on the Lua backend; bare files run on
-    //         the native SDK backend (the CS_PLUGIN class surface — the
-    //         legacy C ABI v1 was removed, a native library without the
-    //         descriptor entry is refused with the 1008 diagnostic).
+    //         the native SDK backend (the CS_PLUGIN class surface —
+    //         native libraries must carry the descriptor entry; one
+    //         without it is refused with the 1008 diagnostic).
     //         Plugins that fail are discarded (the log already said why).
     //         A native descriptor name colliding with an already-accepted
     //         plugin is rejected here too — the name is unknowable before
@@ -529,40 +529,39 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         // Lifecycle notice (F4): the plugin is live at this point.
         event::plugin::PluginEnableEvent eev(p->name(), p->version(), p->kind());
         event::EventManager::get().call(eev);
-        // One line per plugin: name, version and the enabled state. The
-        // "loaded!" wording split load and enable across two lines; the
-        // enable decision is the one that matters to the operator.
+        // One line per plugin: name, version and the enabled state —
+        // the enable decision is the one that matters to the operator.
         diagnostics::DiagEngine::stageItem(p->name() + " v" + p->version() + " Enabled!");
         plugins_.push_back(std::move(p));
     }
 }
 
 size_t PluginManager::reloadAll() {
-    // only thread main (touches lua_States): /plugins reload arrives here to
-    // through of ServerScheduler::scheduleSync from PluginsCommand.
+    // Main thread only (touches lua_States): /plugins reload reaches this
+    // through ServerScheduler::scheduleSync from PluginsCommand.
     if (pluginsDir_.empty()) {
         log().error("[Plugins] Reload failed: no plugins folder has been scanned yet.");
         return plugins_.size();
     }
     log().info("[Plugins] Reloading all plugins...");
-    disableAll();                    // onDisable + unlisten + cancelar tareas
-    unloadAll();                     // commands outside of the mapa + lua_close
-    loadAll(pluginsDir_, dataRoot_); // rescan + load fresca
+    disableAll();                    // onDisable + unlisten + cancel tasks
+    unloadAll();                     // commands out of the map + lua_close
+    loadAll(pluginsDir_, dataRoot_); // rescan + fresh load
     return plugins_.size();
 }
 
 void PluginManager::unloadAll() {
-    // the plugin commands hold refs/callbacks into their runtime (a Lua
-    // registry or a native library): salirlos of the CommandMap first, or a
-    // /<cmd> tras the reload would touch a dead state / dlclose()d library.
+    // Plugin commands hold refs/callbacks into their runtime (a Lua
+    // registry or a native library): remove them from the CommandMap first, or a
+    // /<cmd> after the reload would touch a dead state / dlclose()d library.
     if (CommandMap* map = Server::getInstance().getCommandMap()) {
         for (auto& p : plugins_)
             map->unregisterByOwner(p.get());
     }
     // destroy each plugin (~LuaPlugin closes the state, ~SdkPlugin calls
-    // onUnload + dlclose). the disable already is hizo (reloadAll ->
-    // disableAll); if someone flame unloadAll to pelo, the dtors igualmente
-    // disable those that sigan activos.
+    // onUnload + dlclose). The disable already happened (reloadAll ->
+    // disableAll); if someone calls unloadAll directly, the dtors still
+    // disable the plugins that remain active.
     plugins_.clear();
 }
 

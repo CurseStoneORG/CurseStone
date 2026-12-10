@@ -43,12 +43,12 @@ struct CS_API ItemStack {
     // MobEquipment / AddItemEntity), which is what makes named items
     // survive inventory moves, being dropped and being picked up.
     std::string nbt;
-    // Encantamientos del stack (el tag "ench" del NBT del item). la referencia de la era los
-    // lee del NBT; CurseStone todavia no carga ese tag, asi que la lista
-    // arranca vacia — pero el sistema de dano YA la consulta (EPF de la
-    // armadura, Knockback / Fire Aspect / Sharpness del arma), asi que en
-    // cuanto el NBT de items se lea, los encantamientos empiezan a contar
-    // sin tocar el pipeline.
+    // The stack's enchantments (the item NBT's "ench" tag). The era reference reads
+    // them from the NBT; CurseStone does not load that tag yet, so the list
+    // starts empty — but the damage system ALREADY consults it (armor EPF,
+    // the weapon's Knockback / Fire Aspect / Sharpness), so as soon
+    // as item NBT is read, the enchantments start counting
+    // without touching the pipeline.
     enchantment::EnchantmentList ench;
     bool isEmpty() const {
         return count <= 0 || id == 0;
@@ -56,7 +56,7 @@ struct CS_API ItemStack {
     static ItemStack EMPTY() {
         return {0, 0, 0, {}, {}};
     }
-    // Nivel del encantamiento en este stack (0 = no lo tiene).
+    // Enchantment level on this stack (0 = not present).
     int enchantmentLevel(enchantment::EnchantmentId e) const {
         return (int)ench.level(e);
     }

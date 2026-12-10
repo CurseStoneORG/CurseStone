@@ -22,12 +22,12 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// ImprovedNoise — el ruido de Perlin "mejorado" del vanilla (el mismo
-// algoritmo que Ken Perlin publico en 2002 y que Minecraft usa).
+// ImprovedNoise — the vanilla "improved" Perlin noise (the same
+// algorithm Ken Perlin published in 2002 that Minecraft uses).
 //
-// Copiado 1:1 de `handheld/src/world/level/levelgen/synth/ImprovedNoise.h`
-// (SSMGAlt/PocketEdition). Los offsets xo/yo/zo y la tabla p[512] salen del
-// MersenneRandom, exactamente como en el original.
+// Copied 1:1 from `handheld/src/world/level/levelgen/synth/ImprovedNoise.h`
+// (SSMGAlt/PocketEdition). The xo/yo/zo offsets and the p[512] table come
+// from the MersenneRandom, exactly as in the original.
 #pragma once
 #include "cursestone/CsExport.h"
 

@@ -32,11 +32,10 @@ void PerlinNoise::init(int levels) {
     for (int i = 0; i < levels; i++) {
         noiseLevels[i] = new ImprovedNoise(_rndPtr);
     }
-    // Constantes del puente vanilla, precalculadas una vez (ver
-    // PerlinNoise.h). Se replican AQUI los mismos bucles de
-    // layerAmplitudeSum()/layerDominantScale() de VanillaNoise.h para que
-    // los valores sean bit identicos a los que antes se calculaban en
-    // cada evaluacion de campo.
+    // Vanilla bridge constants, precomputed once (see PerlinNoise.h).
+    // The layerAmplitudeSum()/layerDominantScale() loops from
+    // VanillaNoise.h are replicated HERE so the values are bit-identical
+    // to what every field evaluation computes.
     double s = 0.0, amp = 1.0;
     for (int i = 0; i < levels; ++i) {
         s += amp;
@@ -52,9 +51,9 @@ PerlinNoise::~PerlinNoise() {
     delete[] noiseLevels;
 }
 
-// El original usa Random(0) para su Random interno; el ruido siempre se
-// construye con una semilla explicita (init() corre despues de fijar
-// _rndPtr), asi que el valor inicial solo tiene que ser determinista.
+// The original uses Random(0) for its internal Random; the noise is
+// always built with an explicit seed (init() runs after _rndPtr is
+// set), so the initial value only has to be deterministic.
 PerlinNoise::PerlinNoise(int levels) : _random(0) {
     _rndPtr = &_random;
     init(levels);

@@ -20,16 +20,12 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// HandlerList — el conjunto de listeners registrados para UN tipo
-// concreto de evento, organizados en buckets por EventPriority. Cada
-// tipo de evento tiene su propio HandlerList, administrado por
-// EventManager (ver EventManager.h).
+// HandlerList — the set of listeners registered for ONE concrete
+// event type, organized into buckets by EventPriority. Each
+// event type has its own HandlerList, managed by
+// EventManager (see EventManager.h).
 //
-// STABILITY CONTRACT (this replaces an earlier version that never got
-// wired to the rest of the code and had two latent bugs: dispatch()
-// took the event as `const Event&`, so no listener could ever call
-// setCancelled(); and EventHandler.h's priority/ignoreCancelled fields
-// were never consulted anywhere):
+// STABILITY CONTRACT:
 //
 //   - dispatch() takes a non-const Event& so listeners can both read
 //     and modify the event (cancel it, rewrite a chat message, etc).
@@ -38,7 +34,7 @@
 //     MONITOR listeners always see the final state.
 //   - A listener registered with ignoreCancelled=true is skipped as
 //     soon as the event was already cancelled by an earlier listener —
-//     replica RegisteredListener::callEvent() del servidor de referencia.
+//     mirrors RegisteredListener::callEvent() from the reference server.
 //   - A listener that throws is caught, logged and skipped: a broken
 //     handler can never take down the tick loop nor block the rest
 //     (same stability doctrine as the post-fire-cascade scheduler).
@@ -61,8 +57,8 @@ namespace cursestone::event {
 
 class CS_API HandlerList {
   public:
-    // Registra `callback` en la prioridad dada. Devuelve un id de
-    // registro utilizable con unregister(). Devuelve 0 si callback
+    // Registers `callback` at the given priority. Returns an
+    // id usable with unregister(). Returns 0 if callback
     // is empty (nothing to register).
     uint64_t registerListener(void* owner, EventPriority priority, bool ignoreCancelled,
                               std::function<void(Event&)> callback);
@@ -70,17 +66,17 @@ class CS_API HandlerList {
     // Removes a single registration by id. true if found.
     bool unregister(uint64_t id);
 
-    // Elimina todos los registros cuyo `owner` coincida. Devuelve
+    // Removes all registrations whose `owner` matches. Returns
     // how many were removed. Used when a Listener is destroyed.
     size_t unregisterOwner(void* owner);
 
-    // Elimina absolutamente todos los registros.
+    // Removes absolutely all registrations.
     void unregisterAll();
 
-    // Ejecuta cada listener registrado para `event`, en orden de
-    // priority, skipping ignoreCancelled handlers once the event is
-    // cancelado. Segura de llamar mientras otros hilos registran o
-    // desregistran listeners concurrentemente.
+    // Runs every listener registered for `event`, in
+    // priority order, skipping ignoreCancelled handlers once the event is
+    // cancelled. Safe to call while other threads register or
+    // unregister listeners concurrently.
     void dispatch(Event& event) const;
 
     size_t size() const;

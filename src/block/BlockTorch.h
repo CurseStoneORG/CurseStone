@@ -34,9 +34,9 @@ class CS_API BlockTorch : public BlockTransparent {
     std::string name() const override {
         return "Torch";
     }
-    // Vanilla: una antorcha emite 14. Sin esto mcp_block_light_emission()
-    // devolvia 0 y la antorcha no iluminaba NADA — una cueva iluminada
-    // solo con antorchas quedaba completamente a oscuras.
+    // Vanilla: a torch emits light level 14. Without this override,
+    // mcp_block_light_emission() returns 0, so a cave lit only by
+    // torches stays completely dark.
     uint8_t getLightLevel() const override {
         return 14;
     }

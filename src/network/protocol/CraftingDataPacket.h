@@ -77,8 +77,8 @@ class CS_API CraftingManager;
 
 namespace cursestone::network::protocol {
 
-// Una entrada de receta lista para serializar — copia ligera de
-// inventory::Recipe (el manager puede recargarse mientras el packet
+// A recipe entry ready to serialize — a light copy of
+// inventory::Recipe (the manager can be reloaded while the packet is
 // queued for output, so the packet owns its own copy).
 // Recipe uuid: the 16 canonical-order bytes from Recipe::uuidBytes;
 // encode() writes them via writeUuid in their canonical hex form.
@@ -106,8 +106,8 @@ class CS_API CraftingDataPacket : public DataPacket {
     static constexpr int ENTRY_FURNACE_DATA = 3;
     static constexpr int ENTRY_MULTI = 4;
 
-    // Llena `entries` con TODAS las recetas del manager (llamar antes
-    // de sendPacket).
+    // Fills `entries` with ALL of the manager's recipes (call before
+    // sendPacket).
     void addAllRecipes(const inventory::CraftingManager& mgr);
 
     void encode(std::vector<uint8_t>& out) const override;

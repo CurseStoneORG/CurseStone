@@ -20,26 +20,26 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// BindingsData — API de datos y configs para los plugins Lua.
+// BindingsData — data and config API for Lua plugins.
 //
-// Cada plugin tiene SU carpeta: data_pl/<carpetaDelPlugin>/ (se
-// crea al cargar el plugin). TODA esta API restringe las rutas a esa
-// carpeta con sanitizeRelPath(): sin "..", sin rutas absolutas, sin
-// backslashes — un plugin NO puede leer ni escribir fuera de su carpeta.
+// Each plugin has its OWN folder: data_pl/<pluginFolder>/ (created
+// when the plugin is loaded). This ENTIRE API restricts paths to that
+// folder with sanitizeRelPath(): no "..", no absolute paths, no
+// backslashes — a plugin CANNOT read or write outside its folder.
 //
-//   data.folder                  ruta de la carpeta de datos (string)
-//   data.read(archivo)           contenido crudo (binario seguro) o nil+err
-//   data.write(archivo, txt)     escribe crudo (crea/sobrescribe); ok|nil+err
+//   data.folder                  path of the data folder (string)
+//   data.read(file)              raw content (binary-safe) or nil+err
+//   data.write(file, txt)        writes raw (creates/overwrites); ok|nil+err
 //   data.exists(file)            exists?
 //   data.delete(file)            deletes (false if it did not exist)
-//   data.list()                  nombres de las entradas de la carpeta
-//   data.loadYml(archivo)        parsea YAML -> tabla | nil+err
-//   data.saveYml(archivo, tbl)   tabla -> YAML (sobrescribe); ok|nil+err
-//   data.loadJson(archivo)       parsea JSON -> tabla | nil+err
-//   data.saveJson(archivo, tbl)  tabla -> JSON; ok|nil+err
+//   data.list()                  names of the folder's entries
+//   data.loadYml(file)           parses YAML -> table | nil+err
+//   data.saveYml(file, tbl)      table -> YAML (overwrites); ok|nil+err
+//   data.loadJson(file)          parses JSON -> table | nil+err
+//   data.saveJson(file, tbl)     table -> JSON; ok|nil+err
 //
-// Con read/write se guardan .dat binarios (el string Lua 5.4 es binario-
-// seguro: puede contener \0). Con loadYml/saveYml/loadJson/saveJson se
+// read/write store binary .dat files (the Lua 5.4 string is binary-
+// safe: it may contain \0). loadYml/saveYml/loadJson/saveJson
 // store configs and structured data with any extension.
 #include "plugin/backends/lua/LuaBindings.h"
 #include "plugin/backends/lua/LuaPlugin.h"
@@ -55,7 +55,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Resuelve <dataDir>/<rel> de forma segura. Error de Lua si la ruta es
+// Resolves <dataDir>/<rel> safely. Raises a Lua error if the path is
 // invalid (absolute, containing "..", a backslash, or empty).
 std::string resolveDataPath(lua_State* L, int idx) {
     const char* req = luaL_checkstring(L, idx);
@@ -82,7 +82,7 @@ bool readWholeFile(const std::string& path, std::string& out, std::string& err) 
 }
 
 bool writeWholeFile(const std::string& path, const std::string& data, std::string& err) {
-    // Subcarpetas dentro de data_pl: crear la ruta padre si falta
+    // Subfolders inside data_pl: create the parent path if missing
     // (the path was already sanitized, so it cannot escape dataDir).
     std::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
@@ -100,7 +100,7 @@ bool writeWholeFile(const std::string& path, const std::string& data, std::strin
     return true;
 }
 
-// data.read(archivo) -> contenido | nil, err
+// data.read(file) -> content | nil, err
 } // namespace
 
 namespace csbridge {
@@ -116,7 +116,7 @@ int data_read(lua_State* L) {
     return 1;
 }
 
-// data.write(archivo, contenido) -> true | nil, err
+// data.write(file, content) -> true | nil, err
 int data_write(lua_State* L) {
     size_t len = 0;
     const char* data = luaL_checklstring(L, 2, &len);
@@ -130,7 +130,7 @@ int data_write(lua_State* L) {
     return 1;
 }
 
-// data.exists(archivo) -> bool
+// data.exists(file) -> bool
 int data_exists(lua_State* L) {
     std::error_code ec;
     lua_pushboolean(L, fs::exists(resolveDataPath(L, 1), ec) ? 1 : 0);
@@ -145,7 +145,7 @@ int data_delete(lua_State* L) {
     return 1;
 }
 
-// data.list() -> { nombres... } (archivos y subcarpetas, planos)
+// data.list() -> { names... } (files and subfolders, flat)
 int data_list(lua_State* L) {
     std::string dir = LuaPlugin::from(L)->dataDir();
     lua_createtable(L, 0, 0);
@@ -161,7 +161,7 @@ int data_list(lua_State* L) {
     return 1;
 }
 
-// data.loadYml(archivo) -> valor | nil, err
+// data.loadYml(file) -> value | nil, err
 int data_loadYml(lua_State* L) {
     std::string content, err;
     if (!readWholeFile(resolveDataPath(L, 1), content, err)) {
@@ -177,10 +177,10 @@ int data_loadYml(lua_State* L) {
     return 1;
 }
 
-// data.saveYml(archivo, valor) -> true | nil, err
+// data.saveYml(file, value) -> true | nil, err
 // (accepts a nested table or a root scalar; non-string keys error out)
 int data_saveYml(lua_State* L) {
-    resolveDataPath(L, 1); // valida la ruta primero
+    resolveDataPath(L, 1); // validate the path first
     std::string text, err;
     if (!yaml::fromLua(L, 2, text, err)) {
         lua_pushnil(L);
@@ -196,7 +196,7 @@ int data_saveYml(lua_State* L) {
     return 1;
 }
 
-// data.loadJson(archivo) -> valor | nil, err
+// data.loadJson(file) -> value | nil, err
 int data_loadJson(lua_State* L) {
     std::string content, err;
     if (!readWholeFile(resolveDataPath(L, 1), content, err)) {
@@ -212,9 +212,9 @@ int data_loadJson(lua_State* L) {
     return 1;
 }
 
-// data.saveJson(archivo, tabla) -> true | nil, err
+// data.saveJson(file, table) -> true | nil, err
 int data_saveJson(lua_State* L) {
-    resolveDataPath(L, 1); // valida la ruta primero
+    resolveDataPath(L, 1); // validate the path first
     std::string text, err;
     if (!json::fromLua(L, 2, text, err)) {
         lua_pushnil(L);

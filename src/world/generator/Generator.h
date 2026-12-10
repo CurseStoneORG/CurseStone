@@ -39,11 +39,11 @@
 
 namespace cursestone::world::generator {
 
-class CS_API TerrainNoise; // definido en TerrainShape.h
+class CS_API TerrainNoise; // defined in TerrainShape.h
 
-// NOTE: la generacion corre 1 chunk por tarea en el worker del AsyncPool,
-// asi que el ctx vive y muere en un solo hilo: un puntero plano sin
-// ownership es seguro.
+// NOTE: generation runs one chunk per task on an AsyncPool worker, so
+// ctx lives and dies on a single thread: a plain non-owning pointer is
+// safe.
 struct CS_API GenerationContext {
     int64_t seed; // world seed
     int32_t chunk_x;
@@ -51,18 +51,18 @@ struct CS_API GenerationContext {
     const uint8_t* biomes_in; // optional input biome map (256 bytes), NULL = generate
     mcp_chunk_t* chunk;       // target chunk — generator fills sections + biomes + heightmap
 
-    // OPT (generacion lenta): ruido compartido entre Normal::generate y
-    // los populators del MISMO chunk. Es un TerrainNoise construido con
-    // ctx.seed y poseido por el que lo crea (Normal::generate, en el
-    // mismo scope que ctx). NULL = el populator construye el suyo
-    // (comportamiento por defecto; los tools viejos con ctx{} ni se
-    // enteran).
+    // OPT (slow generation): noise shared between Normal::generate and
+    // the populators of the SAME chunk. A TerrainNoise built with
+    // ctx.seed and owned by whoever creates it (Normal::generate, in
+    // the same scope as ctx). NULL = the populator builds its own
+    // (default behavior; code that value-initializes ctx{} is
+    // unaffected).
     //
-    // Por que IMPORTA: construir TerrainNoise cuesta ~17 ms (8 capas de
-    // PerlinNoise + la calibracion de 5 campos, 5 x 4096 muestras) y
-    // antes CINCO populators lo construian cada uno por chunk: ~85 ms de
-    // trabajo identico tirado por chunk.
-    void* noise_cache = nullptr; // TerrainNoise* opaco, evita depender del header
+    // Why it MATTERS: building TerrainNoise costs ~17 ms (8 layers of
+    // PerlinNoise + the 5-field calibration, 5 x 4096 samples) — each
+    // populator building its own per chunk would waste ~85 ms of
+    // identical work per chunk.
+    void* noise_cache = nullptr; // opaque TerrainNoise*, avoids depending on the header
 };
 
 class CS_API Generator {

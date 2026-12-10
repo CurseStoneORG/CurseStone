@@ -529,7 +529,7 @@ void World::processLiquidWakes(int32_t budget) {
             // the reference, where a static liquid block only re-enters the
             // simulation when a NEIGHBOUR BLOCK CHANGES (World::setBlock →
             // LiquidFlow::onBlockChanged). Waking still water on install
-            // used to turn every river bend and waterfall the player walked
+            // would turn every river bend and waterfall the player walks
             // past into a live cascade — hundreds of UpdateBlockPackets per
             // second, one client re-tessellation each: the "FPS tank near
             // water". The scan walks each section's block array linearly
@@ -635,12 +635,12 @@ size_t World::unsavedChunkCount() const {
 }
 
 // Pending block updates of one tick (main thread only). The liquid
-// spread, falling blocks and snow pops write several cells per tick and
-// each write used to hand every viewer its own UpdateBlockPacket — a
-// flood wave then crossed dozens of packets per tick. The queue dedups
-// by cell (the reference Level::changedBlocks shape: the last write to a
-// cell wins) and the tick flush below sends one packet per distinct
-// changed cell when the world tick closes.
+// spread, falling blocks and snow pops write several cells per tick;
+// handing every viewer its own UpdateBlockPacket per write would cross
+// dozens of packets per tick. The queue dedups by cell (the reference
+// Level::changedBlocks shape: the last write to a cell wins) and the
+// tick flush below sends one packet per distinct changed cell when the
+// world tick closes.
 struct PendingBlockUpdate {
     World* world = nullptr;
     int32_t x = 0, y = 0, z = 0;
@@ -6384,9 +6384,9 @@ std::vector<std::shared_ptr<cursestone::tile::Tile>> World::getTilesInChunk(int3
     ensureTilesLoaded(cx, cz, /*notifyViewers=*/false);
     std::vector<std::shared_ptr<cursestone::tile::Tile>> out;
     std::lock_guard<std::mutex> lk(tiles_mtx_);
-    // The per-chunk index hands over this chunk's tiles directly; the old
-    // path scanned every tile entity in the world per streamed chunk
-    // (CURSESTONE_ARCHITECTURE_AUDIT #16).
+    // The per-chunk index hands over this chunk's tiles directly;
+    // scanning every tile entity in the world per streamed chunk would
+    // be O(all tiles) per chunk stream.
     auto bit = tiles_by_chunk_.find(packChunkPos(cx, cz));
     if (bit == tiles_by_chunk_.end())
         return out;
@@ -6411,15 +6411,15 @@ void World::ensureTilesLoaded(int32_t cx, int32_t cz, bool notifyViewers) {
     std::vector<std::shared_ptr<cursestone::tile::Tile>> freshTiles;
 
     // PERF (per-stream re-scan): the serial gate. `sendChunkTiles` runs
-    // on every chunk stream and used to force a full invalidate, so the
-    // block scan below walked all 32768 cells of every streamed chunk
-    // even when nothing had changed since the last pass. The chunk now
-    // carries a block-edit serial; re-scan only when it moved (or the
-    // chunk was never hydrated this session). The serial read races
-    // with worker-side spill writes by design: it is captured BEFORE
-    // the scan and stored back as-is, so an edit that lands mid-scan
-    // leaves a stale (lower) serial behind and the next call re-scans —
-    // conservative, never a missed tile.
+    // on every chunk stream; without a gate it would force a full
+    // invalidate, so the block scan below would walk all 32768 cells of
+    // every streamed chunk even when nothing had changed since the last
+    // pass. The chunk carries a block-edit serial; re-scan only when it
+    // moved (or the chunk was never hydrated this session). The serial
+    // read races with worker-side spill writes by design: it is captured
+    // BEFORE the scan and stored back as-is, so an edit that lands
+    // mid-scan leaves a stale (lower) serial behind and the next call
+    // re-scans — conservative, never a missed tile.
     const uint32_t serial = c->block_edit_serial;
     {
         std::lock_guard<std::mutex> lk(tiles_mtx_);
@@ -6600,9 +6600,9 @@ void World::syncTilesToChunks() {
     {
         std::lock_guard<std::mutex> lk(tiles_mtx_);
         // Group tiles by owning chunk straight from the per-chunk index;
-        // only chunks that actually carry dirty tiles pay for a copy. The
-        // old path rebuilt the whole grouping out of the world map on
-        // every save pass (CURSESTONE_ARCHITECTURE_AUDIT #16).
+        // only chunks that actually carry dirty tiles pay for a copy.
+        // Rebuilding the whole grouping out of the world map on every
+        // save pass would be O(all tiles) regardless of dirtiness.
         for (auto& [ckey, bucket] : tiles_by_chunk_) {
             bool chunkHasDirty = false;
             for (auto& slot : bucket) {

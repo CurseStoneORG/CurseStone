@@ -60,14 +60,15 @@ class CS_API PlayerActionPacket : public DataPacket {
     // screen/jump button) while sleeping in a bed. Maps to
     // Player::stopSleep() exactly like the reference server Player.
     static constexpr int32_t ACTION_STOP_SLEEPING = 6;
-    // El cliente manda esto cuando el jugador toca el boton de
-    // "Respawn" en la pantalla de muerte (the reference server:
+    // The client sends this when the player taps the "Respawn" button
+    // on the death screen (the reference server:
     // ACTION_SPAWN_SAME_DIMENSION = 7).
     static constexpr int32_t ACTION_SPAWN_SAME_DIMENSION = 7;
     // Sprint toggle (protocol 84 — the reference server PlayerActionPacket:
     // ACTION_START_SPRINT = 9, ACTION_STOP_SPRINT = 10. Values 5/6 are
-    // RELEASE_ITEM/STOP_SLEEPING in this protocol — using them here made
-    // the server misread those actions and never see real sprints).
+    // RELEASE_ITEM/STOP_SLEEPING in this protocol, so sprint must use
+    // 9/10; anything else makes the server misread those actions and
+    // never see real sprints).
     static constexpr int32_t ACTION_START_SPRINT = 9;
     static constexpr int32_t ACTION_STOP_SPRINT = 10;
     // Crouch toggle (protocol 84 — the 0.15.0 reference server PlayerActionPacket:

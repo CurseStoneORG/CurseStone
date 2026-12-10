@@ -25,12 +25,12 @@
 // LuaPlugin and the data bindings share EXACTLY the same rules:
 //
 //   - Rejects empty strings.
-//   - Rechaza rutas absolutas (empiezan con '/').
+//   - Rejects absolute paths (they start with '/').
 //   - Rejects backslashes (non-portable separator; on Windows it would
 //     confuse the ".." check — banned outright).
-//   - Rechaza cualquier componente "..": NUNCA se puede salir de la
-//     carpeta base (data_pl/<plugin> o la carpeta del plugin).
-//   - Normaliza "./src//x.lua" -> "src/x.lua" (colapsa '/' y '.').
+//   - Rejects any ".." component: there is NO way to escape the
+//     base folder (data_pl/<plugin> or the plugin's folder).
+//   - Normalizes "./src//x.lua" -> "src/x.lua" (collapses '/' and '.').
 #pragma once
 #include <string>
 
@@ -48,7 +48,7 @@ inline bool sanitizeRelPath(const std::string& in, std::string& out) {
         std::string part = in.substr(i, j - i);
         if (!part.empty() && part != ".") {
             if (part == "..")
-                return false; // NO salirse de la carpeta base
+                return false; // must NOT escape the base folder
             if (!clean.empty())
                 clean += '/';
             clean += part;

@@ -20,15 +20,15 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PlayerMoveEvent — se dispara cuando el cliente reporta una nueva
-// posicion valida (handleMovePlayer ya paso las validaciones basicas
-// de anti-cheat / NaN / rango de Y antes de disparar esto).
+// PlayerMoveEvent — fired when the client reports a new
+// valid position (handleMovePlayer has already passed the basic
+// anti-cheat / NaN / Y-range validations before firing this).
 //
-// Alta frecuencia: se dispara por CADA MovePlayerPacket aceptado, es
-// decir potencialmente varias veces por tick por jugador. Un listener
-// puede leer from/to para logica de zonas, o cancelar para revertir
-// el movimiento (ver el comentario en Player::handleMovePlayer sobre
-// como se reenvia la posicion original al cliente si se cancela).
+// High frequency: fires for EVERY accepted MovePlayerPacket, i.e.
+// potentially several times per tick per player. A listener
+// may read from/to for zone logic, or cancel to revert
+// the movement (see the comment in Player::handleMovePlayer on
+// how the original position is re-sent to the client when cancelled).
 #pragma once
 #include "cursestone/CsExport.h"
 #include "event/Event.h"

@@ -88,18 +88,16 @@ bool SimpleCommandMap::unregisterAlias(const std::string& alias, void* owner) {
     return true;
 }
 bool SimpleCommandMap::dispatch(CommandSender* sender, const std::string& cmd_line_arg) {
-    // La consola entrega la linea TAL CUAL ("/op Dr1xy"), mientras que
-    // Player::handleChat() ya se quita la barra a los jugadores. Sin este
-    // recorte, un "/op" escrito en la consola caia en "Unknown command: /op"
-    // y NUNCA se aplicaba: el admin lo escribia, el log decia que la linea
-    // era desconocida, y el jugador seguia sin ser op — exactamente el
-    // sintoma de "le pongo /op y aun asi no tengo permisos".
-    // Se normaliza AQUI (y no en cada caller) para que valga igual para
-    // consola, jugadores, RCON y cualquier comando que llame a dispatch().
+    // The console delivers the line as typed ("/op Dr1xy"), while
+    // Player::handleChat() already strips the slash from a player's chat.
+    // Normalizing here — instead of in each caller — covers the console,
+    // players, RCON and every other dispatch() caller alike, so a leading
+    // slash can never produce "Unknown command" and silently drop an
+    // admin's command (e.g. an /op that never applies the permission).
     std::string cmd_line = cmd_line_arg;
     size_t start = cmd_line.find_first_not_of(" \t/");
     if (start == std::string::npos)
-        return false; // linea vacia o solo "///"
+        return false; // empty line or only slashes
     cmd_line.erase(0, start);
 
     // Split on first space: name + args
@@ -149,13 +147,13 @@ bool SimpleCommandMap::dispatch(CommandSender* sender, const std::string& cmd_li
         args.insert(args.begin(), std::make_move_iterator(fixed.begin()),
                     std::make_move_iterator(fixed.end()));
     }
-    // --- CONTROL DE PERMISOS ---
+    // --- PERMISSION CHECKS ---
     //
     // Single funnel for every command (aliases included: an alias to an
     // op-only command still requires op). The permission check lives in
-    // Command::canUse() (virtual): los comandos normales usan el nodo de
-    // permiso declarado, y los comandos de plugins (LuaCommand) pueden
-    // define its own rule (op / custom node / public). A command with no
+    // Command::canUse() (virtual): normal commands use their declared
+    // permission node, and plugin commands (LuaCommand) may
+    // define their own rule (op / custom node / public). A command with no
     // declared node (empty permission_) stays public:
     // help, list, version.
     if (!cmd->canUse(sender)) {

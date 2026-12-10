@@ -20,20 +20,16 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// EventPriority.h — orden en que se llama a los listeners de un mismo
-// event. Lower priorities run first, letting higher ones have the last
+// EventPriority.h — order in which listeners of the same
+// event are called. Lower priorities run first, letting higher ones have the last
 // word on the event's outcome.
 //
-// Before this change this file DID NOT EXIST even though EventHandler.h
-// already included it — meaning the system
-// de eventos no compilaba en cuanto algo incluyera EventHandler.h.
+// Call order: LOWEST -> LOW -> NORMAL -> HIGH -> HIGHEST -> MONITOR
 //
-// Orden de llamada: LOWEST -> LOW -> NORMAL -> HIGH -> HIGHEST -> MONITOR
-//
-// Los listeners MONITOR se usan solo para observar el resultado final:
-// run last, after every other priority had a chance to cancel or modify
+// MONITOR listeners are meant only for observing the final result:
+// they run last, after every other priority had a chance to cancel or modify
 // the event, and should not
-// alterar el estado del evento ellos mismos.
+// alter the event state themselves.
 #pragma once
 #include <cstdint>
 
@@ -49,7 +45,7 @@ enum class EventPriority : uint8_t {
 };
 
 // Number of priority slots — used by HandlerList to size
-// su array de buckets. Mantener en sync con el enum de arriba.
+// its bucket array. Keep in sync with the enum above.
 constexpr int kEventPriorityCount = 6;
 
 } // namespace cursestone::event

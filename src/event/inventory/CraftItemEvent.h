@@ -23,11 +23,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // CraftItemEvent.h — ported from the reference server API
 //
-// Se dispara cuando un jugador completa un crafteo (CraftingEventPacket
-// validado, o fallback del close del inventario). Un listener puede
+// Fired when a player completes a craft (validated CraftingEventPacket,
+// or the inventory-close fallback). A listener can
 // cancel it to block the craft (e.g. protected region); the server
-// entonces NO consume ingredientes NI da resultado, y re-sincroniza el
-// inventario del jugador.
+// then does NOT consume ingredients NOR gives the result, and re-syncs the
+// player's inventory.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "InventoryEvent.h"

@@ -48,7 +48,7 @@ namespace cursestone {
 
 bool PluginsCommand::execute(CommandSender* sender, const std::string&,
                              const std::vector<std::string>& args) {
-    // ---- /plugins reload: op/consola, ejecutado en el hilo principal ----
+    // ---- /plugins reload: op/console, executed on the main thread ----
     if (!args.empty()) {
         std::string sub = args[0];
         std::transform(sub.begin(), sub.end(), sub.begin(), [](unsigned char c) {
@@ -61,13 +61,13 @@ bool PluginsCommand::execute(CommandSender* sender, const std::string&,
                                          "You do not have permission to use this command.", {}, TC::RED);
                 return false;
             }
-            // Copiar el nombre AHORA (el puntero sender no sobrevive si el
-            // comando vino de la consola) y puentear al hilo principal.
+            // Copy the name NOW (the sender pointer does not survive if the
+            // command came from the console) and hop to the main thread.
             std::string senderName = sender->getName();
             auto task = std::make_shared<scheduler::CallbackTask>([senderName]() {
                 size_t n = plugin::PluginManager::get().reloadAll();
                 // If a connected player asked, confirm via chat
-                // (la consola ya ve todo el log del reload).
+                // (the console already sees the full reload log).
                 if (Player* p = Server::getInstance().getPlayerExact(senderName))
                     p->sendMessage("Reloaded " + std::to_string(n) + " plugin(s).");
             });
@@ -80,7 +80,7 @@ bool PluginsCommand::execute(CommandSender* sender, const std::string&,
         return false;
     }
 
-    // ---- /plugins a secas: lista ----
+    // ---- plain /plugins: list ----
     auto list = plugin::PluginManager::get().list();
     if (list.empty()) {
         sender->sendMessage("No plugins loaded. (API " + std::string(CURSESTONE_API) + ")");

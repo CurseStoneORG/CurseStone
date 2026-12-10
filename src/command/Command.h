@@ -31,12 +31,12 @@
 namespace cursestone {
 class CS_API Command {
   public:
-    // `permission` es el nodo de permiso que el emisor debe tener para
-    // poder ejecutar este comando. VACIO = cualquiera puede ejecutarlo
-    // (help, list, version...). Un nodo como "cursestone.command.stop"
-    // loMarco SimpleCommandMap::dispatch() antes de invocar execute(),
-    // de modo que un comando sin permiso NUNCA llega al execute() — ni
-    // siquiera si un comando forgets de revisar isOp() en su cuerpo.
+    // `permission` is the permission node the sender must hold to be
+    // able to run this command. EMPTY = anyone can run it (help, list,
+    // version...). A node like "cursestone.command.stop" is checked by
+    // SimpleCommandMap::dispatch() before invoking execute(), so a
+    // command without permission never reaches execute() — not even if
+    // the command body forgets to check isOp().
     Command(std::string name, std::string description = "", std::string usage = "",
             std::string permission = "")
         : name_(std::move(name)), description_(std::move(description)), usage_(std::move(usage)),

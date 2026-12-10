@@ -21,23 +21,23 @@
  *
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// CreativeItems.h — catalogo de items del inventario creativo.
+// CreativeItems.h — creative-inventory item catalog.
 //
-// El catalogo vive ENTERO en codigo, como tabla estatica: no hay ningun
-// archivo que cargar. Sigue el enfoque de la referencia de la era, que hardcodea la
-// lista en compile-time. Para agregar o quitar un item se edita la
-// tabla de abajo (los invariantes se verifican en compile-time donde es posible).
+// The catalog lives entirely in code, as a static table: there is no
+// file to load. It follows the era reference's approach, which hardcodes the
+// list at compile time. To add or remove an item, edit the
+// table below (invariants are checked at compile time where possible).
 //
 // Total items: 566
 //
 // Each entry is {itemId, damage}; count is always 1 (the reference server default).
-// El ORDEN importa: el cliente categorize el catalogo por posicion
-// (Construction / Nature / Equipment / Items), asi que esta tabla sigue
-// el mismo orden que el catalogo del servidor de referencia para MCPE 0.15.x
-// (protocolo 84) y la categorizacion queda igual que en vanilla.
+// The ORDER matters: the client categorizes the catalog by position
+// (Construction / Nature / Equipment / Items), so this table follows
+// the same order as the reference server's catalog for MCPE 0.15.x
+// (protocol 84) and the categorization stays the same as vanilla.
 //
-// Ojo con `damage`: no siempre es un color de 4 bits. En los spawn eggs
-// (id 383) es la variante de entidad y llega hasta 48.
+// Watch out for `damage`: it is not always a 4-bit color. In spawn eggs
+// (id 383) it is the entity variant and goes up to 48.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "item/ItemStack.h"

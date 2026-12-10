@@ -20,14 +20,14 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// BlockFire.h — Portado de block/Fire (the reference server)
+// BlockFire.h — Ported from block/Fire (the reference server)
 //
-// Implementa:
-//   - Luz nivel 15
+// Implements:
+//   - Light level 15
 //   - canBeReplaced / canWalkThrough / hardness 0
 //   - Entity damage (onEntityCollide)
 //   - Scheduled-tick spread (scheduleUpdate / onScheduledUpdate)
-//   - Fuego eterno sobre Netherrack
+//   - Eternal fire on Netherrack
 //   - Rain extinguishing, age > 3 without solid ground, etc.
 //
 // Differences from the original (adapted to CurseStone's C++ layout):
@@ -57,7 +57,7 @@ namespace cursestone::block {
 
 class CS_API BlockFire : public BlockTransparent {
   public:
-    // ---- Identidad ----
+    // ---- Identity ----
     uint8_t id() const override {
         return FIRE;
     }
@@ -86,12 +86,12 @@ class CS_API BlockFire : public BlockTransparent {
     } // The reference server: return 15
 
     // ---- Entity interaction ----
-    // Llama el entity-tick loop por cada entidad que se superpone con este bloque.
+    // Calls the entity-tick loop for each entity overlapping this block.
     // Mirrors the reference server Fire::onEntityCollide(entity)
     static void onEntityCollide(world::World* world, int32_t bx, int32_t by, int32_t bz,
                                 entity::Entity* entity);
 
-    // ---- Tick programado ----
+    // ---- Scheduled tick ----
     // Queues the next spread/extinguish update for (x,y,z).
     // delay = TICK_RATE + rand(0..10) — identical to the reference scheduleUpdate.
     static void scheduleUpdate(world::World* world, int32_t x, int32_t y, int32_t z);
@@ -100,12 +100,12 @@ class CS_API BlockFire : public BlockTransparent {
     // Mirrors the reference server Fire::onUpdate(BLOCK_UPDATE_SCHEDULED)
     static void onScheduledUpdate(world::World* world, int32_t x, int32_t y, int32_t z);
 
-    static constexpr int TICK_RATE = 30; // ticks (= 1.5 s a 20 TPS)
+    static constexpr int TICK_RATE = 30; // ticks (= 1.5 s at 20 TPS)
 
-    // ---- Tablas de flamabilidad (the reference server verbatim) ----
-    // Retornan 0 si el bloque no es inflamable.
-    static int getBurnAbility(uint8_t blockId); // probabilidad de consumirse
-    static int getBurnChance(uint8_t blockId);  // probabilidad de propagarse
+    // ---- Flammability tables (the reference server verbatim) ----
+    // Return 0 if the block is not flammable.
+    static int getBurnAbility(uint8_t blockId); // chance of being consumed
+    static int getBurnChance(uint8_t blockId);  // chance of spreading
 
     // ---- Geometry helpers ----
     static bool isTopFacingSurfaceSolid(world::World* world, int32_t x, int32_t y, int32_t z);

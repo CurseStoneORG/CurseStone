@@ -20,15 +20,15 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PlayerDeathEvent — se dispara cuando la salud de un jugador llega a
-// 0. `message` es el mensaje de broadcast ("Steve fue asesinado por
-// Alex"); un listener puede reescribirlo o vaciarlo para silenciarlo.
+// PlayerDeathEvent — fired when a player's health reaches
+// 0. `message` is the broadcast message ("Steve was slain by
+// Alex"); a listener may rewrite or empty it to silence it.
 //
-// Cancelar el evento solo suprime el mensaje de broadcast — la
-// muerte en si (salud a 0) ya ocurrio y no puede revertirse desde
-// aqui. Esto mirrors el mismo contrato que PlayerJoinEvent/
-// PlayerQuitEvent: no hay forma de "des-morir" a alguien post-hoc,
-// solo de callar el aviso.
+// Cancelling the event only suppresses the broadcast message — the
+// death itself (health at 0) has already happened and cannot be undone
+// here. This mirrors the same contract as PlayerJoinEvent/
+// PlayerQuitEvent: there is no way to "un-die" someone post-hoc,
+// only to silence the notice.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "event/Event.h"

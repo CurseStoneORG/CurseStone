@@ -26,9 +26,9 @@
 // ChunkManager role.
 //
 // CRITICAL: When a chunk is not on disk, ChunkManager asks the
-// World's generator (Normal/Flat/Nether) to generate it. This
-// replaces the old hardcoded generateFlatChunk() that always
-// produced flat terrain regardless of the configured generator.
+// World's generator (Normal/Flat/Nether) to generate it. The chunk
+// path must never fall back to a hardcoded flat generator regardless
+// of the configured generator.
 #include "world/format/WorldProvider.h"
 #include "event/EventManager.h"
 #include "event/world/ChunkPopulateEvent.h"
@@ -109,8 +109,7 @@ mcp_chunk_t* ChunkManager::getChunk(int32_t x, int32_t z) {
     }
 
     // Not on disk — use the World's generator to create it.
-    // This replaces the old hardcoded generateFlatChunk(). The
-    // generator (Normal/Flat/Nether) is set via setGenerator().
+    // The generator (Normal/Flat/Nether) is set via setGenerator().
     if (generator_) {
         mcp_chunk_t* c = mcp_chunk_new(x, z);
         if (c) {
@@ -165,10 +164,10 @@ mcp_chunk_t* ChunkManager::getChunk(int32_t x, int32_t z) {
             c->terrain_populated = true;
             c->dirty = true;
 
-            // REAL BUG (black world/grass): sky_light used to be
-            // memset to 0xFF before terrain existed and light was never
-            // really computed. Fix: heightmap first, then the real light
-            // pass (which sets light_populated itself).
+            // Heightmap first, then the real light pass: sky_light memset
+            // to 0xFF before terrain exists would leave the chunk black,
+            // and only the real light pass (which sets light_populated
+            // itself) computes correct values.
             mcp_chunk_recalculate_height_map(c);
             mcp_chunk_propagate_sky_light(c);
 
@@ -229,37 +228,24 @@ mcp_chunk_t* ChunkManager::getChunkOrRequestAsync(int32_t x, int32_t z,
         pending_.insert(key);
     }
 
-    // FIX (root cause of "some chunks never render again after
-    // rejoining"): `pending_` marks (x,z) as in-flight so we don't
-    // submit duplicate generation work, and every past return path
-    // out of this function was responsible for calling
-    // pending_.erase(key) itself before returning. The disk-load path
-    // below only did that erase on the SUCCESS branch (loadChunk() has
-    // a value AND the dynamic_cast succeeds AND releaseChunk() returns
-    // non-null). If loadChunk() returned a value but any of those
-    // conditions failed — a chunk that exists on disk but whose
-    // ChunkAdapter couldn't be reconstituted (partially-written NBT/
-    // region record, adapter type mismatch, etc.) — execution fell
-    // through to the generation branch below WITHOUT clearing
-    // `pending_` first. From that point on, every future call to
-    // getChunkOrRequestAsync() for that exact (x,z) saw
+    // `pending_` marks (x,z) as in-flight so we don't submit duplicate
+    // generation work, and every return path out of this function must
+    // run pending_.erase(key) before returning. The disk-load path
+    // below must not skip that erase on its failure branches: if
+    // loadChunk() returns a value but the chunk cannot be reconstituted
+    // (partially-written NBT/region record, adapter type mismatch, etc.),
+    // execution falls through to the generation branch — and if
+    // `pending_` were left set, every future call to
+    // getChunkOrRequestAsync() for that exact (x,z) would see
     // pending_.count(key) > 0 at the very top of this function and
-    // returned nullptr immediately, forever — no retry, no fallback to
-    // generation, nothing. The chunk was permanently stuck "in flight"
-    // for the lifetime of the process.
+    // return nullptr immediately, forever — no retry, no fallback to
+    // generation. The chunk would be permanently stuck "in flight" for
+    // the lifetime of the process (only observable once chunks saved
+    // to disk get re-requested on a later join; a brand-new world never
+    // takes the disk path).
     //
-    // This is invisible on a brand-new world: nothing is on disk yet,
-    // so loadChunk() never has a value and every chunk takes the
-    // generation path, which always clears `pending_` correctly
-    // (either in the async callback or the submit-failure branch).
-    // It only starts happening once chunks that were saved to disk
-    // (on unload/flushDirty) get re-requested on a later join — which
-    // matches exactly the reported symptom: chunks render fine on
-    // first entry, but some go missing/never load after leaving and
-    // reconnecting.
-    //
-    // Fix: guarantee pending_.erase(key) runs on EVERY exit from this
-    // point on, unless we've actually handed the chunk off to the
+    // So pending_.erase(key) is guaranteed to run on EVERY exit from
+    // this point on, unless the chunk is actually handed off to the
     // async pool (in which case the submitted task/callback owns
     // clearing it). A tiny RAII guard makes that automatic instead of
     // relying on every future return statement remembering to do it.
@@ -283,18 +269,16 @@ mcp_chunk_t* ChunkManager::getChunkOrRequestAsync(int32_t x, int32_t z,
     // live through the identical path — spill replay, parked tile
     // blobs, light queue, liquid wake, registry hydration.
     //
-    // RACE FIX ("a veces los chunks no se renderizan" + edits
-    // disappearing): the install callback never REPLACES a chunk that
-    // is already in the map. While this task runs on a worker, the
-    // MAIN thread can load the same chunk from disk or have it
-    // created/edited synchronously (getChunk() fallback, block
-    // place/break, tile hydration) — a blind setChunk() would swap
-    // chunk memory mid-tick and lose those edits. If a chunk is
-    // already present for this key, the freshly materialized copy is
-    // discarded and the live chunk stays: generated/disk content
-    // matches what would have been produced anyway, and the live copy
-    // may additionally carry real edits, which are strictly newer
-    // information.
+    // RACE: the install callback never REPLACES a chunk that is already
+    // in the map. While this task runs on a worker, the MAIN thread can
+    // load the same chunk from disk or have it created/edited
+    // synchronously (getChunk() fallback, block place/break, tile
+    // hydration) — a blind setChunk() would swap chunk memory mid-tick
+    // and lose those edits. If a chunk is already present for this key,
+    // the freshly materialized copy is discarded and the live chunk
+    // stays: generated/disk content matches what would have been
+    // produced anyway, and the live copy may additionally carry real
+    // edits, which are strictly newer information.
     auto install = [this, key](mcp_chunk_t* c) {
         bool installed = false;
         std::vector<std::vector<uint8_t>> drainedTiles;
@@ -338,13 +322,12 @@ mcp_chunk_t* ChunkManager::getChunkOrRequestAsync(int32_t x, int32_t z,
         // also starts its liquid ticking queue and gets its border pass
         // queued the moment it goes live.
         //
-        // REAL BUG (the flight 'black stains, chunk by chunk'): this
-        // callback used to fire ONLY the liquid hook — worker-produced
-        // chunks never entered the light queue at all, so they were
-        // serialized and sent with unrepaired cross-border seams; the
-        // client kept those bytes and the seam stayed until the chunk
-        // re-streamed. The worker DID light the interior; the border
-        // pass is what makes it continuous with the neighbours.
+        // This callback must fire BOTH hooks: firing only the liquid
+        // hook leaves worker-produced chunks out of the light queue, so
+        // they are serialized and sent with unrepaired cross-border
+        // seams; the client keeps those bytes and the seam stays until
+        // the chunk re-streams. The worker DID light the interior; the
+        // border pass is what makes it continuous with the neighbours.
         if (installed) {
             if (on_chunk_added_)
                 on_chunk_added_(key.x, key.z, /*full=*/false);
@@ -516,10 +499,10 @@ void ChunkManager::setChunk(int32_t x, int32_t z, mcp_chunk_t* chunk) {
             on_tile_blob_(blob.data(), blob.size());
     }
     // Global sky light is a property of the engine, not of the chunk's
-    // history: chunks coming back from a disk written before the
-    // global-light switch carry the old per-column shadow arrays, so
-    // heal them on every install. Idempotent (memset of allocated
-    // sections only) and never marks the chunk dirty.
+    // history: chunks saved by a build without the global-light scheme
+    // carry per-column shadow arrays, so heal them on every install.
+    // Idempotent (memset of allocated sections only) and never marks the
+    // chunk dirty.
     mcp_chunk_fill_sky_light(chunk);
     // Outside the lock: the callback (World) only enqueues the chunk for a
     // later light sweep. Calling it with mtx_ held would deadlock on the
@@ -547,9 +530,8 @@ void ChunkManager::commitNeighborWrite(int cx, int cz, uint32_t index, uint8_t i
         // find → drain → insert sequence — pending_mtx_ adds nothing here:
         // a parked write ordered before the install is drained by it, one
         // ordered after sees the chunk live. The spill path pays this lock
-        // once per out-of-chunk block write (measured during the boot
-        // pregen: ~660k writes, 97% parked, 846 of 951 ms wall inside the
-        // old double lock), so it takes exactly one lock.
+        // once per out-of-chunk block write (boot pregen measured ~660k
+        // writes, 97% parked), so it takes exactly one lock.
         std::lock_guard<std::mutex> lk(mtx_);
         noteLockWait(chunk_lock_, t0);
         spill_lock_wait_ns_.fetch_add(
@@ -572,12 +554,12 @@ void ChunkManager::commitNeighborWrite(int cx, int cz, uint32_t index, uint8_t i
             uint32_t x = rest / 16;
             // PERF (light storm during population): features spill whole
             // volumes — a lake writes its full 16x16x8 envelope even
-            // where the target cell already holds the same id/data. Every
-            // surviving write used to re-queue a full 46x46 relight for
-            // the chunk. A spill that writes the exact bytes the live
-            // chunk already holds changes nothing observable, so skip the
-            // write AND the relight entirely (the chunk still gets one
-            // relight per genuinely-changed cell batch below).
+            // where the target cell already holds the same id/data, and a
+            // full 46x46 relight per surviving write is a light storm. A
+            // spill that writes the exact bytes the live chunk already
+            // holds changes nothing observable, so skip the write AND the
+            // relight entirely (the chunk still gets one relight per
+            // genuinely-changed cell batch below).
             if (mcp_chunk_get_block_id(live, (int)x, (int)y, (int)z) != id ||
                 mcp_chunk_get_block_data(live, (int)x, (int)y, (int)z) != data) {
                 // Block↔tile invariant at the spill seam: a generation
@@ -607,13 +589,12 @@ void ChunkManager::commitNeighborWriteBatch(int cx, int cz,
     mcp_chunk_t* live = nullptr;
     bool changed = false;
     {
-        // One store-lock pass for the whole batch — the per-write path
-        // paid this lock per cell (the dominant cost of the boot pregen:
-        // ~9M writes over radius 16, with store_wait up to 40 s at 16
-        // workers). The batch keeps the exact queue-vs-live atomicity
-        // against the installer: the whole group is either applied to the
-        // live chunk or parked as one ordered run, never straddling an
-        // install.
+        // One store-lock pass for the whole batch — per-cell locking would
+        // make this the dominant cost of a radius-16 pregen (~9M writes;
+        // measured store_wait up to 40 s at 16 workers). The batch keeps
+        // the exact queue-vs-live atomicity against the installer: the
+        // whole group is either applied to the live chunk or parked as
+        // one ordered run, never straddling an install.
         std::lock_guard<std::mutex> lk(mtx_);
         noteLockWait(chunk_lock_, t0);
         spill_lock_wait_ns_.fetch_add(
@@ -817,8 +798,8 @@ void ChunkManager::reconcileStoredTileBlobs(mcp_chunk_t* chunk,
         // block back so the chest stands and opens again.
         uint8_t data = 0;
         if (expected == (uint8_t)cursestone::block::CHEST) {
-            // facing rides the compound for structure chests; 2 = north
-            // for blobs saved before the heal existed.
+            // facing rides the compound for structure chests; legacy
+            // blobs saved without one heal facing north (2).
             int32_t facing = 2;
             {
                 cursestone::utils::TagGuard tag(
@@ -875,7 +856,7 @@ int ChunkManager::flushDirty() {
     return n;
 }
 
-// Flush acotado: el que usa el autosave. La diferencia con flushDirty()
+// Budgeted flush: the one the autosave uses. The difference from flushDirty()
 // is the BUDGET: write a handful of chunks per call and stop when the
 // time budget runs out, so saving the world no longer spikes hundreds
 // of ms into one tick (measured: ~304 ms for 400 real chunks) and is
@@ -887,13 +868,13 @@ int ChunkManager::flushDirty() {
 // difference is that the lock is now released within a few ms, which is
 // the most an AsyncPool worker waiting on setChunk() can lose.
 //
-// BACKPRESSURE (FASE L): the call also refuses to enqueue more than the
+// BACKPRESSURE (PHASE L): the call also refuses to enqueue more than the
 // provider's save queue can hold (saveQueueRoom()). When the writer
 // thread has fallen behind (fast exploration + eviction storms), the
 // excess chunks STAY DIRTY and ride the next tick instead of blocking
-// this caller inside enqueueSave with the store mutex held — the exact
-// shape that turned queue backpressure into a multi-second tick stall
-// before the deadlock fix. Natural pacing, never a stall.
+// this caller inside enqueueSave with the store mutex held — the shape
+// that turns queue backpressure into a multi-second tick stall. Natural
+// pacing, never a stall.
 int ChunkManager::flushDirtyBudget(size_t max_chunks, uint64_t max_ms) {
     if (max_chunks == 0)
         return 0;
@@ -924,9 +905,9 @@ int ChunkManager::flushDirtyBudget(size_t max_chunks, uint64_t max_ms) {
         }
         // Note: the flag is cleared either way, like flushDirty() —
         // saveChunk() failures are already logged by the provider. Chunks
-        // that cannot be wrapped in a ChunkAdapter are skipped uncounted
-        // corta el drenaje tras 40 ticks sin progreso, para no
-        // reintentarlo eternamente.
+        // that cannot be wrapped in a ChunkAdapter are skipped uncounted;
+        // the autosave driver cuts the drain off after 40 ticks without
+        // progress so it is not retried forever.
         kv.second->dirty = false;
         ++n;
         if ((size_t)n >= max_chunks)

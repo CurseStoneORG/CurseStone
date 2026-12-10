@@ -410,12 +410,12 @@ class CS_API Server {
     void beginAutosaveDrain();
     void tickAutosaveDrain();
 
-    // FASE L stop watchdog (L3): Ctrl+C/SIGTERM set a flag from the
-    // signal handler and nothing more — the tick loop observes it at the
-    // TOP of the next iteration, so a main thread wedged inside a long
-    // save used to leave the operator with a completely dead console and
-    // no feedback at all (the old 5s force-exit watchdog only started
-    // once shutdown() itself ran, which needs the main loop to move).
+    // Stop watchdog: Ctrl+C/SIGTERM set a flag from the signal handler
+    // and nothing more — the tick loop observes it at the TOP of the
+    // next iteration, so a main thread wedged inside a long save leaves
+    // the operator with a completely dead console and no feedback at
+    // all (a force-exit watchdog that only starts once shutdown() runs
+    // cannot help, because shutdown() needs the main loop to move).
     // This watchdog is a normal thread started with the tick loop: the
     // moment the stop flag appears it says so (Ctrl+C visibly works),
     // then reports the save pipeline's progress every 10s so a wedged
@@ -423,7 +423,7 @@ class CS_API Server {
     // no chunk writes, no queue movement) escalates to a forced exit —
     // with a full disclosure of what was lost, never silently.
 
-    // FASE L manual save (/save, plugin save-all requests): a FULL save
+    // Manual save (/save, plugin save-all requests): a FULL save
     // point that runs through the SAME budgeted drain pipeline as the
     // autosave — the main thread never blocks on serialization or disk.
     // The requester (player name or "CONSOLE") gets progress reports
@@ -445,7 +445,7 @@ class CS_API Server {
     // English line; the console/log keeps the detailed line.
     void notifySaveRequester(const std::string& msg, const std::string& langKey);
 
-    // FASE L stop watchdog (see runStopWatchdog above).
+    // Stop watchdog (see runStopWatchdog above).
     void runStopWatchdog();
     std::thread stop_watchdog_;
     std::atomic<bool> stop_watchdog_running_{false};

@@ -31,19 +31,19 @@
 
 namespace cursestone::plugin {
 
-// Criterio of permiso (it flame dispatch() and /help). same thread that
-// dispatch: for players is the thread main, just like the commands
-// normales that already use hasPermission there.
+// Permission criterion (dispatch() and /help call it). Same thread as
+// dispatch: for players it is the main thread, just like the normal
+// commands that already use hasPermission there.
 bool LuaCommand::canUse(CommandSender* sender) const {
     switch (mode_) {
     case PermMode::PUBLIC:
         return true;
     case PermMode::OP:
-        // ops and consola pass; a player normal with the node of the
-        // command granted explicitly also.
+        // Ops and console pass; a normal player with the command's
+        // node granted explicitly does too.
         return sender->isOp() || sender->hasPermission("cursestone.command." + name());
     case PermMode::NODE:
-        // the node custom takes precedence; the ops are admin and pass always.
+        // The custom node takes precedence; ops are admins and always pass.
         return sender->hasPermission(node_) || sender->isOp();
     }
     return false;
@@ -51,27 +51,27 @@ bool LuaCommand::canUse(CommandSender* sender) const {
 
 bool LuaCommand::execute(CommandSender* sender, const std::string&,
                          const std::vector<std::string>& args) {
-    // 1. Copiar now same the data of the sender. the pointer `sender` not
-    //    is can use after enqueue: when the command comes of the
-    //    consola is a variable local of the thread CommandReader.
-    //    (the chequeo of permisos already it hizo canUse() in dispatch().)
+    // 1. Copy the sender data right away. The `sender` pointer cannot
+    //    be used after enqueue: when the command comes from the
+    //    console it is a local variable of the CommandReader thread.
+    //    (the permission check was already done by canUse() in dispatch().)
     std::string senderName = sender->getName();
     bool isConsole = (senderName == "CONSOLE");
     bool isOp = sender->isOp();
 
-    // 2. plugin deshabilitado: responder and not call to Lua.
+    // 2. Plugin disabled: respond and do not call into Lua.
     if (!plugin_->isEnabled()) {
         sender->sendMessage("That plugin is disabled.");
         return true;
     }
 
-    // 3. enqueue the execution of Lua for the next tick (thread main).
-    //    not is captures the pointer LuaPlugin*: between this tick and the
+    // 3. Enqueue the Lua execution for the next tick (main thread).
+    //    The LuaPlugin* pointer is NOT captured: between this tick and the
     //    next a /plugins reload can destroy the object (and its
-    //    lua_State) — keeping it here era a use-after-free. is captures
-    //    the name and the ref of the function; in the next tick is
-    //    resolves contra PluginManager::find() and is checks that the
-    //    ref siga being a function of the state VIVO of the plugin.
+    //    lua_State) — keeping it here would be a use-after-free. The
+    //    name and the function ref are captured instead; on the next tick
+    //    it resolves against PluginManager::find() and checks that the
+    //    ref is still a function of the plugin's LIVE state.
     std::string pluginName = plugin_->name();
     int fnRef = fnRef_;
     auto task = std::make_shared<scheduler::CallbackTask>(
@@ -87,13 +87,13 @@ bool LuaCommand::execute(CommandSender* sender, const std::string&,
             lua_pushvalue(L, LUA_REGISTRYINDEX);
             lua_rawgeti(L, -1, fnRef);
             bool haveFn = lua_isfunction(L, -1);
-            lua_remove(L, -2); // quita the tabla registry, deja fn/nil
-            if (!haveFn) {     // ref of a state anterior (tras reload)
+            lua_remove(L, -2); // removes the registry table, leaves fn/nil
+            if (!haveFn) {     // ref from a previous state (after reload)
                 lua_pop(L, 1);
                 return;
             }
 
-            // Tabla sender: { name, isConsole, isOp }
+            // Sender table: { name, isConsole, isOp }
             lua_createtable(L, 0, 3);
             lua_pushstring(L, senderName.c_str());
             lua_setfield(L, -2, "name");
@@ -102,7 +102,7 @@ bool LuaCommand::execute(CommandSender* sender, const std::string&,
             lua_pushboolean(L, isOp ? 1 : 0);
             lua_setfield(L, -2, "isOp");
 
-            // Tabla args: list of strings (without the name of the command).
+            // Args table: list of strings (without the command name).
             lua_createtable(L, (int)args.size(), 0);
             for (size_t i = 0; i < args.size(); ++i) {
                 lua_pushstring(L, args[i].c_str());
@@ -112,7 +112,7 @@ bool LuaCommand::execute(CommandSender* sender, const std::string&,
             plugin->pcall(2, 0); // consume fn + 2 args
         });
 
-    // 4. schedule with delay 0 (runs in the next tick) and return true:
+    // 4. Schedule with delay 0 (runs on the next tick) and return true:
     //    the command "was accepted", although the effect is asynchronous.
     scheduler::ServerScheduler::get().scheduleSync(task, 0, 0);
     return true;

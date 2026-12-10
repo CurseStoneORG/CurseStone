@@ -20,21 +20,21 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// ItemFlintSteel.h — portado of item/FlintSteel (the reference server)
+// ItemFlintSteel.h — port of item/FlintSteel (the reference server)
 //
-// Implementa:
+// Implements:
 //   - Placing fire on solid blocks (onActivate)
-//   - lit of the portal of the Nether about a frame of obsidian
-//     (interior of 2x3 until 21x21, in the axis X or in the axis Z)
+//   - Lighting a Nether portal above an obsidian frame
+//     (interior from 2x3 up to 21x21, along the X or Z axis)
 //   - Durability loss (2 points per use in survival)
 //
-// Diferencias with the original:
-//   - onActivate() receives World* + player* + coordinates enteras instead of
-//     objetos Block with position embebida.
+// Differences from the original:
+//   - onActivate() receives World* + Player* + integer coordinates instead of
+//     Block objects with an embedded position.
 //   - Portal block insertion uses World::setBlock(x,y,z, portal, meta).
-//     BlockPortal (id=90 in MCPE 0.15.x) must estar registrado in
+//     BlockPortal (id=90 in MCPE 0.15.x) must be registered in
 //     Block::registry().
-//   - the durability is saves in the field `meta` of the ItemStack (mirrors the reference server
+//   - Durability is stored in the ItemStack's `meta` field (mirrors the reference server
 //     Tool::useOn(block, damage=2)).
 #pragma once
 #include "cursestone/CsExport.h"
@@ -59,7 +59,7 @@ class CS_API ItemFlintSteel : public Item {
         return "Flint and Steel";
     }
 
-    // Flint & Steel is a herramienta (toma durability).
+    // Flint & Steel is a tool (takes durability).
     bool isTool() const override {
         return true;
     }
@@ -70,17 +70,17 @@ class CS_API ItemFlintSteel : public Item {
     // max durability: 65 uses (like the reference MCPE 0.15.x)
     static constexpr uint8_t MAX_DURABILITY = 64;
 
-    // point of entrada main — call from player::handleBlockPlace()
+    // Main entry point — call from player::handleBlockPlace()
     // when heldItemId == 259.
     //
     // Mirrors: FlintSteel::onActivate(level, player, block, target, face, ...)
     //
     // Parameters:
-    //   level         — world activo
+    //   level         — active world
     //   player        — player who activated the item
-    //   bx,by,bz      — coordinates of the block AIR in the cara clicked
+    //   bx,by,bz      — coordinates of the AIR block on the clicked face
     //   tx,ty,tz      — coordinates of the TARGET block (the clicked one)
-    //   face          — cara of the target (0=below, 1=above, 2-5=laterales)
+    //   face          — face of the target (0=below, 1=above, 2-5=sides)
     //
     // returns true when some action was performed (the response is sent to the client).
     static bool onActivate(world::World* world, Player* player, int32_t bx, int32_t by,

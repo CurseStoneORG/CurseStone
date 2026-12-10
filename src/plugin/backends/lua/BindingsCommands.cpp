@@ -20,46 +20,46 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// BindingsCommands — Fase 5: API de comandos para los plugins Lua.
+// BindingsCommands — command API for Lua plugins.
 //
 //   commands.register(name, opts, fn)
-//       opts (tabla opcional):
-//         description  texto que aparece en /help
-//         usage        uso ("/cmd <algo>")
-//         override     true -> PISA un comando existente (ej. /kick del
-//                      nucleo): el original se CANCELA al instante (deja
-//                      running forever while the plugin stays
-//                      habilitado) y la funcion del plugin lo reemplaza.
-//                      Cuando el plugin se descarga / /plugins reload, el
-//                      comando original del nucleo se RESTAURA solo.
+//       opts (optional table):
+//         description  text shown in /help
+//         usage        usage ("/cmd <something>")
+//         override     true -> OVERWRITES an existing command (e.g. the
+//                      core's /kick): the original is CANCELLED at once (it
+//                      keeps running forever while the plugin stays
+//                      enabled) and the plugin's function replaces it.
+//                      When the plugin is unloaded / on /plugins reload, the
+//                      core's original command is RESTORED automatically.
 //         permission   WHO can run it:
-//                        "default"/"all"/"public"/ausente -> todos
-//                        "op"/"admin"                     -> solo ops y consola
-//                        cualquier otro string            -> nodo custom:
-//                          lo tienen ops, consola, y jugadores a los que
-//                          another plugin granted them the node via
-//                          player.setPermission(nombre, nodo, true)
+//                        "default"/"all"/"public"/absent -> everyone
+//                        "op"/"admin"                    -> ops and console only
+//                        any other string                -> custom node:
+//                          held by ops, console, and players to whom
+//                          another plugin granted the node via
+//                          player.setPermission(name, node, true)
 //       returns true when registered, false if the name was taken.
 //   commands.registerAlias(alias, target)
-//       atajo: /alias despacha /target (target puede llevar argumentos
-//       prefijados, los que escriba el emisor se agregan al final). El
-//       alias muere con el plugin y el permiso del comando destino manda.
-//       false si el nombre estaba tomado o era invalido.
+//       shortcut: /alias dispatches /target (target may carry fixed
+//       arguments; the ones the sender types are appended at the end). The
+//       alias dies with the plugin and the target command's permission rules.
+//       false if the name was taken or invalid.
 //   commands.unregisterAlias(alias)
-//       borra UN alias registrado por ESTE plugin (limpieza en onDisable
-//       o re-hacer un atajo). Los alias nativos del software y los de
-//       otros plugins no se pueden soltar por esta via. true si existia.
+//       removes ONE alias registered by THIS plugin (cleanup in onDisable
+//       or to rebuild a shortcut). The software's native aliases and those of
+//       other plugins cannot be dropped this way. true if it existed.
 //   commands.reply(sender, msg)
 //       answers whoever ran the command (console -> log, player ->
 //       sendMessage). `sender` is the plain table handed out by the
-//       comando: { name, isConsole, isOp }.
+//       command: { name, isConsole, isOp }.
 //
-// Los comandos registrados aparecen en /help (con su description) si el
-// emisor tiene permiso para usarlos.
+// Registered commands appear in /help (with their description) if the
+// sender has permission to use them.
 //
-// Nota: SimpleCommandMap busca el comando por nombre EXACTO, sin
-// normalize — that is why the name is lowercased here before
-// registrarlo.
+// Note: SimpleCommandMap looks the command up by EXACT name, without
+// normalization — that is why the name is lowercased here before
+// registering it.
 #include "plugin/backends/lua/LuaBindings.h"
 #include "plugin/backends/lua/LuaPlugin.h"
 #include "plugin/backends/lua/LuaCommand.h"
@@ -83,7 +83,7 @@ int commands_register(lua_State* L) {
     // 1. Name (required), lowercased.
     std::string name = utils::toLower(luaL_checkstring(L, 1));
 
-    // 2. opts: tabla opcional. Leer description / usage / permission / override.
+    // 2. opts: optional table. Read description / usage / permission / override.
     std::string description, usage;
     LuaCommand::PermMode mode = LuaCommand::PermMode::PUBLIC;
     std::string node;
@@ -108,7 +108,7 @@ int commands_register(lua_State* L) {
             } else if (p != "default" && p != "all" && p != "public" && p != "everyone" &&
                        p != "todos") {
                 mode = LuaCommand::PermMode::NODE;
-                node = s; // el nodo se respeta tal cual (sin bajar)
+                node = s; // the node is kept as-is (not lowercased)
             }
             // default/all/public/everyone -> PUBLIC (already the default)
         }
@@ -120,9 +120,9 @@ int commands_register(lua_State* L) {
     lua_pushvalue(L, 3);
     int fnRef = luaL_ref(L, LUA_REGISTRYINDEX);
 
-    // 4. Registrar el comando en el CommandMap del servidor. Con
-    //    override=true el comando PISA al existente (el original queda de
-    //    fallback y vuelve solo cuando este plugin se descargue).
+    // 4. Register the command in the server's CommandMap. With
+    //    override=true the command OVERWRITES the existing one (the original
+    //    stays as fallback and comes back only when this plugin is unloaded).
     LuaPlugin* pl = LuaPlugin::from(L);
     auto cmd = std::make_unique<LuaCommand>(pl, fnRef, name, description, usage, mode, node);
     bool ok = false;
@@ -138,7 +138,7 @@ int commands_register(lua_State* L) {
         ok = Server::getInstance().getCommandMap()->registerCommand(std::move(cmd));
     }
 
-    // 5. Si el nombre ya estaba tomado: soltar la ref y avisar.
+    // 5. If the name was already taken: release the ref and warn.
     if (!ok) {
         luaL_unref(L, LUA_REGISTRYINDEX, fnRef);
         utils::MainLogger::get().warn("[" + pl->name() + "] command '" + name + "' already exists");
@@ -206,7 +206,7 @@ int commands_reply(lua_State* L) {
     lua_pop(L, 1);
 
     if (isConsole) {
-        // Consola: el "reply" va al log.
+        // Console: the "reply" goes to the log.
         utils::MainLogger::get().info(msg);
         return 0;
     }

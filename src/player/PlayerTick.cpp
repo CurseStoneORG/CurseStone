@@ -843,7 +843,7 @@ void Player::onUpdate(uint64_t current_tick) {
         // thread, so N chunks arriving in one tick mean N chunk remeshes
         // inside one client frame — at a constant 3/tick a flying player's
         // client spends every frame remeshing 3 chunks, which is exactly
-        // the "lag visual cuando se generan chunks" report. Two regimes:
+        // the "visual lag when generating chunks" report. Two regimes:
         //   - steady state (exploring at any legit 0.15 pace: sprint-fly
         //     10.9 m/s ≈ 11.6 chunks/s demand): 1 chunk/tick = 20 chunks/s,
         //     each client frame carries at most ONE remesh and supply still
@@ -1193,13 +1193,12 @@ void Player::onUpdate(uint64_t current_tick) {
 // Client-initiated pickup claim: the real 0.15.10 client adds a dropped
 // item to its inventory the moment the entity touches its pickup volume
 // and reports the new slot with a ContainerSetSlotPacket — it knows
-// nothing about the server's own pickup delay (40 ticks by default). For
-// ~2 seconds after every drop the client's slot write used to be rejected
-// by the survival floating-buffer validation (the item is not in the
-// cursor buffer), the server re-asserted the slot as EMPTY, the client
-// saw its freshly picked item vanish and picked the still-visible drop
-// up again — the reported "stuck drinking in a loop, milk never
-// consumed" fight. When the written stack exactly matches a dropped item
+// nothing about the server's own pickup delay (40 ticks by default).
+// For ~2 seconds after every drop the survival floating-buffer validation
+// rejects that slot write (the item is not in the cursor buffer); a bare
+// rejection makes the server re-assert the slot as EMPTY, the client's
+// freshly picked item vanishes, and the client re-picks the still-visible
+// drop in a loop. When the written stack exactly matches a dropped item
 // inside this player's pickup volume, claim that entity (the same atomic
 // claim the scan uses, so two clients cannot both take it) and accept the
 // write instead of wiping the slot.
@@ -1211,12 +1210,12 @@ void Player::onUpdate(uint64_t current_tick) {
 // Level::getPlayer(EntityUniqueID), and only then spawns the
 // TakeAnimationParticle (3-tick absorb animation, its own snapshot of the
 // item entity) and plays the random.pop sound. The packet therefore needs
-// BOTH real entity ids: the era-reference eid=0 self-addressed form used to
-// be sent to the picker, but Level::getPlayer(0) never resolves and the
-// pickup rendered dry for the only player who is looking at the item.
+// BOTH real entity ids: Level::getPlayer(0) never resolves, so the
+// eid=0 self-addressed form would leave the pickup without an absorb
+// animation for the one player who is looking at the item.
 // RemoveEntityPacket follows in the same tick on purpose: the particle no
 // longer depends on the live entity, so the immediate despawn is invisible
-// (this is the vanilla same-tick sequence, not the reverted 10-tick deferral).
+// (the vanilla same-tick sequence).
 void Player::sendPickupSequence(world::World* lvl, int64_t taken_eid, int32_t cx, int32_t cz,
                                 int* viewers) {
     if (!srv_ || !lvl)

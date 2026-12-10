@@ -21,17 +21,17 @@
  *
  */
 // RegisteredListener.h — a single listener subscription to
-// un HandlerList (es decir, a UN tipo concreto de evento). Guarda el
-// callback type-erased junto con los metadatos necesarios para el
-// despacho ordenado por prioridad y para poder darse de baja en bloque.
+// a HandlerList (that is, to ONE concrete event type). Stores the
+// type-erased callback together with the metadata needed for
+// priority-ordered dispatch and for bulk unregistration.
 //
 // `owner` identifies who registered this callback (usually the
-// puntero `this` de un objeto que implementa Listener, pero puede ser
+// `this` pointer of an object implementing Listener, but it can be
 // any stable address the caller controls. The event system NEVER
 // dereferences it: it is only used as a comparison key
-// para unregisterOwner()/unlistenAll(), de modo que cuando un objeto se
-// destruye pueda limpiar todas sus suscripciones sin dejar callbacks
-// colgantes que apunten a memoria liberada.
+// for unregisterOwner()/unlistenAll(), so that when an object is
+// destroyed it can clean up all of its subscriptions without leaving
+// dangling callbacks pointing at freed memory.
 #pragma once
 #include "cursestone/CsExport.h"
 #include "Event.h"

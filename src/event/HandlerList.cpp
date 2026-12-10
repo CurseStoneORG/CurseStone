@@ -94,11 +94,11 @@ size_t HandlerList::size() const {
 }
 
 void HandlerList::dispatch(Event& event) const {
-    // Snapshot de cada slot bajo el lock, en orden de prioridad, y
+    // Snapshot every slot under the lock, in priority order, and
     // then the callbacks run outside of it. This lets a
-    // handler registre/desregistre listeners (incluso para este mismo
-    // tipo de evento) desde dentro de su propio callback sin deadlock
-    // contra mtx_.
+    // handler register/unregister listeners (even for this same
+    // event type) from inside its own callback without deadlocking
+    // against mtx_.
     std::vector<RegisteredListener> due;
     {
         std::lock_guard<std::mutex> lk(mtx_);
@@ -108,7 +108,7 @@ void HandlerList::dispatch(Event& event) const {
         due.reserve(total);
         for (auto& slot : slots_) {
             for (auto& rl : slot)
-                due.push_back(rl); // copia el std::function
+                due.push_back(rl); // copies the std::function
         }
     }
 
@@ -125,12 +125,12 @@ void HandlerList::dispatch(Event& event) const {
                 rl.callback(event);
         } catch (const std::exception& e) {
             utils::MainLogger::get().warn(
-                std::string("[Events] Un listener lanzo una excepcion durante ") +
+                std::string("[Events] A listener threw an exception during ") +
                 event.eventName() + ": " + e.what() +
                 " -- listener omitido, el resto siguio ejecutandose.");
         } catch (...) {
             utils::MainLogger::get().warn(
-                std::string("[Events] Un listener lanzo una excepcion no-std durante ") +
+                std::string("[Events] A listener threw a non-std exception during ") +
                 event.eventName() + " -- listener omitido, el resto siguio ejecutandose.");
         }
     }
