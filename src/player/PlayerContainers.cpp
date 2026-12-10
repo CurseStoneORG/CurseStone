@@ -463,8 +463,8 @@ void Player::handleSignEdit(network::protocol::BlockEntityDataPacket& pk) {
     if (pk.namedtag.empty())
         return;
 
-    // The 1.1.x client serializes this compound in the network flavor
-    // (varint names, zigzag-varint ints).
+    // The 1.1.x client parses this compound as plain little-endian NBT
+    // (u16 name lengths, fixed-width scalars).
     utils::TagGuard root(cursestone::nbt::read_network(pk.namedtag.data(), pk.namedtag.size()));
     if (!root)
         return;
