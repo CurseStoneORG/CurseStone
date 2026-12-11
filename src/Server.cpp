@@ -1235,8 +1235,13 @@ void Server::tick() {
     WorkbenchManager::get().onTickPhase(
         "tiles", (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count());
 
-    // Run the centralized garbage collection pass.
+    // Run the centralized garbage collection: the chunk-eviction step
+    // every tick (the reference unloads up to 96 chunks per tick — a
+    // sweep on the interval schedule alone cannot keep up with chunk
+    // generation while a player explores), the remaining sweeps on the
+    // interval schedule.
     t0 = std::chrono::steady_clock::now();
+    MemoryManager::get().collectChunks();
     MemoryManager::get().collect();
     t1 = std::chrono::steady_clock::now();
     WorkbenchManager::get().onTickPhase(

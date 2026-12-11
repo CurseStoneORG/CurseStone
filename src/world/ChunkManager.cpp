@@ -941,13 +941,12 @@ size_t ChunkManager::count() const {
 }
 
 bool ChunkManager::unloadChunk(int32_t x, int32_t z, bool save) {
-    // Eviction backpressure: when the provider's save queue is full, do
-    // NOT evict (the chunk would have to block this thread in enqueueSave
-    // to save it, or be lost). Keep the chunk resident; the next GC pass
-    // retries once the writer has caught up. Eviction is opportunistic —
-    // memory pressure resolves one pass later, a frozen tick does not.
-    if (save && provider_ && provider_->saveQueueRoom() == 0)
-        return false;
+    // No queue backpressure here: saveChunk() parks the job on the writer's
+    // queue when there is room and writes it inline when the writer has
+    // fallen behind, so an eviction pass makes progress regardless of the
+    // writer's speed. Stalling the sweep instead would leave every dirty
+    // chunk resident while the server generates more, and the resident set
+    // — not the disk — is what runs the machine out of memory.
     mcp_chunk_t* c = nullptr;
     {
         std::lock_guard<std::mutex> lk(mtx_);

@@ -436,7 +436,24 @@ void Anvil::saveChunk(const std::shared_ptr<FullChunk>& chunk) {
     job.x = raw->x;
     job.z = raw->z;
     job.nbt.assign(nbt_buf.begin(), nbt_buf.end());
-    enqueueSave(std::move(job));
+
+    // Fast path: park the job on the writer's queue when there is room.
+    // When the queue is full the writer has fallen behind (a CPU-saturated
+    // server drains it at whatever slices it gets), and blocking here —
+    // inside enqueueSave's space wait, on the main thread — stalls the
+    // tick for as long as the writer needs. Eviction instead must ALWAYS
+    // make progress (the reference unload discipline: the save is paid on
+    // the evicting thread, bounded by the sweep's chunk/time budget), so
+    // the overflow job is written inline, right here.
+    {
+        std::lock_guard<std::mutex> lk(job_mtx_);
+        if (job_queue_.size() < kMaxQueuedSaves) {
+            job_queue_.push_back(std::move(job));
+            job_cv_.notify_one();
+            return;
+        }
+    }
+    writeJobNow(std::move(job));
 }
 
 // ============================================================================
@@ -463,6 +480,29 @@ void Anvil::stopWorker() {
     // only exits when worker_stop_ is set AND the queue is drained.
     if (worker_.joinable())
         worker_.join();
+}
+
+// One save job, written synchronously: zlib + region write under io_mtx_.
+// Shared by the writer loop and the inline fallback in saveChunk().
+void Anvil::writeJobNow(SaveJob&& job) {
+    // ZLIB OUTSIDE io_mtx_ — pure CPU over job-local memory.
+    std::vector<uint8_t> compressed;
+    if (zlib_compress(job.nbt.data(), job.nbt.size(), &compressed)) {
+        std::lock_guard<std::mutex> io(io_mtx_);
+        AnvilRegionLoader* rf = regionFor(job.x, job.z, /*create=*/true);
+        if (!rf) {
+            utils::MainLogger::get().warn("[Anvil] Failed to open region for chunk " +
+                                          std::to_string(job.x) + "," + std::to_string(job.z));
+        } else if (!rf->writeChunk(job.x & 31, job.z & 31, kCompressionZlib, compressed)) {
+            utils::MainLogger::get().warn("[Anvil] Failed to write chunk " +
+                                          std::to_string(job.x) + "," + std::to_string(job.z));
+        }
+    } else {
+        utils::MainLogger::get().warn("[Anvil] zlib compress failed for chunk " +
+                                      std::to_string(job.x) + "," + std::to_string(job.z));
+    }
+    job.nbt.clear();
+    job.nbt.shrink_to_fit();
 }
 
 void Anvil::enqueueSave(SaveJob&& job) {
@@ -508,24 +548,7 @@ void Anvil::workerLoop() {
             lk.lock();
         }
 
-        // ZLIB OUTSIDE io_mtx_ — pure CPU over job-local memory.
-        std::vector<uint8_t> compressed;
-        if (zlib_compress(job.nbt.data(), job.nbt.size(), &compressed)) {
-            std::lock_guard<std::mutex> io(io_mtx_);
-            AnvilRegionLoader* rf = regionFor(job.x, job.z, /*create=*/true);
-            if (!rf) {
-                utils::MainLogger::get().warn("[Anvil] Failed to open region for chunk " +
-                                              std::to_string(job.x) + "," + std::to_string(job.z));
-            } else if (!rf->writeChunk(job.x & 31, job.z & 31, kCompressionZlib, compressed)) {
-                utils::MainLogger::get().warn("[Anvil] Failed to write chunk " +
-                                              std::to_string(job.x) + "," + std::to_string(job.z));
-            }
-        } else {
-            utils::MainLogger::get().warn("[Anvil] zlib compress failed for chunk " +
-                                          std::to_string(job.x) + "," + std::to_string(job.z));
-        }
-        job.nbt.clear();
-        job.nbt.shrink_to_fit();
+        writeJobNow(std::move(job));
 
         {
             std::lock_guard<std::mutex> lk(job_mtx_);

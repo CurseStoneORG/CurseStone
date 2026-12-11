@@ -179,6 +179,11 @@ class Anvil : public WorldProvider {
     // Push one encoded chunk into the queue. Blocks (bounded) when the
     // queue is over capacity so a slow disk cannot balloon memory.
     void enqueueSave(SaveJob&& job);
+    // One save job, zlib + region write right here on the caller thread.
+    // The overflow path of saveChunk(): when the writer's queue is full
+    // the caller would otherwise block on queue space, and the eviction
+    // sweep must always make progress.
+    void writeJobNow(SaveJob&& job);
 
     std::thread worker_;
     // mutable: saveQueueRoom() is a const interface method that peeks at

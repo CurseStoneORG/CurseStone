@@ -34,9 +34,11 @@
  * the world state players interact with (dropped items, open chests,
  * loaded chunks) can disappear in the middle of a player action - the
  * classic cause of pickup/inventory desyncs. Everything now funnels
- * through collect(): the per-subsystem sweeps keep their cheap local
+ * through this manager: the per-subsystem sweeps keep their cheap local
  * bookkeeping, but any SWEEP THAT TOUCHES SHARED WORLD STATE only runs
- * when the global GC authorizes it, on a single coordinated schedule.
+ * when this manager authorizes it - chunk eviction on its own per-tick
+ * step (collectChunks), the remaining sweeps on the single interval
+ * schedule (collect).
  */
 #pragma once
 #include <cstdint>
@@ -61,6 +63,20 @@ class MemoryManager {
         return gc_interval_ticks_;
     }
 
+    // Resident-chunk ceiling derived from the memory budget. A materialized
+    // chunk costs roughly 256 KB of heap (its sections plus codec buffers),
+    // so the budget converts to a chunk count the cache may hold. The chunk
+    // cache gates generation on it: the worker pool can materialize chunks
+    // far faster than the save pipeline retires them, and on a CPU-saturated
+    // server nothing else restores the equilibrium — the resident set, not
+    // the disk, is what runs the machine out of memory. 0 = unlimited.
+    size_t residentChunkCap() const {
+        if (limit_mb_ <= 0)
+            return 0;
+        size_t cap = (size_t)limit_mb_ * 4;
+        return cap < 512 ? 512 : cap;
+    }
+
     /**
      * @brief Reads the process resident set size (RSS).
      *
@@ -82,14 +98,33 @@ class MemoryManager {
     bool shouldGc() const;
 
     /**
+     * @brief Runs the chunk-eviction step, once per tick.
+     *
+     * Evicts at most kChunkEvictPerPass chunks per world per call: the
+     * reference level unloads up to 96 chunks EVERY tick (its tick calls
+     * unloadChunks unconditionally). A sweep that only runs every
+     * gc_interval_ticks_ cannot keep up with exploration - flying forward
+     * generates far more chunks per interval than one budgeted pass
+     * drains, so the resident cache and with it the process RSS grow
+     * without bound while the world streams in. Draining every tick caps
+     * the resident set at what the viewers can actually reach.
+     *
+     * Main thread only (Server::tick); the interval sweeps remain the
+     * authority for every other reclamation.
+     */
+    void collectChunks();
+
+    /**
      * @brief Runs one coordinated global collection pass.
      *
      * Everything else must call this. "force" runs the full sweep
      * immediately (shutdown, /save, tests); otherwise the pass is
      * rate-limited by gc_interval_ticks_ so the world can never be
-     * swept mid-tick by several unrelated callers. Runs on the main
-     * thread only (all world registries are main-thread or guarded
-     * there).
+     * swept mid-tick by several unrelated callers. Chunk eviction is
+     * NOT part of the interval pass anymore - the per-tick step owns
+     * it; a forced pass re-runs it once as a final flush (shutdown).
+     * Runs on the main thread only (all world registries are
+     * main-thread or guarded there).
      *
      * @param force  bypass the interval gate but never the
      *               single-entry exclusivity of a pass.
@@ -115,6 +150,10 @@ class MemoryManager {
 
   private:
     MemoryManager() = default;
+
+    // One chunk-eviction sweep: viewer snapshot, every world, the given
+    // per-world budget. Shared by the per-tick step and a forced pass.
+    void evictChunks(size_t budget_per_world);
 
     int limit_mb_ = 512;
     uint64_t gc_interval_ticks_ = 200; // 10s at 20 TPS

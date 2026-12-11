@@ -6735,8 +6735,15 @@ int World::unloadDistantChunks(const std::vector<ChunkViewer>& viewers, int32_t 
                                size_t max_chunks) {
     auto coords = chunks_.loadedChunkCoords();
     int unloaded = 0;
+    // Two caps per sweep, the reference unload discipline: the chunk count
+    // AND a wall-time budget. A sweep that saves dirty chunks inline pays
+    // real I/O per chunk; the time cap keeps the worst sweep inside one
+    // tick's budget no matter how far the writer has fallen behind.
+    const auto sweep_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
     for (auto& [cx, cz] : coords) {
         if (max_chunks != 0 && (size_t)unloaded >= max_chunks)
+            break;
+        if (std::chrono::steady_clock::now() >= sweep_deadline)
             break;
         bool needed = false;
         for (auto& v : viewers) {
