@@ -29,11 +29,12 @@
 
 namespace cursestone {
 
-class CS_API TileCommand : public Command {
+class CS_API TitleCommand : public Command {
   public:
-    TileCommand()
-        : Command("tile", "Create a block entity", "/tile <chest|furnace|sign|spawner> [x y z]",
-                  "cursestone.command.tile") {
+    TitleCommand()
+        : Command("title", "Display an on-screen title",
+                  "/title <player> <title|subtitle|actionbar|clear|reset|times> ...",
+                  "cursestone.command.title") {
     }
 
     bool execute(CommandSender* sender, const std::string& label,
