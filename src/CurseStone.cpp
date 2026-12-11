@@ -806,8 +806,41 @@ void handleSignal(int sig) {
 
 } // namespace
 
+#if defined(__GLIBC__)
+#include <cstdlib> // getenv/setenv (allocator tunables)
+#include <cerrno>  // errno (re-exec failure report)
+#endif
+
 int main(int argc, char* argv[]) {
     using namespace cursestone;
+
+#if defined(__GLIBC__) && defined(__linux__)
+    // Pin the allocator tunables through the glibc environment contract,
+    // which must happen before libc init reads them — hence the single
+    // early re-exec. glibc's dynamic mmap threshold re-raises itself
+    // after every large free, so the large short-lived blocks of the
+    // chunk save/stream paths (NBT payloads, compression buffers) fall
+    // back into the per-thread arenas, whose freed memory is cached
+    // rather than returned; with enough workers the resident set climbs
+    // into gigabytes while live data stays small. Capping the arena
+    // count and pinning both thresholds makes freed blocks return to
+    // the OS at burst boundaries; these three tunables also disable the
+    // dynamic adjustment, which no post-startup call can. Tunables an
+    // operator set in the environment already win (no overwrite); the
+    // marker keeps the re-exec to exactly once.
+    if (std::getenv("CURSESTONE_MALLOC_TUNED") == nullptr) {
+        setenv("MALLOC_ARENA_MAX", "2", 0);
+        setenv("MALLOC_MMAP_THRESHOLD_", "32768", 0);
+        setenv("MALLOC_TRIM_THRESHOLD_", "65536", 0);
+        setenv("CURSESTONE_MALLOC_TUNED", "1", 1);
+        execv("/proc/self/exe", argv);
+        // execv only returns on failure; boot continues with the
+        // default allocator behavior rather than refusing to start.
+        std::fprintf(stderr, "CurseStone: allocator tuning re-exec failed (errno %d), "
+                             "continuing with default allocator behavior\n",
+                     errno);
+    }
+#endif
 
     // Install signal handlers for clean shutdown
     std::signal(SIGINT, handleSignal);
