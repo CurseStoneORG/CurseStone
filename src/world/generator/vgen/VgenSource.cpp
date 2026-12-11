@@ -989,6 +989,12 @@ bool VgenSource::populateTryEnter(int32_t cx, int32_t cz) {
         return ok;
 }
 
+void VgenSource::discardPopulateState(int32_t cx, int32_t cz) {
+        std::lock_guard<std::mutex> lk(mSpillMutex);
+        mSpill.erase(vgenKey(cx, cz));
+        mPendingTiles.erase(vgenKey(cx, cz));
+}
+
 void VgenSource::populateMarkDone(int32_t cx, int32_t cz) {
         {
                 std::lock_guard<std::mutex> lk(mDepMutex);

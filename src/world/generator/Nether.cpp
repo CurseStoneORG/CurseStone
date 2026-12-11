@@ -137,6 +137,12 @@ void Nether::queueSpill(int cx, int cz, uint32_t index, uint8_t id, uint8_t data
 	mSpill[ngenKey(cx, cz)].push_back({index, id, data});
 }
 
+void Nether::discardPopulateState(int32_t cx, int32_t cz) {
+	std::lock_guard<std::mutex> l(mSpillMutex);
+	mSpill.erase(ngenKey(cx, cz));
+	mPendingTiles.erase(ngenKey(cx, cz));
+}
+
 void Nether::drainSpills(int cx, int cz, mcp_chunk_t* chunk) {
 	std::vector<SpillEntry> pending;
 	{

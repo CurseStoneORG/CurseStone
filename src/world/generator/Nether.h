@@ -73,6 +73,7 @@ public:
 	// ISpillQueue (consumed by ChunkManager at chunk install time)
 	void queueSpill(int cx, int cz, uint32_t index, uint8_t id, uint8_t data) override;
 	void drainSpills(int cx, int cz, mcp_chunk_t* chunk) override;
+	void discardPopulateState(int32_t cx, int32_t cz) override;
 
 private:
 	void generateTerrainInto(vgen::LevelChunk& lc, vgen::HellRandomLevelSource::ThreadData& td);

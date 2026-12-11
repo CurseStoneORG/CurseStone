@@ -111,6 +111,12 @@ class CS_API GenerationTask {
         if (!c)
             return; // phase 1 already handed the task off via done_
         const auto t0 = std::chrono::steady_clock::now();
+        // done_(c) transfers ownership: the install callback may install
+        // the chunk into the live map (or destroy it), after which this
+        // task must not free it again. A throw AFTER the handoff (an
+        // install hook failing under memory pressure) therefore must NOT
+        // run the cleanup destroy — that is a double free, not a cleanup.
+        bool handed_off = false;
         try {
             GenerationContext ctx{seed_, x_, z_, nullptr, c};
             gen_->populate(ctx);
@@ -122,8 +128,10 @@ class CS_API GenerationTask {
                 mcp_chunk_propagate_sky_light(c); // sets c->light_populated = true internally
             }
             done_(c);
+            handed_off = true;
         } catch (...) {
-            mcp_chunk_destroy(c);
+            if (!handed_off)
+                mcp_chunk_destroy(c);
             done_(makeEmergencyChunk());
         }
         performance::GenerationProfiler::add(

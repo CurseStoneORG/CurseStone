@@ -135,6 +135,12 @@ namespace {
 // ~53 KB per chunk. A thread_local pool hands the same objects back:
 // after warmup a populate does 8 copy-assignments and zero mallocs.
 struct NeighborScratchPool {
+        // One populate holds at most the 3x3 neighbour snapshots, so a
+        // free list of exactly that size serves every later populate with
+        // zero mallocs; anything above it is surplus from a nested
+        // populate and is freed instead of pooled (a capless list would
+        // grow with the deepest populate burst and never shrink).
+        static constexpr size_t kMaxIdle = 9;
         std::vector<std::unique_ptr<LevelChunk>> freeList;
 };
 thread_local NeighborScratchPool tNeighborScratch;
@@ -152,8 +158,13 @@ LevelChunk* acquireScratchNeighbor(const LevelChunk& src) {
 }
 
 void recycleScratchNeighbor(LevelChunk* lc) {
-        if (lc)
-                tNeighborScratch.freeList.emplace_back(lc);
+        if (!lc)
+                return;
+        if (tNeighborScratch.freeList.size() >= NeighborScratchPool::kMaxIdle) {
+                delete lc;
+                return;
+        }
+        tNeighborScratch.freeList.emplace_back(lc);
 }
 
 } // namespace

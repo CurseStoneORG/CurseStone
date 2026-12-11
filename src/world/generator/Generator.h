@@ -102,6 +102,13 @@ class CS_API Generator {
     virtual void populateRegister(int32_t x, int32_t z) {}
     virtual bool populateTryEnter(int32_t x, int32_t z) { return true; }
     virtual void populateMarkDone(int32_t x, int32_t z) {}
+
+    // Drops the per-chunk populate state a canceled or discarded
+    // generation leaves behind: cross-chunk feature spills parked for a
+    // chunk that will never populate would otherwise sit in the
+    // generator's maps forever (each storm-discard adds entries; the
+    // state is pure cache — a re-request rebuilds it).
+    virtual void discardPopulateState(int32_t x, int32_t z) {}
 };
 
 } // namespace

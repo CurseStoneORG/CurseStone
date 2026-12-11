@@ -46,7 +46,10 @@
 #include "nbt/NBT.h"
 #include "nbt/tag/CompoundTag.h"
 #include "utils/CRaii.h"
+#include "utils/Utils.h"
 #include "ChunkManager.h"
+
+#include "MemoryManager.h"
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -219,6 +222,18 @@ mcp_chunk_t* ChunkManager::getChunkOrRequestAsync(int32_t x, int32_t z,
         return getChunk(x, z);
 
     ChunkKey key{x, z};
+    // Resident-cache ceiling: refuse NEW materialization work while the
+    // cache sits at its budget. The eviction sweep (MemoryManager's
+    // per-tick step) is constantly draining out-of-view chunks, so this
+    // only bites while saving is genuinely behind — the caller sees
+    // nullptr and the client's chunk streaming retries next tick, which
+    // is exactly the degradation a saturated server wants: slower
+    // streaming, a live tick, and a bounded resident set.
+    if (MemoryManager::get().residentChunkCap() != 0 &&
+        count_.load(std::memory_order_relaxed) >=
+            MemoryManager::get().residentChunkCap() &&
+        !getChunkIfLoaded(x, z))
+        return nullptr;
     {
         const auto t0 = SteadyClock::now();
         std::lock_guard<std::mutex> lk(pending_mtx_);
@@ -367,26 +382,52 @@ mcp_chunk_t* ChunkManager::getChunkOrRequestAsync(int32_t x, int32_t z,
     auto gt = std::make_shared<generator::GenerationTask>(generator_, x, z, seed, install);
     auto generated = std::make_shared<mcp_chunk_t*>(nullptr);
     auto attempts = std::make_shared<int>(0);
+    auto started_ms = std::make_shared<int64_t>(mcp_utils_time_ms());
 
+    using InstallFn = std::function<void(mcp_chunk_t*)>;
     struct PopulateStep {
         ChunkManager* cm;
         int32_t x, z;
         std::shared_ptr<generator::GenerationTask> gt;
         std::shared_ptr<mcp_chunk_t*> generated;
         std::shared_ptr<int> attempts;
+        std::shared_ptr<int64_t> started_ms;
         scheduler::AsyncPool* pool;
+        InstallFn install;
         void operator()() const {
+            // The gate holds a populate until every lower-ranked window
+            // dependency has populated. A dependency whose request died
+            // (canceled, refused, streamed past) would otherwise hold this
+            // step in a re-queue loop forever, and every held step pins its
+            // fully generated chunk: fast exploration outruns the gate and
+            // the pinned chunks — not the disk — run the machine out of
+            // memory. A wall-time budget breaks the wait.
             if (!cm->generator_->populateTryEnter(x, z)) {
-                if (++*attempts < 20000 && pool && pool->submit(*this))
+                ++*attempts;
+                if (mcp_utils_time_ms() - *started_ms < 20000 && pool &&
+                    pool->submit(*this))
                     return; // re-queued: worker freed, retry from the FIFO lane
-                // Retry budget exhausted or pool stopping: finish ungated
-                // rather than strand the chunk.
+                // Wait broken: the registered dependencies never opened (the
+                // player streamed past them). Populating ungated would race
+                // with the window-sharing neighbors this step waited for, so
+                // the chunk is DISCARDED instead — the request is dead, the
+                // memory is freed now, and a later view re-requests the chunk
+                // into a fresh pipeline. install(nullptr) clears the request
+                // slot; markDone unblocks its waiters.
+                mcp_chunk_destroy(*generated);
+                *generated = nullptr;
+                if (cm->generator_)
+                    cm->generator_->discardPopulateState(x, z);
             }
-            gt->runPopulate(*generated); // always ends in install()
+            if (*generated)
+                gt->runPopulate(*generated); // ends in install(c)
+            else
+                install(nullptr);            // clears the request slot
             cm->generator_->populateMarkDone(x, z);
         }
     };
-    const PopulateStep populateStep{this, x, z, gt, generated, attempts, pool};
+    const PopulateStep populateStep{this, x, z, gt, generated, attempts, started_ms, pool,
+                                    install};
 
     auto generateTask = std::make_shared<std::function<void()>>(
         [this, x, z, gt, generated, populateStep, install, pool]() {

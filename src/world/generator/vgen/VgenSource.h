@@ -86,6 +86,10 @@ public:
                              const std::vector<NeighborWrite>& writes) override;
         void drainSpills(int cx, int cz, mcp_chunk_t* chunk) override;
 
+        // Generator: drops the parked spill/tile state of a chunk that
+        // will never populate (its pipeline step was discarded).
+        void discardPopulateState(int32_t cx, int32_t cz) override;
+
 private:
         // Per-worker scratch (RandomLevelSource::ThreadData port).
         struct ThreadData {
