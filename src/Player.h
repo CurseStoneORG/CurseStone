@@ -1214,6 +1214,10 @@ class CS_API Player : public IPlayer,
 
     bool on_ground_fall_check_ = true; // Last client-reported ground state.
     float fall_distance_ = 0.0f;       // Accumulated fall distance.
+    // One hard-landing dust per landing: armed again as soon as the client
+    // reports airborne, so a grounded streak never repeats the burst while
+    // the fall distance waits for the stats tick to clear it.
+    bool landing_dust_sent_ = false;
 
     // Resolves a portal destination in the target world.
     bool resolvePortalDestination(World* target, double& x, double& y, double& z,

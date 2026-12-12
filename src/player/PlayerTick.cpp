@@ -203,7 +203,6 @@ void Player::handleMovePlayer(double x, double y, double z, float yaw, float pit
     }
 
     // Store the client's ground state for fall-damage checks.
-    bool wasOnGround = on_ground_fall_check_;
     on_ground_fall_check_ = mp_onGround;
 
     // Fire a movement event so plugins can cancel movement.
@@ -245,15 +244,24 @@ void Player::handleMovePlayer(double x, double y, double z, float yaw, float pit
     vel_est_y_ = std::max(-kMaxVelComponent, std::min(kMaxVelComponent, vel_est_y_));
     vel_est_z_ = std::max(-kMaxVelComponent, std::min(kMaxVelComponent, vel_est_z_));
 
-    // Track downward movement while airborne. Vanilla accumulates the
-    // fall distance for every gamemode — creative only skips the damage,
-    // the landing dust still fires from the same distance.
+    // Track downward movement while airborne — the reference
+    // updateFallState semantics: the distance grows while the reported
+    // motion descends and only clears once a rise passes the apex it was
+    // measured from. A hover frame (dy == 0, which the client reports
+    // while it is caught on a block seam) neither grows nor clears the
+    // distance, so the landing after the seam still sees the full fall.
     if (!mp_onGround) {
+        landing_dust_sent_ = false;
         if (dy < 0.0)
             fall_distance_ += (float)(-dy); // Accumulate falling distance.
-        else
-            fall_distance_ = 0.0f; // Reset the baseline while rising.
-    } else if (!wasOnGround && fall_distance_ > 3.0f) {
+        else if (dy > 0.0) {
+            // Rising: shrink toward the apex, clear past it.
+            if ((float)dy >= fall_distance_)
+                fall_distance_ = 0.0f; // Reset the baseline past the apex.
+            else
+                fall_distance_ -= (float)dy;
+        }
+    } else if (!landing_dust_sent_ && fall_distance_ > 3.0f) {
         // Hard-landing dust (vanilla Entity::checkFallDamage): a mob that
         // hits a block after a fall over three blocks throws the ground
         // block's particle burst at its feet. The GROUND_DUST entity event
@@ -272,9 +280,11 @@ void Player::handleMovePlayer(double x, double y, double z, float yaw, float pit
             uint8_t ground = lvl->getBlockId(bx, gy, bz);
             if (ground == 0 && gy > 0)
                 ground = lvl->getBlockId(bx, --gy, bz);
-            if (ground != 0)
+            if (ground != 0) {
                 lvl->broadcastBlockParticles(bx, gy, bz, ground,
                                              lvl->getBlockData(bx, gy, bz));
+                landing_dust_sent_ = true;
+            }
         }
     }
 
