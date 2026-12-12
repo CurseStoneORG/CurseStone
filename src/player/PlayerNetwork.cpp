@@ -349,6 +349,10 @@ static void giveCreativeItem(cursestone::Player* player,
         confirm->itemId = (int16_t)it.id;
         confirm->itemCount = it.count;
         confirm->itemDamage = (int16_t)it.meta;
+        // Catalog entries can carry item NBT (the enchanted books ship
+        // their ench list prebuilt); the confirmation must echo the
+        // exact stack that was handed out.
+        confirm->itemNbt = it.nbt;
     } else {
         confirm->itemId = 0; // Main inventory is full.
     }
