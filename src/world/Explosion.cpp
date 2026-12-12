@@ -33,6 +33,8 @@
 #include "network/protocol/ExplodePacket.h"
 #include "network/protocol/SetEntityMotionPacket.h"
 #include "world/format/Chunk.h"
+#include "world/particle/HugeExplodeParticle.h"
+#include "world/sound/ExplodeSound.h"
 #include "world/World.h"
 #include <cmath>
 #include <cstdlib>
@@ -208,9 +210,6 @@ int Explosion::explode() {
     // renders from.
     int destroyed = 0;
     if (breaks_blocks_) {
-        const int srcX = (int)std::floor(pos_.x);
-        const int srcY = (int)std::floor(pos_.y);
-        const int srcZ = (int)std::floor(pos_.z);
         const int yield = (int)(1.0 / (double)power_ * 100.0);
         for (const BlastCell& c : affected) {
             const uint8_t id = world->getBlockId(c.x, c.y, c.z);
@@ -237,21 +236,30 @@ int Explosion::explode() {
                                       drop.second);
             }
         }
-
-        // ---- The client blast: one ExplodePacket carries the shockwave
-        // plus one record per destroyed cell, so the packet size stays
-        // proportional to the crater and no per-block particle traffic
-        // is needed.
-        auto pk = std::make_shared<network::protocol::ExplodePacket>();
-        pk->x = (float)pos_.x;
-        pk->y = (float)pos_.y;
-        pk->z = (float)pos_.z;
-        pk->radius = power_;
-        pk->records.reserve(affected.size());
-        for (const BlastCell& c : affected)
-            pk->records.push_back({c.x - srcX, c.y - srcY, c.z - srcZ});
-        sendToWorldViewers(world.get(), (int32_t)pos_.x, (int32_t)pos_.z, pk);
     }
+
+    // ---- The client blast (the reference explodeB tail, unconditionally
+    // after the damage pass): one ExplodePacket carries the shockwave plus
+    // one record per destroyed cell, so the packet size stays
+    // proportional to the crater; the huge explode seed particle and the
+    // blast sound ride the level channels at the detonation source right
+    // after it — a no-block-breaking blast still renders and sounds.
+    const int srcX = (int)std::floor(pos_.x);
+    const int srcY = (int)std::floor(pos_.y);
+    const int srcZ = (int)std::floor(pos_.z);
+    auto pk = std::make_shared<network::protocol::ExplodePacket>();
+    pk->x = (float)pos_.x;
+    pk->y = (float)pos_.y;
+    pk->z = (float)pos_.z;
+    pk->radius = power_;
+    pk->records.reserve(affected.size());
+    for (const BlastCell& c : affected)
+        pk->records.push_back({c.x - srcX, c.y - srcY, c.z - srcZ});
+    sendToWorldViewers(world.get(), (int32_t)pos_.x, (int32_t)pos_.z, pk);
+
+    world->addParticle(
+        particle::HugeExplodeParticle(Position(pos_.x, pos_.y, pos_.z, world)));
+    world->addSound(sound::ExplodeSound(Position(pos_.x, pos_.y, pos_.z, world)));
     return destroyed;
 }
 } // namespace cursestone::world
