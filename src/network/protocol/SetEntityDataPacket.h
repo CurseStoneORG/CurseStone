@@ -77,10 +77,16 @@ class CS_API SetEntityDataPacket : public DataPacket {
     // Cleared while the head is submerged without water breathing: on a
     // player body this is what makes the 1.1.x client draw the oxygen bar.
     static constexpr uint8_t FLAG_BIT_BREATHING = 33;
+    // The lit render state of a primed explosive body (TNT): the 1.1.x
+    // client pairs it with PROP_FUSE_LENGTH to pace the white flash.
+    static constexpr uint8_t FLAG_BIT_IGNITED = 10;
 
     // Generic entity properties (the 1.1.x Entity data table).
     static constexpr uint8_t PROP_AIR = 7;    // short, 300 = full
     static constexpr uint8_t PROP_NAMETAG = 4; // string
+    // Ticks left before the body detonates (int). The 1.1.x client reads
+    // it off a primed TNT to time the fuse flash over the last seconds.
+    static constexpr uint8_t PROP_FUSE_LENGTH = 56; // int
     // Nametag visibility is now PROP_FLAGS flag bits 14/15 (always-show /
     // can-show); the old byte property is gone, callers migrate.
     static constexpr uint8_t PROP_SHOW_NAMETAG = 14;

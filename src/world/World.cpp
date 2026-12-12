@@ -6012,6 +6012,20 @@ int64_t World::spawnPrimedTnt(double x, double y, double z, int fuseTicks, doubl
     pk->speedZ = (float)vz;
     pk->yaw = 0.0f;
     pk->pitch = 0.0f;
+    // The reference PrimedTNT spawn metadata: the ignited flag word plus
+    // the fuse length property the client paces the flash animation from.
+    {
+        network::protocol::SetEntityDataPacket::Entry flags;
+        flags.index = network::protocol::SetEntityDataPacket::PROP_FLAGS;
+        flags.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
+        flags.ival = 1ll << network::protocol::SetEntityDataPacket::FLAG_BIT_IGNITED;
+        pk->metadata.push_back(flags);
+        network::protocol::SetEntityDataPacket::Entry fuse;
+        fuse.index = network::protocol::SetEntityDataPacket::PROP_FUSE_LENGTH;
+        fuse.type = network::protocol::SetEntityDataPacket::TYPE_INT;
+        fuse.ival = fuseTicks;
+        pk->metadata.push_back(fuse);
+    }
     sendToChunkViewers(this, (int32_t)std::floor(x) >> 4, (int32_t)std::floor(z) >> 4, pk);
 
     auto body = std::make_unique<PrimedTntEntity>();
@@ -6055,13 +6069,27 @@ void World::tickPrimedTnts(uint64_t) {
         if (chunks_.getChunkIfLoaded(fcx, fcz) == nullptr)
             continue; // Frozen while the chunk is away (the falling-block rule).
 
+        // The reference fuse cadence: the fuse property rides the wire
+        // every 5th tick; the client paces the white flash from it.
+        if (t->fuse % 5 == 0) {
+            auto fd = std::make_shared<network::protocol::SetEntityDataPacket>();
+            fd->eid = t->eid;
+            network::protocol::SetEntityDataPacket::Entry fuse;
+            fuse.index = network::protocol::SetEntityDataPacket::PROP_FUSE_LENGTH;
+            fuse.type = network::protocol::SetEntityDataPacket::TYPE_INT;
+            fuse.ival = t->fuse;
+            fd->entries.push_back(fuse);
+            sendToChunkViewers(this, fcx, fcz, fd);
+        }
+
         // Detonation: the body leaves the wire and the power-4 blast runs
-        // at the feet position, exactly like the reference PrimedTNT.
+        // from the body's mid-height, exactly like the reference
+        // PrimedTNT (height 0.98, so the source sits half a body up).
         if (--t->fuse <= 0) {
             t->taken = true;
             sendRemoveEntity(this, t->eid);
             world::Explosion boom(
-                world::Position(t->x, t->y, t->z, shared_from_this()), 4.0f);
+                world::Position(t->x, t->y + 0.49, t->z, shared_from_this()), 4.0f);
             boom.explode();
             continue;
         }
