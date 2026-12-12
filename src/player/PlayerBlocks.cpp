@@ -207,6 +207,38 @@ static void scatterDropMotion(double& mx, double& my, double& mz) {
     mz = std::cos(angle) * speed;
 }
 
+// Re-streams the chunk(s) holding a chest pair transition to every spawned
+// viewer in range. The chest block actor a client binds from a block
+// update is a DEFAULT actor, and the BlockEntityDataPacket refresh never
+// rebinds the pairx/pairz tags onto it — only the chunk payload binds
+// actors with their full spawn compound (the tile suffix both halves ride,
+// LevelChunk::deserializeBlockEntities in the era client). A pair formed
+// at runtime therefore reaches its clients as one re-sent chunk payload:
+// the grid and the paired compounds land as one unit, the same state a
+// joining client binds from the suffix, and both halves render as one
+// large chest immediately. Breaking the pair re-streams the surviving
+// half's chunk the same way so its compound (pair tags dropped) un-renders
+// the double chest into two singles.
+static void resendChestActorChunks(cursestone::Server* srv, world::World* lvl, int32_t ax,
+                                   int32_t az, int32_t bx, int32_t bz, bool both) {
+    if (!srv || !lvl)
+        return;
+    const std::pair<int32_t, int32_t> first(ax >> 4, az >> 4);
+    const std::pair<int32_t, int32_t> second(bx >> 4, bz >> 4);
+    const bool two = both && first != second;
+    for (auto& viewer : srv->playersSnapshotRef()) {
+        if (!viewer || viewer->isPendingRemoval() || !viewer->spawned())
+            continue;
+        if (viewer->getWorld() != lvl)
+            continue;
+        if (!viewer->canSeeBlock(first.first, first.second))
+            continue;
+        viewer->sendChunk(first.first, first.second);
+        if (two && viewer->canSeeBlock(second.first, second.second))
+            viewer->sendChunk(second.first, second.second);
+    }
+}
+
 void Player::handleBlockBreak(int x, int y, int z) {
     if (!spawned_.load(std::memory_order_relaxed))
         return;
@@ -419,11 +451,6 @@ void Player::handleBlockBreak(int x, int y, int z) {
             }
             if (chestPair) {
                 chestPair->clearPair();
-                // Respawn the surviving half's NBT WITHOUT the pair tags
-                // so every client un-renders the double chest.
-                const auto& pp = chestPair->position();
-                sendBlockEntityData((int32_t)pp.x, (int32_t)pp.y, (int32_t)pp.z, *chestPair,
-                                    nullptr);
             }
             chestTile->clearPair();
             lvl->removeTile(x, y, z);
@@ -431,6 +458,15 @@ void Player::handleBlockBreak(int x, int y, int z) {
             // so the next hydration pass cannot resurrect the chest (and
             // heal its block back) from a save the break never reached.
             lvl->dropResidentTileBlob(x, y, z);
+            if (chestPair) {
+                // Re-stream the surviving half's chunk (see
+                // resendChestActorChunks): the pair tags only rebind from
+                // the chunk payload, so this is what un-renders the double
+                // chest into two singles for every client in range.
+                const auto& pp = chestPair->position();
+                resendChestActorChunks(srv_, lvl, (int32_t)pp.x, (int32_t)pp.z,
+                                       (int32_t)pp.x, (int32_t)pp.z, false);
+            }
         }
     } else if (blockId == block::FURNACE || blockId == block::BURNING_FURNACE ||
                blockId == block::SIGN_POST || blockId == block::WALL_SIGN) {
@@ -1629,33 +1665,38 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
             sendBlockEntityData(placeX, placeY, placeZ, *t, nullptr);
     }
 
-    // Chest tile spawn, also after the placement broadcast: the pair
-    // tags must reach every client AFTER the cell's block update — a
-    // BlockEntityData that outruns the block update hits a client with
-    // no chest actor to refresh, and the two halves render as singles.
-    // The actor-announce block update and the compound therefore ride
-    // the same ordered chunk stream, the delivery every chunk-stream
-    // tile pass uses (World::spawnTileToViewers' viewer contract).
+    // Chest actor binding, after the placement broadcast. A single chest
+    // keeps the light path: the block update auto-creates the client's
+    // actor and the compound refreshes it with the name tags. A PAIRED
+    // chest re-streams the halves' chunk(s) instead (resendChestActorChunks):
+    // the pair tags only rebind from the chunk payload, so that is what
+    // makes the two halves render as one large chest the moment they are
+    // placed together.
     if (placedChest && srv_) {
-        auto announceChest = [&](tile::TileChest& t) {
-            const auto& p = t.position();
-            const int32_t tx = (int32_t)p.x, ty = (int32_t)p.y, tz = (int32_t)p.z;
-            const int32_t cx = tx >> 4, cz = tz >> 4;
-            if (ty < 0 || ty > 255)
-                return;
-            for (auto& viewer : srv_->playersSnapshotRef()) {
-                if (!viewer || viewer->isPendingRemoval() || !viewer->spawned() ||
-                    viewer->getWorld() != lvl)
-                    continue;
-                if (!viewer->canSeeBlock(cx, cz) || !viewer->isChunkLoaded(cx, cz))
-                    continue;
-                viewer->sendTileBlockUpdate(tx, ty, tz);
-                viewer->sendBlockEntityData(tx, ty, tz, t, viewer.get());
-            }
-        };
-        announceChest(*placedChest);
-        if (chestPair)
-            announceChest(*chestPair);
+        if (chestPair) {
+            const auto& pp = placedChest->position();
+            const auto& qp = chestPair->position();
+            resendChestActorChunks(srv_, lvl, (int32_t)pp.x, (int32_t)pp.z,
+                                   (int32_t)qp.x, (int32_t)qp.z, true);
+        } else {
+            auto announceChest = [&](tile::TileChest& t) {
+                const auto& p = t.position();
+                const int32_t tx = (int32_t)p.x, ty = (int32_t)p.y, tz = (int32_t)p.z;
+                const int32_t cx = tx >> 4, cz = tz >> 4;
+                if (ty < 0 || ty > 255)
+                    return;
+                for (auto& viewer : srv_->playersSnapshotRef()) {
+                    if (!viewer || viewer->isPendingRemoval() || !viewer->spawned() ||
+                        viewer->getWorld() != lvl)
+                        continue;
+                    if (!viewer->canSeeBlock(cx, cz) || !viewer->isChunkLoaded(cx, cz))
+                        continue;
+                    viewer->sendTileBlockUpdate(tx, ty, tz);
+                    viewer->sendBlockEntityData(tx, ty, tz, t, viewer.get());
+                }
+            };
+            announceChest(*placedChest);
+        }
     }
 
     lvl->checkFallingSupport(placeX, placeY, placeZ);
