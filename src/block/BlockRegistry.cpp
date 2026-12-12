@@ -208,5 +208,161 @@ void register_all_blocks() {
     Block::registerBlock(std::make_unique<BlockSolidLike>(MELON_BLOCK_ID, "Melon"));
     Block::registerBlock(std::make_unique<BlockSolidLike>(MYCELIUM, "Mycelium"));
     Block::registerBlock(std::make_unique<BlockSolidLike>(WOOD_2, "Log"));
+
+    // Remaining 1.1.x palette blocks the era reference registers: plain
+    // material blocks, decor and light sources with no bespoke server
+    // behavior. Each id the creative catalog carries must resolve to a
+    // real flyweight so placing it hands the client back the exact id
+    // and the light tables mirror the vanilla emission.
+    Block::registerBlock(std::make_unique<BlockEmeraldOre>());
+
+    // Thin decor (walk-through, no support, never replaceable).
+    Block::registerBlock(std::make_unique<BlockThinDecor>(WALL_SIGN, "Wall Sign"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(POWERED_RAIL, "Powered Rail"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(DETECTOR_RAIL, "Detector Rail"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(ACTIVATOR_RAIL, "Activator Rail"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(TRIPWIRE, "Tripwire"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(TRIPWIRE_HOOK, "Tripwire Hook"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(WOODEN_BUTTON, "Wooden Button"));
+    Block::registerBlock(
+        std::make_unique<BlockThinDecor>(WEIGHTED_PRESSURE_PLATE_LIGHT, "Light Weighted Pressure Plate"));
+    Block::registerBlock(
+        std::make_unique<BlockThinDecor>(WEIGHTED_PRESSURE_PLATE_HEAVY, "Heavy Weighted Pressure Plate"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(UNPOWERED_REPEATER, "Unpowered Repeater"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(POWERED_REPEATER, "Powered Repeater"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(PUMPKIN_STEM, "Pumpkin Stem"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(MELON_STEM, "Melon Stem"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(NETHER_WART_BLOCK, "Nether Wart Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(CARROT, "Carrot Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(POTATO, "Potato Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(BEETROOT, "Beetroot Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(CAKE_BLOCK, "Cake Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FLOWER_POT, "Flower Pot Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(SKULL_BLOCK, "Mob Head"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(WHITE_CARPET, "Carpet"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_ID, "Oak Fence Gate"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_SPRUCE, "Spruce Fence Gate"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_BIRCH, "Birch Fence Gate"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_JUNGLE, "Jungle Fence Gate"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_DARK_OAK, "Dark Oak Fence Gate"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_ACACIA, "Acacia Fence Gate"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_NETHER_BRICK, "Nether Brick Fence"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(CHORUS_FLOWER, "Chorus Flower"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(CHORUS_PLANT, "Chorus Plant"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(GRASS_PATH, "Grass Path"));
+
+    // Thin decor that emits light (registry mirrors the level into the
+    // light tables).
+    Block::registerBlock(std::make_unique<BlockThinLight>(REDSTONE_TORCH_ON, "Redstone Torch", 7));
+    Block::registerBlock(std::make_unique<BlockThinLight>(BREWING_STAND, "Brewing Stand", 1));
+    Block::registerBlock(std::make_unique<BlockThinLight>(END_PORTAL, "End Portal", 15));
+    Block::registerBlock(std::make_unique<BlockThinLight>(END_ROD, "End Rod", 14));
+
+    // Full solid blocks (same answers the unknown fallback gives, with
+    // the exact id and name).
+    Block::registerBlock(std::make_unique<BlockSolidLike>(SPONGE_ID, "Sponge"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(LAPIS_BLOCK, "Lapis Lazuli Block"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(DISPENSER, "Dispenser"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(NOTE_BLOCK, "Noteblock"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(STICKY_PISTON, "Sticky Piston"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PISTON_ID, "Piston"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PISTON_HEAD, "Piston Head"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(BURNING_FURNACE, "Burning Furnace"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PUMPKIN_LIT, "Jack o'Lantern"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(BRICK_STAIRS, "Brick Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(STONE_BRICK_STAIRS, "Stone Brick Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(NETHER_BRICK, "Nether Bricks"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(NETHER_BRICK_STAIRS, "Nether Bricks Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(END_STONE, "End Stone"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(END_STONE_BRICKS, "End Stone Bricks"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(DROPPER, "Dropper"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(COCOA_BLOCK, "Cocoa Block"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(SANDSTONE_STAIRS, "Sandstone Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(SPRUCE_WOOD_STAIRS, "Spruce Wood Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(BIRCH_WOOD_STAIRS, "Birch Wood Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(JUNGLE_WOOD_STAIRS, "Jungle Wood Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(ACACIA_WOOD_STAIRS, "Acacia Wood Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(DARK_OAK_WOOD_STAIRS, "Dark Oak Wood Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(COMMAND_BLOCK, "Command Block"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(TRAPPED_CHEST, "Trapped Chest"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(REDSTONE_BLOCK, "Block of Redstone"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(QUARTZ_ORE, "Nether Quartz Ore"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(HOPPER, "Hopper"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(QUARTZ_BLOCK, "Quartz Block"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(QUARTZ_STAIRS, "Quartz Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(DOUBLE_WOODEN_SLAB, "Double Wood Slab"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(WOODEN_SLAB, "Wood Slab"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(CLAY_STAINED, "Stained Clay"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(SLIME_BLOCK, "Slime Block"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PRISMARINE_BLOCK, "Prismarine"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(HAY_BALE, "Hay Bale"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(CLAY_HARDENED, "Hardened Clay"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(COAL_BLOCK, "Coal Block"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PACKED_ICE, "Packed Ice"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(DAYLIGHT_DETECTOR, "Daylight Sensor"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(DAYLIGHT_DETECTOR_INVERTED, "Inverted Daylight Sensor"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(RED_SANDSTONE, "Red Sandstone"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(RED_SANDSTONE_STAIRS, "Red Sandstone Stairs"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(DOUBLE_RED_SANDSTONE_SLAB, "Double Red Sandstone Slab"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(RED_SANDSTONE_SLAB, "Red Sandstone Slab"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PURPUR_BLOCK, "Purpur Block"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PURPUR_STAIRS, "Purpur Stairs"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(SHULKER_BOX, "Shulker Box"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(CONCRETE, "Concrete"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(CONCRETE_POWDER, "Concrete Powder"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(PODZOL, "Podzol"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(STONECUTTER, "Stonecutter"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(NETHER_REACTOR, "Nether Reactor"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(CAULDRON, "Cauldron"));
+
+    // Glazed terracotta family (one id per color on the 1.1.x palette).
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_PURPLE, "Purple Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_WHITE, "White Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_ORANGE, "Orange Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_MAGENTA, "Magenta Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_LIGHT_BLUE, "Light Blue Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_YELLOW, "Yellow Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_LIME, "Lime Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_PINK, "Pink Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_GRAY, "Gray Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_SILVER, "Silver Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_CYAN, "Cyan Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_BLUE, "Blue Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_BROWN, "Brown Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_GREEN, "Green Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_RED, "Red Glazed Terracotta"));
+    Block::registerBlock(
+        std::make_unique<BlockSolidLike>(GLAZED_TERRACOTTA_BLACK, "Black Glazed Terracotta"));
+
+    // Solid blocks carrying their vanilla light emission.
+    Block::registerBlock(std::make_unique<BlockSolidLight>(GLOWING_REDSTONE_ORE, "Glowing Redstone Ore", 9));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(ENCHANTING_TABLE, "Enchanting Table", 7));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(END_PORTAL_FRAME, "End Portal Frame", 1));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(LIT_REDSTONE_LAMP, "Lit Redstone Lamp", 15));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(ENDER_CHEST, "Ender Chest", 7));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(BEACON, "Beacon", 15));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(SEA_LANTERN, "Sea Lantern", 15));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(END_GATEWAY, "End Gateway", 15));
+    Block::registerBlock(std::make_unique<BlockSolidLight>(OBSIDIAN_GLOWING, "Glowing Obsidian", 12));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(INVISIBLE_BEDROCK, "Invisible Bedrock"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(DRAGON_EGG, "Dragon Egg"));
+    Block::registerBlock(std::make_unique<BlockSolidLike>(REDSTONE_LAMP, "Redstone Lamp"));
 }
 } // namespace

@@ -28,7 +28,7 @@ namespace cursestone::block {
 class CS_API BlockEmerald : public BlockSolid {
   public:
     uint8_t id() const override {
-        return 129;
+        return 133;
     }
     std::string name() const override {
         return "Emerald Block";

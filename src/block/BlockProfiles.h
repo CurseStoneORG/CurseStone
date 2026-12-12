@@ -20,7 +20,7 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// BlockProfiles — three behavior profiles for palette ids that real
+// BlockProfiles — behavior profiles for palette ids that real
 // worlds carry but that never got a bespoke flyweight class. The
 // vanilla generator decorates plains and forests with tall grass (31),
 // dead bushes (32), flowers (37/38), mushrooms (39/40) and sugarcane
@@ -40,6 +40,9 @@
 // - BlockSolidLike: a plain full solid block for ids with no special
 //   server behavior. Same answers the generic unknown fallback hands
 //   out; registering just gives the registry the exact id and name.
+// - BlockSolidLight / BlockThinLight: the solid and thin profiles
+//   carrying the vanilla light emission the registry mirrors into the
+//   light tables (sea lantern, lit redstone lamp, end rod, ...).
 #pragma once
 #include "cursestone/CsExport.h"
 #include "Block.h"
@@ -110,5 +113,54 @@ class CS_API BlockSolidLike final : public Block {
   private:
     uint8_t id_;
     const char* name_;
+};
+
+class CS_API BlockSolidLight final : public Block {
+  public:
+    BlockSolidLight(uint8_t id, const char* name, uint8_t level)
+        : id_(id), name_(name), level_(level) {}
+    uint8_t id() const override {
+        return id_;
+    }
+    std::string name() const override {
+        return name_;
+    }
+    uint8_t getLightLevel() const override {
+        return level_;
+    }
+
+  private:
+    uint8_t id_;
+    const char* name_;
+    uint8_t level_;
+};
+
+class CS_API BlockThinLight final : public Block {
+  public:
+    BlockThinLight(uint8_t id, const char* name, uint8_t level)
+        : id_(id), name_(name), level_(level) {}
+    uint8_t id() const override {
+        return id_;
+    }
+    std::string name() const override {
+        return name_;
+    }
+    bool isSolid() const override {
+        return false;
+    }
+    bool isTransparent() const override {
+        return true;
+    }
+    float getHardness() const override {
+        return 0.0f;
+    }
+    uint8_t getLightLevel() const override {
+        return level_;
+    }
+
+  private:
+    uint8_t id_;
+    const char* name_;
+    uint8_t level_;
 };
 } // namespace
