@@ -247,6 +247,12 @@ void register_all_blocks() {
     Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_DARK_OAK, "Dark Oak Fence Gate"));
     Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_GATE_ACACIA, "Acacia Fence Gate"));
     Block::registerBlock(std::make_unique<BlockThinDecor>(FENCE_NETHER_BRICK, "Nether Brick Fence"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(WALL_ID, "Cobblestone Wall"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(SPRUCE_DOOR_BLOCK, "Spruce Door Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(BIRCH_DOOR_BLOCK, "Birch Door Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(JUNGLE_DOOR_BLOCK, "Jungle Door Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(ACACIA_DOOR_BLOCK, "Acacia Door Block"));
+    Block::registerBlock(std::make_unique<BlockThinDecor>(DARK_OAK_DOOR_BLOCK, "Dark Oak Door Block"));
     Block::registerBlock(std::make_unique<BlockThinDecor>(CHORUS_FLOWER, "Chorus Flower"));
     Block::registerBlock(std::make_unique<BlockThinDecor>(CHORUS_PLANT, "Chorus Plant"));
     Block::registerBlock(std::make_unique<BlockThinDecor>(GRASS_PATH, "Grass Path"));
