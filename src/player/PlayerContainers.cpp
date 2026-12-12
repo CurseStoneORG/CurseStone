@@ -25,6 +25,7 @@
 #include "world/Position.h"
 #include "network/protocol/BlockEntityDataPacket.h"
 #include "network/protocol/BlockEventPacket.h"
+#include "network/protocol/LevelSoundEventPacket.h"
 #include "network/protocol/UpdateBlockPacket.h"
 #include "network/protocol/ContainerOpenPacket.h"
 #include "network/protocol/ContainerClosePacket.h"
@@ -52,25 +53,23 @@
 namespace cursestone {
 
 // ============================================================
-// broadcastChestBlockEvent — the chest lid animation + open/close
-// sounds. The 0.15.10 client animates the chest block (and plays the
-// wooden-open/wooden-close sounds locally) ONLY off a BlockEventPacket
-// aimed at the chest's block coordinates, and ONLY for the payload the
-// era reference servers put on the wire (the era reference,
-// the 0.15-era server software):
+// broadcastChestBlockEvent — the chest lid animation. The 1.1 client
+// moves the chest lid ONLY off a BlockEventPacket aimed at the chest's
+// block coordinates carrying the chest-lid event the reference servers
+// put on the wire:
 //   case1 = 1   ALWAYS — the chest-lid event id ("it's always 1 for a
-//               chest", the era reference ChestInventory)
-//   case2 = 2   lid UP   (open animation + open sound)
-//   case2 = 0   lid DOWN (close animation + close sound)
+//               chest", the reference ChestInventory)
+//   case2 = 2   lid UP   (open)
+//   case2 = 0   lid DOWN (close)
 // Anything else is not a chest event and the client drops it — the
 // old (case1 1 open / 0 close) reading sent case2=0 on open, which the
-// client parsed as "zero viewers", so the lid never moved and no sound
-// played. Protocol 84 has no chest sound in its LevelEventPacket
-// vocabulary (sound events 1000-1020): the sound is the client block
-// actor's own reaction to this packet, so nothing else goes out with
-// it. Sent to everyone who tracks the chest's chunk (including the
-// acting player), mirroring how the reference server spreads block
-// events to chunk viewers.
+// client parsed as "zero viewers", so the lid never moved. This packet
+// does NOT carry the open/close sounds: on the 1.1 client the block
+// event moves the lid silently, and the sounds ride the 1.1.x sound
+// event channel instead (SOUND_CHEST_OPEN / SOUND_CHEST_CLOSED, see
+// the open and close paths below). Sent to everyone who tracks the
+// chest's chunk (including the acting player), mirroring how the
+// reference server spreads block events to chunk viewers.
 // ============================================================
 static void broadcastChestBlockEvent(cursestone::Player* actor,
                                      const cursestone::tile::TileChest& chest,
@@ -203,14 +202,18 @@ void Player::openChestAt(int x, int y, int z) {
     }
     sendPacket(content);
 
-    // Lid up + open sound — AFTER the content dump. The era reference
-    // servers queue the lid event behind the open batch (addChunkPacket
-    // flush), so the client binds the window first and processes the
-    // block event last. Vanilla animates both halves of a double chest,
-    // driven by the combined viewer count of the pair: the lid opens
-    // once per open session and stays up while ANY player still holds
-    // either half open.
+    // Lid up AFTER the content dump. The reference servers queue the lid
+    // event behind the open batch (addChunkPacket flush), so the client
+    // binds the window first and processes the block event last. Vanilla
+    // animates both halves of a double chest, driven by the combined
+    // viewer count of the pair: the lid opens once per open session and
+    // stays up while ANY player still holds either half open. The open
+    // sound rides the 1.1.x sound event channel at the half that was
+    // opened — one sound per open session, like the reference
+    // ChestInventory::onOpen.
     if (chest->viewerCount() + (chestPair ? chestPair->viewerCount() : 0) == 1) {
+        lvl->broadcastLevelSoundEvent((float)x + 0.5f, (float)y + 0.5f, (float)z + 0.5f,
+                                      network::protocol::LevelSoundEventPacket::SOUND_CHEST_OPEN);
         broadcastChestBlockEvent(this, *chest, true);
         if (chestPair)
             broadcastChestBlockEvent(this, *chestPair, true);
@@ -308,9 +311,16 @@ void Player::closeOpenChest() {
         // Lid down + close sound, but only for the LAST viewer leaving:
         // with another player still inside, the chest stays visibly open.
         // Vanilla drives both halves of a double chest from the combined
-        // viewer count of the pair.
+        // viewer count of the pair, and the close sound rides the 1.1.x
+        // sound event channel like the open sound.
         auto chestPair = open_chest_->pairTile(getWorld());
         if (open_chest_->viewerCount() + (chestPair ? chestPair->viewerCount() : 0) == 0) {
+            const auto& cp = open_chest_->position();
+            if (getWorld()) {
+                getWorld()->broadcastLevelSoundEvent(
+                    (float)cp.x + 0.5f, (float)cp.y + 0.5f, (float)cp.z + 0.5f,
+                    network::protocol::LevelSoundEventPacket::SOUND_CHEST_CLOSED);
+            }
             broadcastChestBlockEvent(this, *open_chest_, false);
             if (chestPair)
                 broadcastChestBlockEvent(this, *chestPair, false);
