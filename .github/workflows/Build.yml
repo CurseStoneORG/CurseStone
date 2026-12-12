@@ -239,32 +239,36 @@ jobs:
           cp build/linux-arm64-release/CurseStone shipped/
           cp start.sh shipped/
           chmod +x shipped/start.sh shipped/CurseStone
-          LOADER=$(find /usr/aarch64-linux-gnu -name 'ld-linux-aarch64.so.1' | head -1)
+          # Only a real loader file wins: a dangling symlink that find
+          # matches by name would poison both qemu's prefix lookup and
+          # any symlink pinned from it.
+          LOADER=$(find /usr/aarch64-linux-gnu -name 'ld-linux-aarch64.so.1' -type f | head -1)
           if [ -z "$LOADER" ]; then
-            echo "no aarch64 dynamic loader under /usr/aarch64-linux-gnu" >&2
+            echo "no aarch64 loader file under /usr/aarch64-linux-gnu:" >&2
+            ls -la /usr/aarch64-linux-gnu/lib 2>&1 | head -30 >&2
             exit 1
           fi
           INTERP=$(readelf -l shipped/CurseStone | sed -n 's/.*interpreter: \([^]]*\)]/\1/p' | head -1)
-          echo "guest loader: $LOADER | binary interp: ${INTERP:-<none>}"
-          QEMU_ARGS=(qemu-aarch64)
-          if [ -n "$INTERP" ] && [ -e "$INTERP" ]; then
-            # The linker baked a host-visible interpreter path in: qemu
-            # resolves it directly, no sysroot prefix needed.
-            :
-          elif [ -n "$INTERP" ] && [ -e "/usr/aarch64-linux-gnu$INTERP" ]; then
-            QEMU_ARGS+=( -L /usr/aarch64-linux-gnu )
-          else
-            # The cross libc's loader layout moved across glibc releases
-            # (lib/, lib64/, ...); pin the loader the binary's PT_INTERP
-            # expects under the qemu sysroot prefix.
-            INTERP=${INTERP:-/lib/ld-linux-aarch64.so.1}
-            mkdir -p "/usr/aarch64-linux-gnu$(dirname "$INTERP")"
-            ln -sf "$LOADER" "/usr/aarch64-linux-gnu$INTERP"
-            QEMU_ARGS+=( -L /usr/aarch64-linux-gnu )
-          fi
+          INTERP=${INTERP:-/lib/ld-linux-aarch64.so.1}
+          echo "guest loader: $LOADER | binary interp: $INTERP"
+          # Primary: qemu's sysroot prefix resolution.
+          rc=0
           printf 'stop\n' | \
-            (cd shipped && "${QEMU_ARGS[@]}" ./CurseStone)
-          echo "ARM64 monolithic boot completed (qemu-user)"
+            (cd shipped && qemu-aarch64 -L /usr/aarch64-linux-gnu ./CurseStone) || rc=$?
+          if [ $rc -eq 0 ]; then
+            echo "ARM64 monolithic boot completed (qemu-user)"
+            exit 0
+          fi
+          # Fallback: qemu's prefix lookup missed the loader (the cross
+          # libc's layout moves across glibc releases). Expose the loader
+          # at the exact path the interpreter expects on the host and let
+          # the guest loader reach the cross libc through LD_LIBRARY_PATH.
+          echo "qemu prefix boot failed (rc=$rc); pinning the loader on the host path" >&2
+          sudo mkdir -p "$(dirname "$INTERP")"
+          sudo ln -sf "$LOADER" "$INTERP"
+          printf 'stop\n' | \
+            (cd shipped && LD_LIBRARY_PATH=/usr/aarch64-linux-gnu/lib qemu-aarch64 ./CurseStone)
+          echo "ARM64 monolithic boot completed (qemu-user, host-pinned loader)"
 
       - name: Install the SDK package (headers + CMake config)
         run: cmake --install build/linux-arm64-release --prefix sdk-dist/CurseStone-SDK-linux-arm64
