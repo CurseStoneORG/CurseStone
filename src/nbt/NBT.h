@@ -46,14 +46,13 @@ CS_API Tag* read(const uint8_t* data, size_t len, bool little_endian);
 // Serialize a root tag (type byte, name and payload) into `out`,
 // replacing whatever the vector held.
 CS_API void write(const Tag* root, bool little_endian, std::vector<uint8_t>& out);
-// Parse a named root tag in the 1.1.x network flavor: the plain
-// little-endian encoding (u16 name lengths, fixed-width little-endian
-// scalars) block entities and tile spawn compounds use on the 110-113
+// Parse a named root tag in the 1.1.x network flavor: fixed-width
+// little-endian scalars with unsigned-varint name/string lengths — the
+// encoding block entities and tile spawn compounds use on the 110-113
 // wire. Returns nullptr on EOF or parse error.
 CS_API Tag* read_network(const uint8_t* data, size_t len);
-// Serialize a root tag in the 1.1.x network flavor (the plain
-// little-endian encoding block entities and tile spawn compounds use on
-// the 110-113 wire).
+// Serialize a root tag in the 1.1.x network flavor (fixed-width
+// little-endian scalars, unsigned-varint name/string lengths).
 CS_API void write_network(const Tag* root, std::vector<uint8_t>& out);
 
 } // namespace cursestone::nbt

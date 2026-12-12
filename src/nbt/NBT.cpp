@@ -238,6 +238,255 @@ void write_root(mcp_bstream_t* s, const Tag* root, bool le) {
     root->write_payload(s, le);
 }
 
+// ---- 1.1.x network flavor ------------------------------------------------
+// Block entities and tile spawn compounds ride the network NBT flavor on the
+// 110-113 wire: fixed-width little-endian scalars everywhere, with
+// UNSIGNED-VARINT length prefixes on tag names and TAG_String payloads only.
+// List, byte-array and int-array lengths stay fixed-width little-endian —
+// the varint scalar encoding belongs to later protocol generations.
+void write_network_string(mcp_bstream_t* s, const std::string& v) {
+    mcp_bstream_write_var_u32(s, (uint32_t)v.size());
+    if (!v.empty())
+        mcp_bstream_write_bytes(s, v.data(), v.size());
+}
+
+void write_network_payload(mcp_bstream_t* s, const Tag* t);
+
+// One named record: type byte, varint name, payload.
+void write_network_named(mcp_bstream_t* s, const Tag* t) {
+    mcp_bstream_write_u8(s, (uint8_t)t->type);
+    write_network_string(s, t->name);
+    write_network_payload(s, t);
+}
+
+void write_network_payload(mcp_bstream_t* s, const Tag* t) {
+    switch (t->type) {
+    case TAG_BYTE:
+        mcp_bstream_write_i8(s, static_cast<const ByteTag*>(t)->value);
+        break;
+    case TAG_SHORT:
+        mcp_bstream_write_u16_le(
+            s, (uint16_t)static_cast<const ShortTag*>(t)->value);
+        break;
+    case TAG_INT:
+        mcp_bstream_write_u32_le(
+            s, (uint32_t)static_cast<const IntTag*>(t)->value);
+        break;
+    case TAG_LONG:
+        mcp_bstream_write_u64_le(
+            s, (uint64_t)static_cast<const LongTag*>(t)->value);
+        break;
+    case TAG_FLOAT:
+        mcp_bstream_write_f32_le(s, static_cast<const FloatTag*>(t)->value);
+        break;
+    case TAG_DOUBLE:
+        mcp_bstream_write_f64_le(s, static_cast<const DoubleTag*>(t)->value);
+        break;
+    case TAG_BYTE_ARRAY: {
+        const auto& d = static_cast<const ByteArrayTag*>(t)->data;
+        mcp_bstream_write_u32_le(s, (uint32_t)d.size());
+        if (!d.empty())
+            mcp_bstream_write_bytes(s, d.data(), d.size());
+        break;
+    }
+    case TAG_STRING:
+        write_network_string(s, static_cast<const StringTag*>(t)->value);
+        break;
+    case TAG_LIST: {
+        const auto* l = static_cast<const ListTag*>(t);
+        mcp_bstream_write_u8(s, (uint8_t)l->element_type);
+        mcp_bstream_write_u32_le(s, (uint32_t)l->children.size());
+        for (const Tag* c : l->children)
+            write_network_payload(s, c);
+        break;
+    }
+    case TAG_COMPOUND: {
+        const auto* c = static_cast<const CompoundTag*>(t);
+        for (const CompoundEntry& e : c->entries)
+            write_network_named(s, e.tag);
+        mcp_bstream_write_u8(s, (uint8_t)TAG_END);
+        break;
+    }
+    case TAG_INT_ARRAY: {
+        const auto& d = static_cast<const IntArrayTag*>(t)->data;
+        mcp_bstream_write_u32_le(s, (uint32_t)d.size());
+        for (int32_t v : d)
+            mcp_bstream_write_u32_le(s, (uint32_t)v);
+        break;
+    }
+    case TAG_END:
+    default:
+        break;
+    }
+}
+
+// Read a varint-prefixed length + bytes for a name or string value.
+bool read_network_string(mcp_bstream_t* s, std::string& out) {
+    uint32_t len;
+    if (mcp_bstream_read_var_u32(s, &len) != 0)
+        return false;
+    if (mcp_bstream_remaining(s) < len)
+        return false;
+    out.resize(len);
+    if (len && mcp_bstream_read_bytes(s, &out[0], len) != 0)
+        return false;
+    return true;
+}
+
+Tag* read_network_payload_depth(mcp_bstream_t* s, TagType type, int depth) {
+    if (depth > MAX_DEPTH)
+        return nullptr;
+    switch (type) {
+    case TAG_BYTE: {
+        int8_t v;
+        if (mcp_bstream_read_i8(s, &v) != 0)
+            return nullptr;
+        return new ByteTag(v);
+    }
+    case TAG_SHORT: {
+        uint16_t v;
+        if (mcp_bstream_read_u16_le(s, &v) != 0)
+            return nullptr;
+        return new ShortTag((int16_t)v);
+    }
+    case TAG_INT: {
+        uint32_t v;
+        if (mcp_bstream_read_u32_le(s, &v) != 0)
+            return nullptr;
+        return new IntTag((int32_t)v);
+    }
+    case TAG_LONG: {
+        uint64_t v;
+        if (mcp_bstream_read_u64_le(s, &v) != 0)
+            return nullptr;
+        return new LongTag((int64_t)v);
+    }
+    case TAG_FLOAT: {
+        float v;
+        if (mcp_bstream_read_f32_le(s, &v) != 0)
+            return nullptr;
+        return new FloatTag(v);
+    }
+    case TAG_DOUBLE: {
+        double v;
+        if (mcp_bstream_read_f64_le(s, &v) != 0)
+            return nullptr;
+        return new DoubleTag(v);
+    }
+    case TAG_BYTE_ARRAY: {
+        uint32_t len;
+        if (mcp_bstream_read_u32_le(s, &len) != 0)
+            return nullptr;
+        if (mcp_bstream_remaining(s) < len)
+            return nullptr;
+        auto* t = new ByteArrayTag();
+        t->data.resize(len);
+        if (len && mcp_bstream_read_bytes(s, t->data.data(), len) != 0) {
+            delete t;
+            return nullptr;
+        }
+        return t;
+    }
+    case TAG_STRING: {
+        auto* t = new StringTag("");
+        if (!read_network_string(s, t->value)) {
+            delete t;
+            return nullptr;
+        }
+        return t;
+    }
+    case TAG_LIST: {
+        uint8_t et;
+        if (mcp_bstream_read_u8(s, &et) != 0)
+            return nullptr;
+        uint32_t count;
+        if (mcp_bstream_read_u32_le(s, &count) != 0)
+            return nullptr;
+        auto* list = new ListTag((TagType)et);
+        if (et == TAG_END || count == 0)
+            return list;
+        for (uint32_t i = 0; i < count; ++i) {
+            Tag* child = read_network_payload_depth(s, (TagType)et, depth + 1);
+            if (!child || !append(list, child)) {
+                delete child;
+                delete list;
+                return nullptr;
+            }
+        }
+        return list;
+    }
+    case TAG_COMPOUND: {
+        auto* comp = new CompoundTag();
+        while (true) {
+            uint8_t childType;
+            if (mcp_bstream_read_u8(s, &childType) != 0) {
+                delete comp;
+                return nullptr;
+            }
+            if (childType == TAG_END)
+                break;
+            std::string name;
+            if (!read_network_string(s, name)) {
+                delete comp;
+                return nullptr;
+            }
+            Tag* child = read_network_payload_depth(s, (TagType)childType,
+                                                    depth + 1);
+            if (!child) {
+                delete comp;
+                return nullptr;
+            }
+            if (!name.empty())
+                set_name(child, name.data(), name.size());
+            if (!set_moved(comp, std::move(name), child)) {
+                delete child;
+                delete comp;
+                return nullptr;
+            }
+        }
+        return comp;
+    }
+    case TAG_INT_ARRAY: {
+        uint32_t count;
+        if (mcp_bstream_read_u32_le(s, &count) != 0)
+            return nullptr;
+        if (count > mcp_bstream_remaining(s) / sizeof(int32_t))
+            return nullptr;
+        auto* t = new IntArrayTag();
+        t->data.resize(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            uint32_t v;
+            if (mcp_bstream_read_u32_le(s, &v) != 0) {
+                delete t;
+                return nullptr;
+            }
+            t->data[i] = (int32_t)v;
+        }
+        return t;
+    }
+    case TAG_END:
+    default:
+        return nullptr;
+    }
+}
+
+Tag* read_network_root(mcp_bstream_t* s) {
+    uint8_t type;
+    if (mcp_bstream_read_u8(s, &type) != 0)
+        return nullptr;
+    if (type == TAG_END)
+        return new EndTag();
+    std::string name;
+    if (!read_network_string(s, name))
+        return nullptr;
+    Tag* t = read_network_payload_depth(s, (TagType)type, 0);
+    if (!t)
+        return nullptr;
+    if (!name.empty())
+        set_name(t, name.data(), name.size());
+    return t;
+}
+
 } // namespace
 
 Tag* read(const uint8_t* data, size_t len, bool le) {
@@ -269,19 +518,28 @@ void write(const Tag* root, bool le, std::vector<uint8_t>& out) {
     }
 }
 
-
-// ---- 1.1.x network flavor ------------------------------------------------
-// Block entities and tile spawn compounds ride the plain little-endian NBT
-// encoding on the 110-113 wire (u16 name/string lengths, fixed-width
-// little-endian scalars): exactly the bytes the little-endian branch of
-// read()/write() produces. The varint flavor only appears on later
-// protocol generations.
 Tag* read_network(const uint8_t* data, size_t len) {
-    return read(data, len, true);
+    try {
+        mcp_bstream_t s;
+        mcp_bstream_init_read_borrow(&s, data, len);
+        Tag* t = read_network_root(&s);
+        mcp_bstream_free(&s);
+        return t;
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 void write_network(const Tag* root, std::vector<uint8_t>& out) {
-    write(root, true, out);
+    out.clear();
+    try {
+        mcp_bstream_t s;
+        mcp_bstream_attach_vec(&s, &out);
+        write_network_named(&s, root);
+        mcp_bstream_free(&s);
+    } catch (...) {
+        out.clear();
+    }
 }
 
 } // namespace cursestone::nbt
