@@ -34,6 +34,7 @@
 #include <functional>
 #include <initializer_list>
 #include <mutex>
+#include <chrono>
 #include <utility>
 #include "math/Vector3.h"
 #include "physics/Physics.h"
@@ -1283,10 +1284,14 @@ class CS_API World : public std::enable_shared_from_this<World> {
         const World* world = nullptr;
     };
 
-    // Unloads chunks outside every own-world viewer radius, saving dirty
-    // chunks first. At most @p max_chunks chunks per call (0 = unlimited);
-    // MemoryManager passes a budget so an idle world drains over several
-    // GC passes instead of stalling one tick.
+    // Unloads chunks no own-world viewer covers, with the reference
+    // unload discipline: an uncovered chunk first joins the unload queue
+    // and only leaves memory after the 10-second queue stay, at most
+    // @p max_chunks per call (0 = unlimited) inside a wall-time budget.
+    // The stay is the vanilla guarantee that short-lived states survive
+    // their viewers' departure: a primed TNT fuse (~4 s) always outlives
+    // its chunk's queue entry, so a blast never waits for the next
+    // viewer to arrive.
     int unloadDistantChunks(const std::vector<ChunkViewer>& viewers, int32_t margin = 4,
                             size_t max_chunks = 0);
 
@@ -1310,6 +1315,11 @@ class CS_API World : public std::enable_shared_from_this<World> {
 
     // Flushes a chunk's tiles and removes their in-memory registry entries.
     void evictTilesForChunk(int32_t cx, int32_t cz);
+
+    // True when (cx, cz) sits inside the spawn's protection window (the
+    // two-chunk square around the spawn chunk the reference never
+    // unloads, so the world always streams its spawn point).
+    bool isSpawnChunk(int32_t cx, int32_t cz) const;
 
     // Loads tile entities from a chunk's stored NBT data. When
     // @p notifyViewers is true (every caller except the chunk-stream tile
@@ -1414,6 +1424,14 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // Primed TNT bodies indexed by runtime entity ID.
     std::unordered_map<int64_t, std::unique_ptr<PrimedTntEntity>> primed_tnts_;
     mutable std::mutex primed_tnts_mtx_;
+
+    // The reference unload queue: packed chunk key to the moment the
+    // chunk joined the queue. Main-thread only (the eviction sweep's
+    // caller); entries wait out the 10-second stay before the sweep may
+    // unload them, and a chunk that regains viewer coverage stays queued
+    // but unloadable until the entry's turn.
+    std::unordered_map<uint64_t, std::chrono::steady_clock::time_point>
+        chunk_unload_queue_;
 
     // Floating texts indexed by runtime entity ID (the carrier's id).
     // particle::FloatingTextParticle owns the wire state and the viewer

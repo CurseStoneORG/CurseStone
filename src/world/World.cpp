@@ -6731,46 +6731,88 @@ void World::evictTilesForChunk(int32_t cx, int32_t cz) {
     c->dirty = true; // Ensure ChunkManager saves this chunk.
 }
 
+// The spawn protection window: the spawn chunk plus one chunk in every
+// direction — the square the reference keeps permanently loaded so a
+// world always streams its spawn point.
+bool World::isSpawnChunk(int32_t cx, int32_t cz) const {
+    const int32_t scx = (int32_t)std::floor(spawn_.x) >> 4;
+    const int32_t scz = (int32_t)std::floor(spawn_.z) >> 4;
+    return std::abs(cx - scx) <= 1 && std::abs(cz - scz) <= 1;
+}
+
 int World::unloadDistantChunks(const std::vector<ChunkViewer>& viewers, int32_t margin,
                                size_t max_chunks) {
-    auto coords = chunks_.loadedChunkCoords();
+    const auto now = std::chrono::steady_clock::now();
+    auto covered = [&viewers, margin, this](int32_t cx, int32_t cz) {
+        for (auto& v : viewers) {
+            if (v.world && v.world != this)
+                continue; // a viewer of another world protects nothing here
+            const int32_t dist = std::max(std::abs(cx - v.cx), std::abs(cz - v.cz));
+            if (dist <= v.view_radius + margin)
+                return true;
+        }
+        return false;
+    };
+    auto packed = [](int32_t cx, int32_t cz) {
+        return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz;
+    };
+
+    // Queue pass: a loaded chunk no viewer covers joins the queue once
+    // (the queued moment is the first uncovered pass; the entry is never
+    // refreshed while it stays queued) and spawn chunks never queue.
+    for (auto& [cx, cz] : chunks_.loadedChunkCoords()) {
+        if (covered(cx, cz) || isSpawnChunk(cx, cz))
+            continue;
+        chunk_unload_queue_.emplace(packed(cx, cz), now);
+    }
+
+    // Drain pass: entries past the 10-second stay unload here, bounded by
+    // the chunk count AND a wall-time budget (a sweep that saves dirty
+    // chunks inline pays real I/O per chunk; the time cap keeps the worst
+    // sweep inside one tick's budget). A chunk a viewer covers again and
+    // a chunk whose unload event cancels both stay queued.
     int unloaded = 0;
-    // Two caps per sweep, the reference unload discipline: the chunk count
-    // AND a wall-time budget. A sweep that saves dirty chunks inline pays
-    // real I/O per chunk; the time cap keeps the worst sweep inside one
-    // tick's budget no matter how far the writer has fallen behind.
-    const auto sweep_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
-    for (auto& [cx, cz] : coords) {
+    const auto sweep_deadline = now + std::chrono::milliseconds(50);
+    for (auto it = chunk_unload_queue_.begin(); it != chunk_unload_queue_.end();) {
         if (max_chunks != 0 && (size_t)unloaded >= max_chunks)
             break;
         if (std::chrono::steady_clock::now() >= sweep_deadline)
             break;
-        bool needed = false;
-        for (auto& v : viewers) {
-            if (v.world && v.world != this)
-                continue; // a viewer of another world protects nothing here
-            int32_t dx = cx - v.cx, dz = cz - v.cz;
-            int32_t dist = std::max(std::abs(dx), std::abs(dz));
-            if (dist <= v.view_radius + margin) {
-                needed = true;
-                break;
-            }
-        }
-        if (needed)
+        if (now - it->second < std::chrono::seconds(10)) {
+            ++it;
             continue;
+        }
+        const int32_t cx = (int32_t)(uint32_t)(it->first >> 32);
+        const int32_t cz = (int32_t)(uint32_t)(it->first & 0xFFFFFFFFu);
+        if (chunks_.getChunkIfLoaded(cx, cz) == nullptr) {
+            // Gone through another path (world save, forced flush); the
+            // entry has nothing left to unload.
+            it = chunk_unload_queue_.erase(it);
+            continue;
+        }
+        if (covered(cx, cz)) {
+            ++it;
+            continue;
+        }
 
         // Cancellable eviction (F4): cancelling keeps the chunk
         // resident this sweep; nothing was flushed yet.
         {
             event::world::ChunkUnloadEvent uev(this, cx, cz);
             event::EventManager::get().call(uev);
-            if (uev.isCancelled())
+            if (uev.isCancelled()) {
+                ++it;
                 continue;
+            }
         }
         evictTilesForChunk(cx, cz); // Flush and remove tiles before unloading the chunk.
         evictMobsForChunk(cx, cz);  // Flush mob bodies into the chunk, then drop the records.
-        if (chunks_.unloadChunk(cx, cz, /*save=*/true))
+        if (chunks_.unloadChunk(cx, cz, /*save=*/true)) {
+            it = chunk_unload_queue_.erase(it);
             ++unloaded;
+        } else {
+            ++it;
+        }
     }
     return unloaded;
 }
