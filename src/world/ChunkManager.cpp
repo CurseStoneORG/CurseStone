@@ -238,6 +238,20 @@ mcp_chunk_t* ChunkManager::getChunkOrRequestAsync(int32_t x, int32_t z,
         const auto t0 = SteadyClock::now();
         std::lock_guard<std::mutex> lk(pending_mtx_);
         noteLockWait(pending_lock_, t0);
+        // The budget bounds the pipeline's in-flight work too, not just the
+        // resident map: every pending request pins a fully generated chunk
+        // while the populate gate re-queues its step for a lower-ranked
+        // window dependency (up to the 20s wall budget), so a chunk storm
+        // parks thousands of chunks OUTSIDE the resident map — a hold the
+        // resident count alone never sees, and the piece that actually ran
+        // the resident set into gigabytes during fast exploration. Counting
+        // both against one budget keeps the hold bounded with the same
+        // degradation as the resident ceiling: the caller sees nullptr and
+        // the client's chunk streaming retries next tick.
+        if (MemoryManager::get().residentChunkCap() != 0 &&
+            count_.load(std::memory_order_relaxed) + pending_.size() >=
+                MemoryManager::get().residentChunkCap())
+            return nullptr;
         if (pending_.count(key))
             return nullptr; // already in flight
         pending_.insert(key);
