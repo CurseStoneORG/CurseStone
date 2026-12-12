@@ -1537,25 +1537,17 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
     // Register the chest block entity immediately (like vanilla, the
     // block actor exists as soon as the block does) and try to pair it
     // with an adjacent single chest — two chests placed together become
-    // one vanilla double chest.
+    // one vanilla double chest. The tile compounds go out after the
+    // placement broadcast below (see the chest spawn there): the pair
+    // tags (pairx/pairz) must ride behind the cell's block update for
+    // the client to render both halves as one large chest.
+    std::shared_ptr<tile::TileChest> placedChest, chestPair;
     if (placedBlockId == block::CHEST) {
-        auto placedChest = std::make_shared<tile::TileChest>(
+        placedChest = std::make_shared<tile::TileChest>(
             cursestone::world::Position((double)placeX, (double)placeY, (double)placeZ));
         lvl->setTile(placeX, placeY, placeZ, placedChest);
-        auto pair = tryPairPlacedChest(srv_, lvl, placeX, placeY, placeZ, placedChest,
+        chestPair = tryPairPlacedChest(srv_, lvl, placeX, placeY, placeZ, placedChest,
                                        placedBlockData);
-        // The chest block actor exists only once the client holds the
-        // tile's BlockEntityDataPacket — an UpdateBlockPacket alone leaves
-        // the client drawing air where the chest is (the classic
-        // "invisible chest"). Spawn the tile to every viewer right after
-        // registration, exactly like the sign below; a paired half gets
-        // its own packet with the pair tags (pairx/pairz) so both blocks
-        // render as one large chest immediately.
-        sendBlockEntityData(placeX, placeY, placeZ, *placedChest, nullptr);
-        if (pair) {
-            const auto& pp = pair->position();
-            sendBlockEntityData((int32_t)pp.x, (int32_t)pp.y, (int32_t)pp.z, *pair, nullptr);
-        }
     }
 
     // Update neighboring redstone components.
@@ -1635,6 +1627,35 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
         auto t = lvl->getTile(placeX, placeY, placeZ);
         if (t)
             sendBlockEntityData(placeX, placeY, placeZ, *t, nullptr);
+    }
+
+    // Chest tile spawn, also after the placement broadcast: the pair
+    // tags must reach every client AFTER the cell's block update — a
+    // BlockEntityData that outruns the block update hits a client with
+    // no chest actor to refresh, and the two halves render as singles.
+    // The actor-announce block update and the compound therefore ride
+    // the same ordered chunk stream, the delivery every chunk-stream
+    // tile pass uses (World::spawnTileToViewers' viewer contract).
+    if (placedChest && srv_) {
+        auto announceChest = [&](tile::TileChest& t) {
+            const auto& p = t.position();
+            const int32_t tx = (int32_t)p.x, ty = (int32_t)p.y, tz = (int32_t)p.z;
+            const int32_t cx = tx >> 4, cz = tz >> 4;
+            if (ty < 0 || ty > 255)
+                return;
+            for (auto& viewer : srv_->playersSnapshotRef()) {
+                if (!viewer || viewer->isPendingRemoval() || !viewer->spawned() ||
+                    viewer->getWorld() != lvl)
+                    continue;
+                if (!viewer->canSeeBlock(cx, cz) || !viewer->isChunkLoaded(cx, cz))
+                    continue;
+                viewer->sendTileBlockUpdate(tx, ty, tz);
+                viewer->sendBlockEntityData(tx, ty, tz, t, viewer.get());
+            }
+        };
+        announceChest(*placedChest);
+        if (chestPair)
+            announceChest(*chestPair);
     }
 
     lvl->checkFallingSupport(placeX, placeY, placeZ);
