@@ -31,7 +31,7 @@
 #include "item/ItemIds.h"
 #include "item/Item.h"
 #include "network/protocol/AddEntityPacket.h"
-#include "network/protocol/LevelEventPacket.h"
+#include "network/protocol/LevelSoundEventPacket.h"
 #include "network/protocol/MobEquipmentPacket.h"
 #include "network/protocol/SetEntityDataPacket.h"
 #include "network/protocol/SetEntityMotionPacket.h"
@@ -659,20 +659,11 @@ void Player::releaseBow() {
             other->sendPacket(motion);
     }
 
-    // Broadcast the arrow launch sound.
-    auto snd = std::make_shared<network::protocol::LevelEventPacket>();
-    snd->evid = network::protocol::LevelEventPacket::EVENT_SOUND_SHOOT;
-    snd->x = (float)pos_.x;
-    snd->y = (float)(pos_.y + kEyeHeight);
-    snd->z = (float)pos_.z;
-    snd->data = 0;
-    for (auto& other : srv_->playersSnapshotRef()) {
-        if (!other || !other->spawned())
-            continue;
-        if (other->getWorld() != lvl)
-            continue;
-        other->sendPacket(snd);
-    }
+    // Broadcast the arrow launch sound on the 1.1.x sound event channel:
+    // the client plays the release only off LevelSoundEventPacket, the
+    // 0.15-era LevelEvent sound vocabulary no longer triggers it.
+    lvl->broadcastLevelSoundEvent((float)pos_.x, (float)(pos_.y + kEyeHeight), (float)pos_.z,
+                                  network::protocol::LevelSoundEventPacket::SOUND_BOW);
 
     // Register the arrow for server-side physics.
     world::ArrowEntity a;
