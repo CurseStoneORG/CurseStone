@@ -35,6 +35,7 @@
 #include "defaults/OpCommand.h"
 #include "defaults/DeopCommand.h"
 #include "defaults/TimeCommand.h"
+#include "defaults/SeedCommand.h"
 #include "defaults/WeatherCommand.h"
 #include "defaults/SaveCommand.h"
 #include "defaults/WorkbenchCommand.h"
@@ -59,6 +60,7 @@ void registerDefaultCommands(CommandMap& map) {
     map.registerCommand(std::make_unique<OpCommand>());
     map.registerCommand(std::make_unique<DeopCommand>());
     map.registerCommand(std::make_unique<TimeCommand>());
+    map.registerCommand(std::make_unique<SeedCommand>());
     map.registerCommand(std::make_unique<WeatherCommand>());
     map.registerCommand(std::make_unique<SaveCommand>());
     map.registerCommand(std::make_unique<WorkbenchCommand>());
