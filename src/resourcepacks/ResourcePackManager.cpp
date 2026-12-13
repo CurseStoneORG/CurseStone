@@ -25,8 +25,7 @@
 
 #include "utils/Config.h"
 #include "utils/MainLogger.hpp"
-
-#include <sys/stat.h>
+#include "utils/PlatformCompat.h"
 
 #include <cctype>
 #include <cstring>
