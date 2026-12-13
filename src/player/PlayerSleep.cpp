@@ -23,6 +23,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "Player.h"
 #include "Server.h"
+#include "block/BlockIds.h"
 #include "world/World.h"
 #include "nbt/tag/CompoundTag.h"
 #include "network/protocol/SetEntityDataPacket.h"
@@ -36,36 +37,38 @@ namespace cursestone {
 
 using network::protocol::SetEntityDataPacket;
 
-// Sends sleep metadata to the player and nearby viewers.
-// Runtime ID and entity ID 0 are both sent for client compatibility.
+// Sends the sleep state the way the 1.1.x reference server does: one
+// single-entry SetEntityDataPacket per property — the bed position (key 29)
+// first, the sleep flag byte (key 27) second — both addressed with the
+// player's runtime id and delivered to the player itself plus every other
+// viewer in the same world.
 static void broadcastSleepMetadata(Player* self, bool sleeping, int bx, int by, int bz) {
     if (!self || !self->server())
         return;
 
-    auto build = [&](int64_t eid) {
-        auto pk = std::make_shared<SetEntityDataPacket>();
-        pk->eid = eid;
+    SetEntityDataPacket::Entry bedPos;
+    bedPos.index = SetEntityDataPacket::PROP_PLAYER_BED_POSITION;
+    bedPos.type = SetEntityDataPacket::TYPE_POS;
+    bedPos.px = bx;
+    bedPos.py = by;
+    bedPos.pz = bz;
 
-        SetEntityDataPacket::Entry bedPos;
-        bedPos.index = SetEntityDataPacket::PROP_PLAYER_BED_POSITION;
-        bedPos.type = SetEntityDataPacket::TYPE_POS;
-        bedPos.px = bx;
-        bedPos.py = by;
-        bedPos.pz = bz;
-        pk->entries.push_back(bedPos);
+    SetEntityDataPacket::Entry flags;
+    flags.index = SetEntityDataPacket::PROP_PLAYER_FLAGS;
+    flags.type = SetEntityDataPacket::TYPE_BYTE;
+    flags.ival = sleeping ? SetEntityDataPacket::PLAYER_FLAG_SLEEP : 0;
 
-        SetEntityDataPacket::Entry flags;
-        flags.index = SetEntityDataPacket::PROP_PLAYER_FLAGS;
-        flags.type = SetEntityDataPacket::TYPE_BYTE;
-        flags.ival = sleeping ? SetEntityDataPacket::PLAYER_FLAG_SLEEP : 0;
-        pk->entries.push_back(flags);
-        return pk;
-    };
+    auto bedPk = std::make_shared<SetEntityDataPacket>();
+    bedPk->eid = self->runtimeId();
+    bedPk->entries.push_back(bedPos);
 
-    self->sendPacket(build(self->runtimeId()));
-    self->sendPacket(build(0));
+    auto flagPk = std::make_shared<SetEntityDataPacket>();
+    flagPk->eid = self->runtimeId();
+    flagPk->entries.push_back(flags);
 
-    auto viewerPk = build(self->runtimeId());
+    self->sendPacket(bedPk);
+    self->sendPacket(flagPk);
+
     for (auto& other : self->server()->playersSnapshotRef()) {
         if (!other || other.get() == self)
             continue;
@@ -75,7 +78,34 @@ static void broadcastSleepMetadata(Player* self, bool sleeping, int bx, int by, 
             continue;
         if (other->getWorld() != self->getWorld())
             continue;
-        other->sendPacket(viewerPk);
+        other->sendPacket(bedPk);
+        other->sendPacket(flagPk);
+    }
+}
+
+// Flips the bed-occupied bit (0x04) on the half at (bx,by,bz) and on the
+// same-facing half standing next to it, the reference Bed::setOccupied()
+// write. Nothing is written when the bit already matches, so the broken-bed
+// and already-cleared paths stay packet-free.
+static void setBedOccupied(world::World* lvl, int bx, int by, int bz, bool occupied) {
+    if (!lvl)
+        return;
+    static const int dx4[4] = {0, 0, -1, 1}; // North, south, west, east.
+    static const int dz4[4] = {-1, 1, 0, 0};
+    const uint8_t facing = lvl->getBlockData(bx, by, bz) & 0x03;
+    for (int i = -1; i < 4; ++i) {
+        const int x = i < 0 ? bx : bx + dx4[i];
+        const int z = i < 0 ? bz : bz + dz4[i];
+        if (lvl->getBlockId(x, by, z) != block::BED_BLOCK)
+            continue;
+        if (i >= 0 && (lvl->getBlockData(x, by, z) & 0x03) != facing)
+            continue; // A differently faced bed standing next to this one.
+        const uint8_t meta = lvl->getBlockData(x, by, z);
+        const uint8_t next = occupied ? (uint8_t)(meta | 0x04) : (uint8_t)(meta & ~0x04);
+        if (next == meta)
+            continue;
+        lvl->setBlock(x, by, z, block::BED_BLOCK, next);
+        lvl->broadcastBlockUpdate(x, by, z);
     }
 }
 
@@ -118,6 +148,10 @@ bool Player::sleepOn(int bx, int by, int bz) {
     sleep_y_ = by;
     sleep_z_ = bz;
 
+    // Mark both halves occupied before the sleep state goes out, the
+    // reference Bed::onActivate() order.
+    setBedOccupied(getWorld(), bx, by, bz, true);
+
     broadcastSleepMetadata(this, true, bx, by, bz);
 
     // Set the personal spawn point if bed spawning is enabled.
@@ -145,6 +179,10 @@ void Player::stopSleep() {
                                                                               sleep_y_, sleep_z_);
 
     sleeping_ = false;
+
+    // Release the occupied state of the bed halves first, the reference
+    // stopSleep() order.
+    setBedOccupied(getWorld(), sleep_x_, sleep_y_, sleep_z_, false);
 
     // Clear the bed position and sleep flag.
     broadcastSleepMetadata(this, false, 0, 0, 0);
