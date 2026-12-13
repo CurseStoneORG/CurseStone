@@ -191,13 +191,12 @@ void Player::stopSleep() {
     if (World* lvl = getWorld())
         lvl->setSleepTicks(0);
 
-    // Send the wake-up animation to the player.
-    for (int64_t eid : {(int64_t)runtimeId(), (int64_t)0}) {
-        auto anim = std::make_shared<network::protocol::AnimatePacket>();
-        anim->eid = eid;
-        anim->action = network::protocol::ANIMATE_ACTION_WAKE_UP;
-        sendPacket(anim);
-    }
+    // One wake-up animation addressed with the player's runtime id, the
+    // reference stopSleep() write (no legacy eid-0 duplicate).
+    auto anim = std::make_shared<network::protocol::AnimatePacket>();
+    anim->eid = runtimeId();
+    anim->action = network::protocol::ANIMATE_ACTION_WAKE_UP;
+    sendPacket(anim);
 
     if (srv_ && srv_->debugMode()) {
         utils::MainLogger::get().info("[SLEEP] " + cfg_.username + " stopped sleeping");
