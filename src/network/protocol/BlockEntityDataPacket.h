@@ -25,18 +25,10 @@
 // (when leaving the text screen). The server also uses it to
 // re-sync the tile.
 //
-// Wire format (MCPE 1.1.x, id 0x38) — the era client's read takes the
-// position as three fixed big-endian int32s (RakNet BitStream 32-bit
-// reads with byte reversal) and parses the compound from the following
-// bytes via NbtIo::read:
-//   [Int32 BE] x, y, z   // block position, three fixed ints
-//   [rest]     namedtag  // network-flavor NBT of the block entity,
-//                        // rides until end-of-packet (no length prefix)
-//
-// The client handler looks the block actor up at the parsed position
-// (BlockSource::getBlockEntity) and drops the packet when none is found
-// there, so any other coordinate encoding silently discards every
-// compound — the pairx/pairz tags that pair double chests never load.
+// Wire format (MCPE 1.1.x, id 0x38):
+//   [BlockCoords] x, y, z  (zigzag x, unsigned y, zigzag z)
+//   [rest]      namedtag   // little-endian NBT tree of the block entity,
+//                          // rides until end-of-packet (no length prefix)
 #pragma once
 #include "cursestone/CsExport.h"
 

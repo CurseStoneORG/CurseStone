@@ -32,11 +32,8 @@ void ContainerOpenPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
     w.writeU8(windowid);
     w.writeU8(type);
-    w.writeI16BE(slots);
-    w.writeI32BE(x);
-    w.writeI32BE(y);
-    w.writeI32BE(z);
-    w.writeI64BE(entityId);
+    w.writeBlockCoords(x, y, z);
+    w.writeVarI64(entityId);
 }
 
 bool ContainerOpenPacket::decode(const uint8_t* data, size_t len) {
@@ -45,15 +42,9 @@ bool ContainerOpenPacket::decode(const uint8_t* data, size_t len) {
         return false;
     if (!r.readU8(type))
         return false;
-    if (!r.readI16BE(slots))
+    if (!r.readBlockCoords(x, y, z))
         return false;
-    if (!r.readI32BE(x))
-        return false;
-    if (!r.readI32BE(y))
-        return false;
-    if (!r.readI32BE(z))
-        return false;
-    return r.readI64BE(entityId);
+    return r.readVarI64(entityId);
 }
 
 } // namespace cursestone::network::protocol

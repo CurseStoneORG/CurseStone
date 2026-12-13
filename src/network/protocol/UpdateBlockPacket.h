@@ -23,20 +23,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // UpdateBlockPacket.h — server→client block change broadcast.
 //
-// Wire format (MCPE 1.1.x, id 0x16) — one record per packet. The era
-// client's read (UpdateBlockPacket::read, RakNet BitStream 32-bit reads
-// with byte reversal) takes the position as two fixed big-endian int32s
-// followed by a byte-height, so the record keeps the legacy shape:
-//   [Int32 BE] x
-//   [Int32 BE] z
-//   [Byte    ] y
-//   [Byte    ] blockId
-//   [Byte    ] (flags << 4) | blockData   <-- ONE byte
+// Wire format (MCPE 1.1.x, id 0x16) — one record per packet:
+//   [BlockCoords     ] x, y, z  (zigzag x, unsigned y, zigzag z)
+//   [Unsigned VarInt ] blockId
+//   [Unsigned VarInt ] (flags << 4) | blockData   <-- ONE varint
 //
-// *** flags AND blockData share the low byte (flags in the HIGH
+// *** flags AND blockData still share the low byte (flags in the HIGH
 // nibble, block data in the LOW nibble) — same packing as protocol 84,
-// unchanged by the 1.1.x migration: the client's only parse path for
-// this packet is the fixed-int one. ***
+// now carried in an unsigned varint. ***
 //
 // Flag values follow the era reference, which uses FLAG_ALL_PRIORITY
 // (0x0B) for both useBreakOn (Level) and block placement (Level).
