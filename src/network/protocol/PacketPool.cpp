@@ -103,6 +103,7 @@
 #include "ClientboundMapItemDataPacket.h"
 #include "ResourcePackChunkDataPacket.h"
 #include "ResourcePackChunkRequestPacket.h"
+#include "ResourcePackDataInfoPacket.h"
 #include "UpdateEquipPacket.h"
 #include "UpdateTradePacket.h"
 
@@ -261,6 +262,8 @@ std::unique_ptr<DataPacket> PacketPool::create(uint8_t pid) const {
         return std::make_unique<ResourcePackChunkDataPacket>();
     case RESOURCE_PACK_CHUNK_REQUEST_PACKET:
         return std::make_unique<ResourcePackChunkRequestPacket>();
+    case RESOURCE_PACK_DATA_INFO_PACKET:
+        return std::make_unique<ResourcePackDataInfoPacket>();
     case TRANSFER_PACKET:
         return std::make_unique<TransferPacket>();
     case STOP_SOUND_PACKET:

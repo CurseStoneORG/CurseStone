@@ -49,6 +49,10 @@
 #include "network/protocol/ResourcePacksInfoPacket.h"
 #include "network/protocol/ResourcePackStackPacket.h"
 #include "network/protocol/ResourcePackClientResponsePacket.h"
+#include "network/protocol/ResourcePackDataInfoPacket.h"
+#include "network/protocol/ResourcePackChunkDataPacket.h"
+#include "network/protocol/ResourcePackChunkRequestPacket.h"
+#include "resourcepacks/ResourcePackManager.h"
 #include "network/protocol/LevelSoundEventPacket.h"
 #include "network/protocol/AvailableCommandsPacket.h"
 #include "network/protocol/CommandStepPacket.h"
@@ -517,12 +521,24 @@ void Player::handleLogin(network::protocol::LoginPacket& pk) {
     // The 1.1.x client blocks on the resource pack announcement before it
     // accepts any world content; the session stays parked here until the
     // client answers ResourcePackClientResponsePacket (handled in
-    // handleResourcePackClientResponse). This server ships no packs, so
-    // the exchange collapses to info -> HAVE_ALL_PACKS -> stack ->
-    // COMPLETED -> completeLoginSequence().
+    // handleResourcePackClientResponse). The exchange walks info ->
+    // (DataInfo/ChunkData download legs when the client lacks a pack) ->
+    // HAVE_ALL_PACKS -> stack -> COMPLETED -> completeLoginSequence().
     auto rpi = std::make_shared<network::protocol::ResourcePacksInfoPacket>();
-    rpi->mustAccept = false;
+    if (srv_) {
+        if (auto* rpm = srv_->resourcePackManager()) {
+            rpi->mustAccept = rpm->resourcePacksRequired();
+            for (const auto& pack : rpm->getResourceStack()) {
+                network::protocol::ResourcePacksInfoPacket::Entry e;
+                e.packId = pack->packId();
+                e.version = pack->version();
+                e.sizeBytes = pack->sizeBytes();
+                rpi->resourcePackEntries.push_back(std::move(e));
+            }
+        }
+    }
     sendPacket(rpi, true);
+    pack_info_sent_ = true;
 }
 
 // The second half of the login: everything from StartGame to the first
@@ -627,20 +643,60 @@ void Player::completeLoginSequence() {
     sendChunksAroundSpawn();
 }
 
-// Drives the resource pack handshake: HAVE_ALL_PACKS asks for the stack,
-// COMPLETED releases the play sequence, REFUSED ends the session.
+// Drives the resource pack handshake in the era reference order: REFUSED
+// ends the session, SEND_PACKS opens one DataInfo leg per requested uuid,
+// HAVE_ALL_PACKS gets the stack, COMPLETED releases the play sequence.
 void Player::handleResourcePackClientResponse(
     network::protocol::ResourcePackClientResponsePacket& pk) {
     using RPR = network::protocol::ResourcePackClientResponsePacket;
+    if (!pack_info_sent_)
+        return;
+    auto* rpm = srv_ ? srv_->resourcePackManager() : nullptr;
     switch (pk.status) {
+    case RPR::STATUS_SEND_PACKS: {
+        if (pack_data_sent_ || !rpm)
+            break;
+        pack_data_sent_ = true;
+        for (const auto& uuid : pk.packEntries) {
+            auto pack = rpm->getPackById(uuid);
+            if (!pack) {
+                // The client asked for a pack the server cannot serve.
+                kick("disconnectionScreen.unavailableResourcePack");
+                return;
+            }
+            auto di = std::make_shared<network::protocol::ResourcePackDataInfoPacket>();
+            di->packId = pack->packId();
+            di->maxChunkSize = (uint32_t)resourcepacks::ResourcePack::STREAM_CHUNK_BYTES;
+            di->chunkCount = pack->chunkCount();
+            di->compressedPackSize = (uint64_t)pack->sizeBytes();
+            di->sha256 = pack->sha256();
+            sendPacket(di, true);
+        }
+        break;
+    }
     case RPR::STATUS_HAVE_ALL_PACKS: {
+        if (pack_stack_sent_)
+            break;
+        pack_stack_sent_ = true;
         auto stack = std::make_shared<network::protocol::ResourcePackStackPacket>();
+        // The stack stays non-forcing: a forced stack makes the client
+        // drop its own locally selected packs, an effect the info leg
+        // already covers.
         stack->mustAccept = false;
+        if (rpm) {
+            for (const auto& pack : rpm->getResourceStack()) {
+                network::protocol::ResourcePackStackPacket::Entry e;
+                e.packId = pack->packId();
+                e.version = pack->version();
+                stack->resourcePackStack.push_back(std::move(e));
+            }
+        }
         sendPacket(stack, true);
         break;
     }
     case RPR::STATUS_COMPLETED:
-        completeLoginSequence();
+        if (pack_stack_sent_)
+            completeLoginSequence();
         break;
     case RPR::STATUS_REFUSED:
         kick("disconnectionScreen.refusedResourcePack");
@@ -648,6 +704,30 @@ void Player::handleResourcePackClientResponse(
     default:
         break;
     }
+}
+
+// Answers one slice of the pack download stream; the client keeps asking
+// until its reassembled copy matches the digest the DataInfo leg
+// announced.
+void Player::handleResourcePackChunkRequest(
+    network::protocol::ResourcePackChunkRequestPacket& pk) {
+    if (!pack_info_sent_)
+        return;
+    auto* rpm = srv_ ? srv_->resourcePackManager() : nullptr;
+    auto pack = rpm ? rpm->getPackById(pk.packId) : nullptr;
+    if (!pack || pk.chunkIndex >= pack->chunkCount()) {
+        kick("disconnectionScreen.resourcePack");
+        return;
+    }
+
+    const int64_t offset =
+        (int64_t)pk.chunkIndex * (int64_t)resourcepacks::ResourcePack::STREAM_CHUNK_BYTES;
+    auto cd = std::make_shared<network::protocol::ResourcePackChunkDataPacket>();
+    cd->packId = pack->packId();
+    cd->chunkIndex = pk.chunkIndex;
+    cd->progress = offset;
+    cd->data = pack->readChunk(offset, resourcepacks::ResourcePack::STREAM_CHUNK_BYTES);
+    sendPacket(cd, true);
 }
 
 // Walks a JSON document and appends every scalar value to @p out. The

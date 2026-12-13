@@ -56,6 +56,7 @@
 #include "network/protocol/ItemFrameDropItemPacket.h"
 #include "network/protocol/AdventureSettingsPacket.h"
 #include "network/protocol/ResourcePackClientResponsePacket.h"
+#include "network/protocol/ResourcePackChunkRequestPacket.h"
 #include "network/protocol/LevelSoundEventPacket.h"
 #include "network/protocol/CommandStepPacket.h"
 #include "tile/TileChest.h"
@@ -877,6 +878,13 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
             // Second leg of the 1.1.x login: the client acknowledges the pack stack.
             if (auto* rp = dynamic_cast<network::protocol::ResourcePackClientResponsePacket*>(&p)) {
                 handleResourcePackClientResponse(*rp);
+            }
+            break;
+        case network::protocol::RESOURCE_PACK_CHUNK_REQUEST_PACKET:
+            // Download leg of the 1.1.x login: slice answers keep the client's
+            // pack import running.
+            if (auto* cr = dynamic_cast<network::protocol::ResourcePackChunkRequestPacket*>(&p)) {
+                handleResourcePackChunkRequest(*cr);
             }
             break;
         case network::protocol::COMMAND_STEP_PACKET:

@@ -63,6 +63,7 @@ class CS_API LoginPacket;
 class CS_API DropItemPacket;
 class CS_API BlockEntityDataPacket;
 class CS_API ResourcePackClientResponsePacket;
+class CS_API ResourcePackChunkRequestPacket;
 class CS_API CommandStepPacket;
 class CS_API LevelSoundEventPacket;
 // Forward-declared: the violation record only appears by reference in the
@@ -225,6 +226,7 @@ class CS_API Player : public IPlayer,
     void handleClientLost(const std::string& reason);
     void handleLogin(network::protocol::LoginPacket& p);
     void handleResourcePackClientResponse(network::protocol::ResourcePackClientResponsePacket& p);
+    void handleResourcePackChunkRequest(network::protocol::ResourcePackChunkRequestPacket& p);
     void handleCommandStep(network::protocol::CommandStepPacket& p);
     void relaySoundEvent(network::protocol::LevelSoundEventPacket& p);
     void handleMovePlayer(double x, double y, double z, float yaw, float pitch, bool onGround);
@@ -1095,6 +1097,13 @@ class CS_API Player : public IPlayer,
     std::atomic<bool> connected_{false};
     std::atomic<bool> logged_in_{false};
     std::atomic<bool> spawned_{false};
+
+    // 1.1.x resource pack handshake progress: the info leg went out, the
+    // DataInfo batch was answered once, and the pack stack was delivered
+    // (COMPLETED only releases the play sequence after it).
+    bool pack_info_sent_ = false;
+    bool pack_data_sent_ = false;
+    bool pack_stack_sent_ = false;
 
     // Delays first spawn until enough chunks reach the client.
     std::atomic<bool> awaiting_first_spawn_{false};
