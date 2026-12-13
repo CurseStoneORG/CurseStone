@@ -6123,15 +6123,16 @@ void World::tickPrimedTnts(uint64_t) {
         }
 
         // The reference Entity::updateMovement cadence: the clients
-        // dead-reckon the body from the last SetEntityMotionPacket, so the
-        // motion rides the wire whenever it drifted past 0.05 (with one
-        // settle edge that lands the final near-zero velocity), and the
-        // absolute position corrects that dead reckoning whenever it
-        // drifted past 0.2 blocks. Without the motion sync the client copy
-        // keeps integrating the stale spawn velocity and sinks into the
-        // floor until the position corrections catch up.
+        // dead-reckon the body from the last SetEntityMotionPacket and run
+        // no collision of their own, so the motion rides the wire whenever
+        // it drifted past 0.05 and the absolute position corrects that dead
+        // reckoning every tick it drifted past 0.01 blocks. On the landing
+        // tick the client copy still integrates the last fall motion and
+        // sinks under the surface — with a looser position threshold the
+        // correction never comes (the resting body stops drifting) and the
+        // primed body stays buried until detonation.
         const double dx = t->x - t->lx, dy = t->y - t->ly, dz = t->z - t->lz;
-        const bool moved = dx * dx + dy * dy + dz * dz > 0.04; // 0.2^2.
+        const bool moved = dx * dx + dy * dy + dz * dz > 0.0001; // 0.01^2.
 
         const double mdx = t->vx - t->lmx, mdy = t->vy - t->lmy, mdz = t->vz - t->lmz;
         const double diff_motion = mdx * mdx + mdy * mdy + mdz * mdz;
@@ -6149,6 +6150,7 @@ void World::tickPrimedTnts(uint64_t) {
             mv->x = (float)t->x;
             mv->y = (float)t->y;
             mv->z = (float)t->z;
+            mv->onGround = res.on_ground;
             sendToChunkViewers(this, (int32_t)std::floor(t->x) >> 4,
                                (int32_t)std::floor(t->z) >> 4, mv);
         }
