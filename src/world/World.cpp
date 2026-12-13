@@ -6477,6 +6477,26 @@ void World::ensureTilesLoaded(int32_t cx, int32_t cz, bool notifyViewers) {
             int32_t ty = cursestone::nbt::get_int(tag.get(), "y", 0);
             int32_t tz = cursestone::nbt::get_int(tag.get(), "z", 0);
 
+            // A live tile at the blob's position outranks the stored
+            // compound: the registry instance holds the current state and
+            // the blob only what the last save pass saw. That save pass
+            // rebuilds tile_entities AFTER its own hydration scan (the
+            // serial claim above predates the rebuild), so its scratch
+            // blob lingers in the resident chunk — and a live edit that
+            // touches the same cell (the chest break handler writes air,
+            // then probes getTile) makes this re-scan read blob + missing
+            // block as legacy damage and heal the broken chest back over
+            // the player's edit. The next block scan would then re-create
+            // the tile the blob describes and the next save would persist
+            // it — the chest regenerates on every break-save cycle. The
+            // try_emplace below already refuses to clobber a live tile;
+            // the heal ahead of it needed the same rule.
+            {
+                std::lock_guard<std::mutex> lk(tiles_mtx_);
+                if (tiles_.count(packTilePos(tx, ty, tz)) != 0)
+                    continue;
+            }
+
             std::shared_ptr<cursestone::tile::Tile> tile;
             cursestone::world::Position pos(tx, ty, tz);
             if (std::strcmp(id, "Chest") == 0) {
