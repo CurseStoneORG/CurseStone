@@ -240,10 +240,15 @@ void write_root(mcp_bstream_t* s, const Tag* root, bool le) {
 
 // ---- 1.1.x network flavor ------------------------------------------------
 // Block entities and tile spawn compounds ride the network NBT flavor on the
-// 110-113 wire: fixed-width little-endian scalars everywhere, with
-// UNSIGNED-VARINT length prefixes on tag names and TAG_String payloads only.
-// List, byte-array and int-array lengths stay fixed-width little-endian —
-// the varint scalar encoding belongs to later protocol generations.
+// 113 wire: UNSIGNED-VARINT length prefixes on tag names and TAG_String
+// payloads, SIGNED ZIGZAG VARINT scalars on TAG_Int and on the
+// TAG_ByteArray / TAG_IntArray element counts, and fixed-width
+// little-endian for everything else (list counts, TAG_Long / TAG_Short /
+// TAG_Float / TAG_Double payloads). The era reference server encodes
+// exactly this mix and its tile compounds bind on the 1.1 client; a fixed
+// int inside a network compound derails the client's parse at the first
+// scalar, so the tile never binds and the reader runs into the next
+// bytes as garbage — the invisible-tile and join-crash class.
 void write_network_string(mcp_bstream_t* s, const std::string& v) {
     mcp_bstream_write_var_u32(s, (uint32_t)v.size());
     if (!v.empty())
@@ -269,8 +274,11 @@ void write_network_payload(mcp_bstream_t* s, const Tag* t) {
             s, (uint16_t)static_cast<const ShortTag*>(t)->value);
         break;
     case TAG_INT:
-        mcp_bstream_write_u32_le(
-            s, (uint32_t)static_cast<const IntTag*>(t)->value);
+        // Network int = signed zigzag varint (the era reference putInt with
+        // the network flag); the client's compound reader takes the same
+        // encoding, so a fixed LE int here desyncs every later tag.
+        mcp_bstream_write_var_u32(
+            s, mcp_varint_zigzag_i32(static_cast<const IntTag*>(t)->value));
         break;
     case TAG_LONG:
         mcp_bstream_write_u64_le(
@@ -284,7 +292,8 @@ void write_network_payload(mcp_bstream_t* s, const Tag* t) {
         break;
     case TAG_BYTE_ARRAY: {
         const auto& d = static_cast<const ByteArrayTag*>(t)->data;
-        mcp_bstream_write_u32_le(s, (uint32_t)d.size());
+        // Same signed varint the era reference writes for this length.
+        mcp_bstream_write_var_u32(s, mcp_varint_zigzag_i32((int32_t)d.size()));
         if (!d.empty())
             mcp_bstream_write_bytes(s, d.data(), d.size());
         break;
@@ -309,7 +318,9 @@ void write_network_payload(mcp_bstream_t* s, const Tag* t) {
     }
     case TAG_INT_ARRAY: {
         const auto& d = static_cast<const IntArrayTag*>(t)->data;
-        mcp_bstream_write_u32_le(s, (uint32_t)d.size());
+        // Count rides the signed varint; the values stay fixed LE (era
+        // reference putInt(count, network) + pack("V*")).
+        mcp_bstream_write_var_u32(s, mcp_varint_zigzag_i32((int32_t)d.size()));
         for (int32_t v : d)
             mcp_bstream_write_u32_le(s, (uint32_t)v);
         break;
@@ -350,10 +361,11 @@ Tag* read_network_payload_depth(mcp_bstream_t* s, TagType type, int depth) {
         return new ShortTag((int16_t)v);
     }
     case TAG_INT: {
-        uint32_t v;
-        if (mcp_bstream_read_u32_le(s, &v) != 0)
+        // Write-side mirror: network int = signed zigzag varint.
+        uint32_t raw;
+        if (mcp_bstream_read_var_u32(s, &raw) != 0)
             return nullptr;
-        return new IntTag((int32_t)v);
+        return new IntTag(mcp_varint_unzigzag_i32(raw));
     }
     case TAG_LONG: {
         uint64_t v;
@@ -374,11 +386,13 @@ Tag* read_network_payload_depth(mcp_bstream_t* s, TagType type, int depth) {
         return new DoubleTag(v);
     }
     case TAG_BYTE_ARRAY: {
-        uint32_t len;
-        if (mcp_bstream_read_u32_le(s, &len) != 0)
+        uint32_t raw;
+        if (mcp_bstream_read_var_u32(s, &raw) != 0)
             return nullptr;
-        if (mcp_bstream_remaining(s) < len)
+        int32_t slen = mcp_varint_unzigzag_i32(raw);
+        if (slen < 0 || (uint32_t)slen > mcp_bstream_remaining(s))
             return nullptr;
+        uint32_t len = (uint32_t)slen;
         auto* t = new ByteArrayTag();
         t->data.resize(len);
         if (len && mcp_bstream_read_bytes(s, t->data.data(), len) != 0) {
@@ -447,9 +461,13 @@ Tag* read_network_payload_depth(mcp_bstream_t* s, TagType type, int depth) {
         return comp;
     }
     case TAG_INT_ARRAY: {
-        uint32_t count;
-        if (mcp_bstream_read_u32_le(s, &count) != 0)
+        uint32_t raw;
+        if (mcp_bstream_read_var_u32(s, &raw) != 0)
             return nullptr;
+        int32_t scount = mcp_varint_unzigzag_i32(raw);
+        if (scount < 0)
+            return nullptr;
+        uint32_t count = (uint32_t)scount;
         if (count > mcp_bstream_remaining(s) / sizeof(int32_t))
             return nullptr;
         auto* t = new IntArrayTag();
