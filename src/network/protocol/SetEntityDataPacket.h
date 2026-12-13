@@ -97,9 +97,9 @@ class CS_API SetEntityDataPacket : public DataPacket {
     static constexpr uint8_t PROP_LEAD = 28;          // PROP_FLAGS flag bit (leashed)
 
     // Player-specific metadata (the 1.1.x player data table).
-    static constexpr uint8_t PROP_PLAYER_FLAGS = 27;        // byte, bit 0 = SLEEP
+    static constexpr uint8_t PROP_PLAYER_FLAGS = 27;        // byte, bit 1 = SLEEP
     static constexpr uint8_t PROP_PLAYER_BED_POSITION = 29; // pos (block coords)
-    static constexpr uint8_t PLAYER_FLAG_SLEEP = 1;         // mask inside PROP_PLAYER_FLAGS
+    static constexpr uint8_t PLAYER_FLAG_SLEEP = 0x02;      // bit 1 mask inside PROP_PLAYER_FLAGS
 
     // Projectile shooter link (DATA_OWNER_EID — long shooter entity id;
     // arrows and thrown potions carry it inside their AddEntityPacket
