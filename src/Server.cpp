@@ -57,6 +57,7 @@
 #include "block/BlockRegistry.h"
 #include "item/Item.h"
 #include "inventory/CraftingManager.h"
+#include "resourcepacks/ResourcePackManager.h"
 #include "network/protocol/CraftingDataPacket.h"
 #include "network/protocol/TextPacket.h"
 #include "scheduler/AsyncPool.h"
@@ -1018,6 +1019,12 @@ void Server::start(const std::string& dataPath) {
     int recipeCount = crafting_->registerBuiltinRecipes();
     utils::MainLogger::get().debug("Loaded " + std::to_string(recipeCount) + " crafting recipes");
     async_pool_ = std::make_shared<scheduler::AsyncPool>(async_workers_);
+
+    // ---- Resource packs. A bad pack is never fatal: it is reported and
+    //      skipped, and the folder/defaults appear on first boot.
+    DiagEngine::stage("Loading resource packs...");
+    resource_pack_manager_ = std::make_shared<resourcepacks::ResourcePackManager>(dataPath_);
+    DiagEngine::stageDone("Resource packs loaded!");
 
     // Performance module: CPU detection + noise kernel dispatch decisions
     // before the worlds (and their generators) come up.

@@ -62,6 +62,9 @@ class CS_API Network;
 namespace inventory {
 class CS_API CraftingManager;
 }
+namespace resourcepacks {
+class CS_API ResourcePackManager;
+}
 namespace scheduler {
 class CS_API AsyncPool;
 }
@@ -468,6 +471,12 @@ class CS_API Server {
         return crafting_.get();
     }
 
+    // Resource pack stack served to clients during the 1.1.x login
+    // handshake. Loaded once at boot; never null after startup.
+    resourcepacks::ResourcePackManager* resourcePackManager() const {
+        return resource_pack_manager_.get();
+    }
+
     // reference-compatible player list data.
     void updatePlayerListData(const std::string& uuid, const std::string& name, int64_t eid,
                               const std::string& skin = "");
@@ -584,6 +593,7 @@ class CS_API Server {
     std::vector<std::shared_ptr<World>> worlds_; // All loaded worlds; worlds_[0] is the default.
     std::shared_ptr<CommandMap> command_map_;
     std::shared_ptr<inventory::CraftingManager> crafting_;
+    std::shared_ptr<resourcepacks::ResourcePackManager> resource_pack_manager_;
     std::shared_ptr<scheduler::AsyncPool> async_pool_;
     std::unique_ptr<CommandReader> console_reader_;
     std::vector<std::shared_ptr<Player>> players_;
