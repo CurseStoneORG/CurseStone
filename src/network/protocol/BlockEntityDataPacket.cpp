@@ -22,15 +22,22 @@
  */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // BlockEntityDataPacket implementation.
-// 1.1.x: block coords via writeBlockCoords, then the raw little-endian
-// NBT blob rides until end-of-packet (no length prefix).
+// 1.1.x: the client's read takes x/y/z as three fixed big-endian int32s
+// and parses the NBT compound from the following bytes (NbtIo::read, no
+// length prefix). The client handler resolves the block actor at the
+// parsed position and drops the packet when nothing sits there, so the
+// varint shape parsed to coordinates no actor occupied — the compound
+// (and with it the pairx/pairz chest pairing) never reached the
+// client's block entities.
 #include "BlockEntityDataPacket.h"
 
 namespace cursestone::network::protocol {
 
 void BlockEntityDataPacket::encode(std::vector<uint8_t>& out) const {
     PacketWriter w(out);
-    w.writeBlockCoords(x, y, z);
+    w.writeI32BE(x);
+    w.writeI32BE(y);
+    w.writeI32BE(z);
     if (!namedtag.empty()) {
         w.writeBytes(namedtag.data(), namedtag.size());
     }
@@ -38,7 +45,11 @@ void BlockEntityDataPacket::encode(std::vector<uint8_t>& out) const {
 
 bool BlockEntityDataPacket::decode(const uint8_t* buf, size_t len) {
     PacketReader r(buf, len);
-    if (!r.readBlockCoords(x, y, z))
+    if (!r.readI32BE(x))
+        return false;
+    if (!r.readI32BE(y))
+        return false;
+    if (!r.readI32BE(z))
         return false;
     size_t rest = r.remaining();
     namedtag.assign(r.ptr(), r.ptr() + rest);

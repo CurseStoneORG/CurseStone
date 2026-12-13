@@ -31,10 +31,10 @@
 // (close animation + close sound). Any other case1 is not a chest
 // event and the client drops it.
 //
-// Wire layout (varints + block coords):
-//   [BlockCoords   ] x, y, z  (zigzag x, unsigned y, zigzag z)
-//   [Zigzag VarInt ] case1
-//   [Zigzag VarInt ] case2
+// Wire layout — the era client's read takes five fixed big-endian int32s:
+//   [Int32 BE] x, y, z  (block position, three fixed ints)
+//   [Int32 BE] case1
+//   [Int32 BE] case2
 #pragma once
 #include "cursestone/CsExport.h"
 

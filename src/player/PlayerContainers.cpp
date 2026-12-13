@@ -184,6 +184,7 @@ void Player::openChestAt(int x, int y, int z) {
     auto op = std::make_shared<network::protocol::ContainerOpenPacket>();
     op->windowid = container_window_id_;
     op->type = network::protocol::ContainerOpenPacket::TYPE_CONTAINER;
+    op->slots = (int16_t)slotCount;
     op->x = x;
     op->y = y;
     op->z = z;
@@ -400,6 +401,7 @@ void Player::openFurnaceAt(int x, int y, int z) {
     // BurnDuration/Items[]) now rides the chunk stream, so the screen
     // binds before the open record arrives — the reference flow works.
     op->type = network::protocol::ContainerOpenPacket::TYPE_FURNACE;
+    op->slots = 3;
     op->x = x;
     op->y = y;
     op->z = z;
