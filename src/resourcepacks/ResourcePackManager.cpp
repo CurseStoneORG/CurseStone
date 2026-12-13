@@ -48,8 +48,8 @@ const char* const kDefaultPacksYml =
     "  #Entries here must indicate the filename of the pack archive (zip or mcpack)\n"
     "  #placed in this folder.\n"
     "  #Example\n"
-    "  # - natural.zip\n"
-    "  # - vanilla.zip\n";
+    "  - natural.mcpack\n"
+    "  - vanilla.zip\n";
 
 std::string lowered(std::string s) {
     for (char& c : s)
