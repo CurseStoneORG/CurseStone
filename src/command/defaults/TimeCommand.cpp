@@ -51,13 +51,9 @@ bool TimeCommand::execute(CommandSender* sender, const std::string&,
     }
     if (args[0] == "set" && args.size() >= 2) {
         int32_t t;
-        // "night" = World::TIME_NIGHT (14000), exactly what the reference server
-        // do (`case "night"` -> World::TIME_NIGHT). It used to be
-        // 13000, which the client renders as dark BUT the sleep check
-        // rejects (a bed tapped at 13000 answers "You can only sleep at
-        // night" — the classic "it looks like night but the bed says no"
-        // trap). Aliasing the command to TIME_NIGHT keeps the command and
-        // the bed check on the same definition of night.
+        // "night" = World::TIME_NIGHT (13000), the vanilla night tick the
+        // 1.1.x client renders dark from — one definition of night shared by
+        // the command, the client sky and the bed sleep window.
         if (args[1] == "day")
             t = 1000;
         else if (args[1] == "night")

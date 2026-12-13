@@ -483,15 +483,19 @@ class CS_API World : public std::enable_shared_from_this<World> {
     // ----- Sleep and skip-night system -----
     // Advances the pending sleep countdown and checks whether all players are sleeping.
     static constexpr int32_t TIME_SUNSET = 12000;
-    static constexpr int32_t TIME_NIGHT = 14000;
+    // Vanilla night start: the 1.1.x client paints the sky dark from this
+    // tick, so the bed sleep window has to open here — with the later tick
+    // every tap during the client-dark stretch answered "You can only sleep
+    // at night".
+    static constexpr int32_t TIME_NIGHT = 13000;
     static constexpr int32_t TIME_SUNRISE = 23000;
     static constexpr int32_t TIME_FULL = 24000;
 
-    // Period between server-side time re-anchors (protocol 84 SetTime
-    // broadcast): 200 ticks = 10 s. The 0.15.10 client binds its clock to
-    // the LAST SetTime it processed, so one lost packet — the login-time
-    // one lands before the client world exists, plus plain network drops —
-    // would otherwise leave the client sky stuck at its day default. The
+    // Period between server-side time re-anchors (SetTime broadcast):
+    // 200 ticks = 10 s. The client binds its clock to the LAST SetTime it
+    // processed, so one lost packet — the login-time one lands before the
+    // client world exists, plus plain network drops — would otherwise leave
+    // the client sky stuck at its day default. The
     // periodic re-anchor keeps every client glued to server truth and
     // heals a dropped packet within ten seconds; one small packet per
     // player per interval.
