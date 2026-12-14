@@ -90,22 +90,25 @@ void applyMeleeToolWear(Player& attacker, const item::ItemStack& held, item::Ite
     attacker.getInventory()->setItemInHand(next);
 }
 
-// Broadcasts the pose flag word (sneak/sprint/bow/on-fire/invisible/
-// breathing) to every viewer and to the player itself. The word is
-// cached, so a call whose state has not changed since the last broadcast
-// never touches the wire — that keeps the per-tick extinguish paths free
-// of traffic. On the 1.1.x table DATA_FLAGS is the LONG property, and bit
-// 33 (BREATHING) is what decides whether the local client draws the
-// oxygen bar, so the word always travels as that full long.
+// Broadcasts the pose state (sneak/sprint/bow/on-fire/invisible/breathing)
+// to every viewer and to the player itself, riding the complete metadata
+// set (buildFullEntityData) with the pose word as the DATA_FLAGS entry. A
+// flags-only packet would replace the flag value client-side and clear the
+// nametag-show bits (14/15) the spawn metadata set, hiding the nametag
+// until the next rejoin. The word is cached, so a call whose state has not
+// changed since the last broadcast never touches the wire — that keeps the
+// per-tick extinguish paths free of traffic. On the 1.1.x table DATA_FLAGS
+// is the LONG property, and bit 33 (BREATHING) is what decides whether the
+// local client draws the oxygen bar.
 //
-// The self copy carries BOTH ids: the 0.15 client registers the local
-// entity under its real runtime id and resolves SetEntityDataPacket against
-// that registry (the eid 0 alias exists for UpdateAttributes/EntityEvent,
-// not for metadata), so packets addressed to eid 0 are silently dropped and
-// the burning overlay never lights up. Sending the real id is what makes
-// the on-fire overlay appear; the eid 0 alias rides along for clients that
-// special-case it — the exact compatibility pattern of the sleeping
-// metadata (broadcastSleepMetadata).
+// The self copy carries BOTH ids: the client registers the local entity
+// under its real runtime id and resolves SetEntityDataPacket against that
+// registry (the eid 0 alias exists for UpdateAttributes/EntityEvent,
+// not for metadata), so packets addressed to eid 0 are silently dropped
+// for it. Sending the real id is what makes the burning overlay and the
+// oxygen bar track the server state; the eid 0 alias rides along for
+// clients that special-case it — the exact compatibility pattern of the
+// sleeping metadata (broadcastSleepMetadata).
 void Player::broadcastPoseFlags() {
     if (!srv_)
         return;
@@ -118,25 +121,14 @@ void Player::broadcastPoseFlags() {
     pose_flags_sent_ = true;
     last_sent_pose_flags_ = flags;
 
-    auto build = [flags](int64_t eid) {
-        auto pk = std::make_shared<network::protocol::SetEntityDataPacket>();
-        pk->eid = eid;
-        network::protocol::SetEntityDataPacket::Entry e;
-        e.index = network::protocol::SetEntityDataPacket::PROP_FLAGS;
-        e.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
-        e.ival = flags;
-        pk->entries.push_back(e);
-        return pk;
-    };
-
     // Local player: real runtime id (the packet the client actually
     // applies) plus the eid 0 alias for compatibility.
-    sendPacket(build(runtimeId()));
-    sendPacket(build(0));
+    auto pk = buildFullEntityData(runtimeId());
+    sendPacket(pk);
+    sendPacket(buildFullEntityData(0));
 
     // Remote viewers always resolve the full entity registry, so the
     // runtime id is the only id they need.
-    auto viewerPk = build(runtimeId());
     for (auto& other : srv_->playersSnapshotRef()) {
         if (!other || other.get() == this)
             continue;
@@ -148,7 +140,7 @@ void Player::broadcastPoseFlags() {
             continue; // Same world: a viewer of another world must not
                       // keep receiving pose updates for a body it cannot
                       // see (the ghost's "movement particles").
-        other->sendPacket(viewerPk);
+        other->sendPacket(pk);
     }
 }
 

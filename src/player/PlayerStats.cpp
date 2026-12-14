@@ -332,11 +332,9 @@ void Player::sendEffectPacket(const entity::Effect& e, uint8_t eventId) {
 
 // Recompute the blended effect tint (the reference
 // Entity::recalculateEffectColor: per-effect RGB weighted by
-// amplifier+1) and broadcast it to same-world viewers as
-// DATA_POTION_COLOR / DATA_POTION_AMBIENT metadata — the properties
-// the 0.15.10 client reads to draw the swirling potion particles
-// around an affected entity. An empty effect list sends the zero
-// color so lingering particles clear.
+// amplifier+1). An empty effect list yields the zero color, and the
+// broadcast path (broadcastPotionColor) sends it so lingering particles
+// clear.
 // Blended potion-effect particle color; 0 when no effect is active.
 uint32_t Player::blendedEffectColor() const {
     uint32_t r = 0, g = 0, b = 0;
@@ -355,22 +353,14 @@ uint32_t Player::blendedEffectColor() const {
            (b / (uint32_t)count);
 }
 
+// Broadcasts the blended effect tint to the player and every same-world
+// viewer, riding the complete metadata set (buildFullEntityData): the tint
+// keys always travel, so the zero color of an empty effect list clears the
+// swirl, and the update cannot drop a sibling key on the receiving client.
 void Player::broadcastPotionColor() {
     if (!spawned_.load(std::memory_order_relaxed))
         return;
-    uint32_t color = blendedEffectColor();
-    auto pk = std::make_shared<network::protocol::SetEntityDataPacket>();
-    pk->eid = runtimeId(); // Viewers resolve the tint against the real entity id.
-    network::protocol::SetEntityDataPacket::Entry col;
-    col.index = network::protocol::SetEntityDataPacket::PROP_POTION_COLOR;
-    col.type = network::protocol::SetEntityDataPacket::TYPE_INT;
-    col.ival = (int32_t)color;
-    pk->entries.push_back(col);
-    network::protocol::SetEntityDataPacket::Entry amb;
-    amb.index = network::protocol::SetEntityDataPacket::PROP_POTION_AMBIENT;
-    amb.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
-    amb.ival = 0; // No ambient concept on this server yet.
-    pk->entries.push_back(amb);
+    auto pk = buildFullEntityData(runtimeId());
     // The owner needs the tint too: the client draws the swirl around the
     // local player from this metadata, not from MobEffectPacket.
     sendPacket(pk);
@@ -387,27 +377,19 @@ void Player::broadcastPotionColor() {
     }
 }
 
-// Push the underwater air property (Entity DATA_AIR, protocol 84 short) to
-// the owner and every same-world viewer. The 0.15.10 client reads it to
-// draw the remote bubble state; the local client also resolves eid 0.
+// Push the refreshed underwater air counter (Entity DATA_AIR short) to the
+// owner and every same-world viewer, riding the complete metadata set: the
+// call sites fire on air changes only, so each packet re-aligns the whole
+// client copy while the bubbles move. The local client resolves the real
+// runtime id; the eid 0 alias rides along for compatibility.
 void Player::sendAir() {
     if (!connected_.load(std::memory_order_relaxed))
         return;
-    auto build = [&](int64_t eid) {
-        auto pk = std::make_shared<network::protocol::SetEntityDataPacket>();
-        pk->eid = eid;
-        network::protocol::SetEntityDataPacket::Entry air;
-        air.index = network::protocol::SetEntityDataPacket::PROP_AIR;
-        air.type = network::protocol::SetEntityDataPacket::TYPE_SHORT;
-        air.ival = air_ticks_;
-        pk->entries.push_back(air);
-        return pk;
-    };
-    sendPacket(build(0));
-    sendPacket(build(runtimeId()));
+    auto pk = buildFullEntityData(runtimeId());
+    sendPacket(pk);
+    sendPacket(buildFullEntityData(0));
     if (!srv_)
         return;
-    auto viewerPk = build(runtimeId());
     for (auto& other : srv_->playersSnapshotRef()) {
         if (!other || other.get() == this)
             continue;
@@ -415,7 +397,7 @@ void Player::sendAir() {
             continue;
         if (other->getWorld() != getWorld())
             continue;
-        other->sendPacket(viewerPk);
+        other->sendPacket(pk);
     }
 }
 

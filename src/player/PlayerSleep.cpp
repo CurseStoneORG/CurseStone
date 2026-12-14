@@ -37,14 +37,18 @@ namespace cursestone {
 
 using network::protocol::SetEntityDataPacket;
 
-// Sends the sleep state the way the 1.1.x reference server does: one
-// single-entry SetEntityDataPacket per property — the bed position (key 29)
-// first, the sleep flag byte (key 27) second — both addressed with the
-// player's runtime id and delivered to the player itself plus every other
-// viewer in the same world.
+// Sends the sleep state the way the 1.1.x reference server does: the bed
+// position (key 29) and the sleep flag byte (key 27) ride the complete
+// metadata baseline (Player::buildFullEntityData), one packet for both
+// properties, addressed with the player's runtime id and delivered to the
+// player itself plus every other viewer in the same world. The reference
+// stopSleep() clears the bed position back to 0,0,0 with the flag byte at
+// 0 on wake, so the callers hand the wake path those zero coordinates.
 static void broadcastSleepMetadata(Player* self, bool sleeping, int bx, int by, int bz) {
     if (!self || !self->server())
         return;
+
+    auto pk = self->buildFullEntityData(self->runtimeId());
 
     SetEntityDataPacket::Entry bedPos;
     bedPos.index = SetEntityDataPacket::PROP_PLAYER_BED_POSITION;
@@ -52,22 +56,15 @@ static void broadcastSleepMetadata(Player* self, bool sleeping, int bx, int by, 
     bedPos.px = bx;
     bedPos.py = by;
     bedPos.pz = bz;
+    pk->entries.push_back(bedPos);
 
     SetEntityDataPacket::Entry flags;
     flags.index = SetEntityDataPacket::PROP_PLAYER_FLAGS;
     flags.type = SetEntityDataPacket::TYPE_BYTE;
     flags.ival = sleeping ? SetEntityDataPacket::PLAYER_FLAG_SLEEP : 0;
+    pk->entries.push_back(flags);
 
-    auto bedPk = std::make_shared<SetEntityDataPacket>();
-    bedPk->eid = self->runtimeId();
-    bedPk->entries.push_back(bedPos);
-
-    auto flagPk = std::make_shared<SetEntityDataPacket>();
-    flagPk->eid = self->runtimeId();
-    flagPk->entries.push_back(flags);
-
-    self->sendPacket(bedPk);
-    self->sendPacket(flagPk);
+    self->sendPacket(pk);
 
     for (auto& other : self->server()->playersSnapshotRef()) {
         if (!other || other.get() == self)
@@ -78,8 +75,7 @@ static void broadcastSleepMetadata(Player* self, bool sleeping, int bx, int by, 
             continue;
         if (other->getWorld() != self->getWorld())
             continue;
-        other->sendPacket(bedPk);
-        other->sendPacket(flagPk);
+        other->sendPacket(pk);
     }
 }
 

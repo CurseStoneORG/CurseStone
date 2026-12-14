@@ -276,28 +276,16 @@ bool Player::hasArrowInStock() const {
     return false;
 }
 
-// Broadcasts the bow-use pose (Entity::DATA_FLAG_ACTION) to other players.
-// Mirrors the reference server's setDataFlag(DATA_FLAGS, DATA_FLAG_ACTION)
-// propagation, which turns into a SetEntityDataPacket per viewer.
+// Broadcasts the bow-use pose (Entity::DATA_FLAG_ACTION) change to the
+// player itself and its viewers. Mirrors the reference server's
+// setDataFlag(DATA_FLAGS, DATA_FLAG_ACTION) propagation: the flag word
+// rides the complete metadata set (broadcastPoseFlags), so a draw cannot
+// clear the nametag-show bits the spawn metadata carried.
 void Player::broadcastBowPose(bool drawing) {
-    if (!srv_)
-        return;
-    if (bow_pose_active_ == drawing)
+    if (!srv_ || bow_pose_active_ == drawing)
         return; // Nothing changed — avoid duplicate metadata updates.
     bow_pose_active_ = drawing;
-    auto pk = std::make_shared<network::protocol::SetEntityDataPacket>();
-    pk->eid = runtimeId();
-    pk->entries.push_back(
-        makePoseFlagEntry(sneaking_, sprinting_, drawing, isOnFire(), invisible_, breathing_));
-    for (auto& other : srv_->playersSnapshotRef()) {
-        if (!other || other.get() == this)
-            continue;
-        if (other->isPendingRemoval() || !other->spawned())
-            continue;
-        if (other->getWorld() != getWorld())
-            continue;
-        other->sendPacket(pk);
-    }
+    broadcastPoseFlags();
 }
 
 // Sends the currently held item to every other client. Remote clients only

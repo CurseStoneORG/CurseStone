@@ -66,6 +66,7 @@ class CS_API ResourcePackClientResponsePacket;
 class CS_API ResourcePackChunkRequestPacket;
 class CS_API CommandStepPacket;
 class CS_API LevelSoundEventPacket;
+class CS_API SetEntityDataPacket;
 // Forward-declared: the violation record only appears by reference in the
 // Player interface (PlayerNetwork.cpp includes the full header).
 struct CS_API SanitizeViolation;
@@ -251,7 +252,9 @@ class CS_API Player : public IPlayer,
     // Releases the bow, consumes arrows, and spawns the projectile.
     void releaseBow();
 
-    // Broadcasts this player's sneaking and sprinting flags.
+    // Broadcasts this player's pose state (sneak, sprint, bow draw,
+    // on-fire, invisibility, breathing) as the complete metadata set, to
+    // the player itself and every viewer.
     void broadcastPoseFlags();
 
     // Broadcasts the bow-use pose (DATA_FLAG_ACTION) to other players;
@@ -775,10 +778,30 @@ class CS_API Player : public IPlayer,
     void sendHealthAttribute();
     // Sends health and hunger attributes.
     void sendAllAttributes();
-    // Broadcasts the underwater air property (DATA_AIR) to self and viewers.
+    // Broadcasts the complete player metadata — the refreshed underwater
+    // air counter (DATA_AIR) included — to self and viewers.
     void sendAir();
     // Blended potion-effect particle color, 0 when no effect is active.
     uint32_t blendedEffectColor() const;
+    /**
+     * @brief Composes the complete entity metadata packet for this player
+     *        body, addressed to the given entity id.
+     *
+     * @details Carries the pose flag word (with the nametag-show bits 14/15
+     * a named body must hold), the air counter, the nametag string, the
+     * leash holder and the potion tint. Every player SetEntityDataPacket on
+     * this server travels as this complete set: the 1.1.x client applies
+     * metadata entries per key, so a flags-only word replaces the flag
+     * value alone and clears the nametag-show bits the spawn metadata set,
+     * hiding the nametag until the next rejoin.
+     *
+     * @param eid Entity id the packet is addressed to (the runtime id, or
+     *            the eid 0 self alias).
+     * @return The composed packet; delivery to the target clients is the
+     *         caller's job.
+     */
+    std::shared_ptr<network::protocol::SetEntityDataPacket>
+    buildFullEntityData(int64_t eid) const;
     // Full spawn metadata block (flags, air, nametag, silent, no-ai, lead,
     // potion tint, sleep state) — mirrors the reference spawn dataProperties.
     void sendFullEntityData(Player* viewer);

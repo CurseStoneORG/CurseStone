@@ -1352,56 +1352,68 @@ void Player::announceSelfToOthers() {
     }
 }
 
-// Build and send the complete spawn metadata for this player to one viewer.
-// Mirrors the reference spawn dataProperties: pose flags, air, nametag,
-// show-nametag, silent, no-ai, leash holder, potion tint, and the sleeping
-// state — so a viewer that spawns an already-affected player renders it
-// exactly like players that were present when the state changed.
+// Composes the complete wire metadata for a player body: the pose flag
+// word (nametag-show bits 14/15 included — a named body must carry them,
+// or the 1.1.x client hides the tag), the air counter, the nametag string,
+// the leash holder and the potion tint (the zero color of an empty effect
+// list clears a lingering swirl, the reference recalculateEffectColor
+// write). Every player SetEntityDataPacket travels as this complete set,
+// so a partial broadcast can never drop a sibling key.
+std::shared_ptr<network::protocol::SetEntityDataPacket>
+Player::buildFullEntityData(int64_t eid) const {
+    using Set = network::protocol::SetEntityDataPacket;
+
+    auto pk = std::make_shared<Set>();
+    pk->eid = eid;
+
+    const int64_t nametagBits =
+        getNameTag().empty() ? 0 : ((int64_t)1 << 14 | (int64_t)1 << 15);
+    pk->entries.push_back(makePoseFlagEntry(sneaking_, sprinting_, bow_pose_active_,
+                                            isOnFire(), invisible_, breathing_, nametagBits));
+
+    Set::Entry air;
+    air.index = Set::PROP_AIR;
+    air.type = Set::TYPE_SHORT;
+    air.ival = air_ticks_;
+    pk->entries.push_back(air);
+
+    Set::Entry nametag;
+    nametag.index = Set::PROP_NAMETAG;
+    nametag.type = Set::TYPE_STRING;
+    nametag.sval = getNameTag();
+    pk->entries.push_back(nametag);
+
+    Set::Entry leadHolder;
+    leadHolder.index = Set::PROP_LEAD_HOLDER;
+    leadHolder.type = Set::TYPE_LONG;
+    leadHolder.ival = -1;
+    pk->entries.push_back(leadHolder);
+
+    Set::Entry col;
+    col.index = Set::PROP_POTION_COLOR;
+    col.type = Set::TYPE_INT;
+    col.ival = (int32_t)blendedEffectColor();
+    pk->entries.push_back(col);
+
+    Set::Entry amb;
+    amb.index = Set::PROP_POTION_AMBIENT;
+    amb.type = Set::TYPE_BYTE;
+    amb.ival = 0;
+    pk->entries.push_back(amb);
+
+    return pk;
+}
+
+// Sends the complete spawn metadata for this player to one viewer: the
+// shared baseline plus the sleeping state (bed position key 29 and the
+// sleep flag byte key 27) when the body is in a bed. Mirrors the reference
+// spawn dataProperties, so a viewer that spawns an already-affected player
+// renders it exactly like players that were present when the state changed.
 void Player::sendFullEntityData(Player* viewer) {
     if (!viewer || viewer == this)
         return;
 
-    auto pose = std::make_shared<network::protocol::SetEntityDataPacket>();
-    pose->eid = runtimeId();
-
-    // Nametag visibility lives in the 1.1.x flag bits 14/15 (can show +
-    // always show); NoAI and silent stay unset for a real player.
-    const int64_t nametagBits =
-        getNameTag().empty() ? 0 : ((int64_t)1 << 14 | (int64_t)1 << 15);
-    pose->entries.push_back(makePoseFlagEntry(sneaking_, sprinting_, bow_pose_active_,
-                                              isOnFire(), invisible_, breathing_, nametagBits));
-
-    network::protocol::SetEntityDataPacket::Entry air;
-    air.index = network::protocol::SetEntityDataPacket::PROP_AIR;
-    air.type = network::protocol::SetEntityDataPacket::TYPE_SHORT;
-    air.ival = air_ticks_;
-    pose->entries.push_back(air);
-
-    network::protocol::SetEntityDataPacket::Entry nametag;
-    nametag.index = network::protocol::SetEntityDataPacket::PROP_NAMETAG;
-    nametag.type = network::protocol::SetEntityDataPacket::TYPE_STRING;
-    nametag.sval = getNameTag();
-    pose->entries.push_back(nametag);
-
-    network::protocol::SetEntityDataPacket::Entry leadHolder;
-    leadHolder.index = network::protocol::SetEntityDataPacket::PROP_LEAD_HOLDER;
-    leadHolder.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
-    leadHolder.ival = -1;
-    pose->entries.push_back(leadHolder);
-
-    if (uint32_t color = blendedEffectColor()) {
-        network::protocol::SetEntityDataPacket::Entry col;
-        col.index = network::protocol::SetEntityDataPacket::PROP_POTION_COLOR;
-        col.type = network::protocol::SetEntityDataPacket::TYPE_INT;
-        col.ival = (int32_t)color;
-        pose->entries.push_back(col);
-
-        network::protocol::SetEntityDataPacket::Entry amb;
-        amb.index = network::protocol::SetEntityDataPacket::PROP_POTION_AMBIENT;
-        amb.type = network::protocol::SetEntityDataPacket::TYPE_BYTE;
-        amb.ival = 0;
-        pose->entries.push_back(amb);
-    }
+    auto pose = buildFullEntityData(runtimeId());
 
     if (sleeping_) {
         network::protocol::SetEntityDataPacket::Entry bedPos;

@@ -35,7 +35,9 @@
 // All pose bits live in ONE property, PROP_FLAGS (a LONG-typed flag word
 // at key 0), so every update has to send the full flag word (sneak bit +
 // sprint bit + ...), never a single bit — otherwise the receiving client
-// clobbers the sibling bits it already holds.
+// clobbers the sibling bits it already holds. The nametag-show bits (14/15)
+// share that word, so a pose broadcast that omits them hides the nametag
+// of every body the spawn metadata named.
 #pragma once
 #include "cursestone/CsExport.h"
 
