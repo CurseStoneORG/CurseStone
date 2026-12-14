@@ -36,8 +36,8 @@ bool VersionCommand::execute(CommandSender* sender, const std::string&,
     // Line 2: Target MCPE version + protocol
     sender->sendMessage("For Minecraft PE " + std::string(MINECRAFT_VERSION) + ", protocol " +
                         std::to_string(PROTOCOL_VERSION));
-    // Line 3: C++ standard
-    sender->sendMessage("Code: §aC++ 20 §7:: §aC23");
+    // Line 3: Language
+    sender->sendMessage("Code: §aC++");
     // Line 4: Repo
     //sender->sendMessage("Website: github.com/CurseStoneORG/CurseStone");
     // Line 5: Online players

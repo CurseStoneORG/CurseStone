@@ -42,7 +42,7 @@
 // Multi-line entries are Diagnostic Engine blocks and are written verbatim
 // (no prefix) through the same two paths.
 
-// Need POSIX visibility (localtime_r) in strict C23 mode.
+// Need POSIX visibility (localtime_r) under strict standard modes.
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
