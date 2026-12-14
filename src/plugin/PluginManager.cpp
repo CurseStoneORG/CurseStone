@@ -24,7 +24,9 @@
 #include "plugin/PluginManager.h"
 #include "plugin/backends/lua/LuaBindings.h" // CURSESTONE_API
 #include "plugin/backends/lua/LuaPlugin.h"
+#include "plugin/backends/php/PhpPlugin.h"
 #include "plugin/support/MiniYaml.h"    // reads the `name` field of plugin.yml
+#include "plugin/support/PharFile.h"
 #include "plugin/backends/sdk/SdkPlugin.h"
 #include "event/EventManager.h"
 #include "event/plugin/PluginEnableEvent.h"
@@ -121,6 +123,40 @@ ManifestFields manifestFields(const std::string& dir) {
     return out;
 }
 
+// The plugin.yml fields of a .phar archive: the manifest travels inside
+// the archive, extracted through the loader-side phar reader (the PHP
+// engine is not running during discovery).
+ManifestFields pharManifestFields(const std::string& archivePath) {
+    ManifestFields out;
+    PharFile phar;
+    std::string err;
+    if (!phar.open(archivePath, err))
+        return out;
+    const std::string* text = phar.entry("plugin.yml");
+    if (!text || text->empty())
+        return out;
+    lua_State* L = luaL_newstate();
+    if (!L)
+        return out;
+    std::string parseErr;
+    if (yaml::parseToLua(L, *text, parseErr) && lua_istable(L, -1)) {
+        auto field = [&](const char* key) -> std::string {
+            lua_getfield(L, -1, key);
+            std::string v = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+            lua_pop(L, 1);
+            return v;
+        };
+        out.name = field("name");
+        out.main = field("main");
+        out.depend = manifestStringList(L, -1, "depend");
+        out.softdepend = manifestStringList(L, -1, "softdepend");
+        out.loadBefore = manifestStringList(L, -1, "loadBefore");
+    }
+    lua_pop(L, lua_gettop(L));
+    lua_close(L);
+    return out;
+}
+
 // true when a plugin.yml `main` names a shared library. Folder plugins
 // are Lua-only now: a manifest pointing at a .so/.dll gets a migration
 // hint instead of a native load — native plugins are BARE files in
@@ -140,6 +176,19 @@ bool isNativeMain(const std::string& main) {
 
 bool isNativeFileName(const std::string& file) {
     return endsWithAny(file, {".so", ".dll"});
+}
+
+// A folder manifest routes to the PHP backend when its `main` carries a
+// PMMP-style ENTRY CLASS NAME: everything that is neither the Lua path
+// form (src/..., *.lua) nor empty. Empty keeps the Lua default entry.
+bool isPhpFolderMain(const std::string& main) {
+    if (main.empty() || endsWithAny(main, {".lua"}))
+        return false;
+    return main.compare(0, 4, "src/") != 0;
+}
+
+bool isPharFileName(const std::string& file) {
+    return endsWithAny(file, {".phar"});
 }
 
 // The platform's own library extension and the foreign one. A bare
@@ -200,21 +249,25 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
     fs::create_directories(dataRoot, ec);
     ec.clear();
 
-    // ---- 1. scan — two discovery paths in one alphabetically ordered
+    // ---- 1. scan — three discovery paths in one alphabetically ordered
     //         candidate list:
-    //           * folders carrying plugin.yml -> Lua candidates;
+    //           * folders carrying plugin.yml -> Lua candidates (a
+    //             class-style `main` routes the folder to PHP instead);
+    //           * bare .phar files -> PHP candidates (the PMMP archive
+    //             form, manifest read from inside the archive);
     //           * bare .so/.dll files -> native candidates (the CS_PLUGIN
     //             descriptor or the legacy vtable inside is the manifest,
     //             nothing else).
     //         Loose main.lua folders keep their migration warning; random
-    //         folders and non-library files are silently ignored.
+    //         folders and other files are silently ignored.
     struct Cand {
-        bool native;        // false: folder + plugin.yml (Lua).
-        std::string path;   // plugin folder (Lua) or library file (native).
-        std::string key;    // folder name (Lua) or file stem (native): the data_pl identity.
+        bool native;        // false: folder or phar with plugin.yml.
+        std::string path;   // plugin folder, .phar file or library file.
+        std::string key;    // folder/stem: the data_pl identity.
         std::string name;   // pre-load display name: manifest name or stem.
-        std::string main;   // Lua only: manifest main field.
-        // Dependency lists (Lua manifest or native descriptor peek) and
+        std::string main;   // manifest main field (Lua path or PHP class).
+        bool php = false;   // true: the PHP backend runs this candidate.
+        // Dependency lists (manifest peek or native descriptor peek) and
         // the backend split inside the native family.
         bool peeked = false;   // native only: descriptor peek succeeded.
         std::vector<std::string> depend;
@@ -257,7 +310,8 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
                         continue;
                     }
                     cands.push_back(Cand{false, dir, folder,
-                                         !mf.name.empty() ? mf.name : folder, mf.main});
+                                         !mf.name.empty() ? mf.name : folder, mf.main,
+                                         isPhpFolderMain(mf.main)});
                     continue;
                 }
                 // A folder without plugin.yml is not a plugin. Warn only when it LOOKS
@@ -278,8 +332,22 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
             }
 
             std::string file = entry.path().filename().string();
+            if (isPharFileName(file)) {
+                // .phar plugins (the PMMP/Aquamarine archive form): the
+                // manifest rides inside the archive, peeked without the
+                // PHP engine for the dependency graph below.
+                std::string stem = entry.path().stem().string();
+                ManifestFields mf = pharManifestFields(entry.path().string());
+                Cand c{false, entry.path().string(), stem,
+                       !mf.name.empty() ? mf.name : stem, mf.main, true};
+                c.depend = std::move(mf.depend);
+                c.softdepend = std::move(mf.softdepend);
+                c.loadBefore = std::move(mf.loadBefore);
+                cands.push_back(std::move(c));
+                continue;
+            }
             if (!isNativeFileName(file))
-                continue; // notes, archives, whatever — not a plugin library.
+                continue; // notes, other archives — not a plugin library.
             std::string stem = entry.path().stem().string();
             std::string ext = file.substr(stem.size()); // ".so" or ".dll"
             std::string stemKey = toLowerAscii(stem);
@@ -487,8 +555,10 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
     }
 
     // ---- 3. load + enable those that remain, in dependency order.
-    //         Folder candidates run on the Lua backend; bare files run on
-    //         the native SDK backend (the CS_PLUGIN class surface —
+    //         Folder candidates run on the Lua or PHP backend (the
+    //         manifest's main decides); .phar files run on PHP; bare
+    //         files run on the native SDK backend (the CS_PLUGIN class
+    //         surface —
     //         native libraries must carry the descriptor entry; one
     //         without it is refused with the 1008 diagnostic).
     //         Plugins that fail are discarded (the log already said why).
@@ -503,6 +573,8 @@ void PluginManager::loadAll(const std::string& pluginsDir, const std::string& da
         std::unique_ptr<PluginBase> p;
         if (cand.native)
             p = std::make_unique<SdkPlugin>(cand.path, dataRoot);
+        else if (cand.php)
+            p = std::make_unique<PhpPlugin>(cand.path, dataRoot);
         else
             p = std::make_unique<LuaPlugin>(cand.path, dataRoot);
         if (!p->load() || !p->enable()) {

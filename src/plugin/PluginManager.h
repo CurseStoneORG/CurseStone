@@ -20,11 +20,14 @@
  * Repository: https://github.com/CurseStoneORG/CurseStone
  *
  */
-// PluginManager — the two discovery paths of the plugin system:
+// PluginManager — the discovery paths of the plugin system:
 //
-//   1. FOLDER plugins (Lua): plugins/<Name>/plugin.yml with an entry
-//      script under src/ — loaded by the LuaPlugin backend.
-//   2. FILE plugins (native): a bare plugins/<Name>.so or .dll dropped
+//   1. FOLDER plugins (Lua or PHP): plugins/<Name>/plugin.yml with an
+//      entry under src/ — a path-style `main` runs on the Lua backend,
+//      a PMMP-style class name on the PHP backend.
+//   2. PHAR plugins (PHP): a bare plugins/<Name>.phar carrying
+//      plugin.yml + src/ inside (the PMMP/Aquamarine archive form).
+//   3. FILE plugins (native): a bare plugins/<Name>.so or .dll dropped
 //      directly into plugins/ — no folder, no plugin.yml; the vtable
 //      descriptor inside the library is the manifest (SdkPlugin).
 //
@@ -97,7 +100,7 @@ class CS_API PluginManager {
         std::string name;
         std::string author;
         std::string version;
-        std::string kind; // "lua" or "native".
+        std::string kind; // "lua", "php" or "native".
         bool enabled;
     };
     std::vector<Info> list() const;
