@@ -72,7 +72,7 @@ void CrashDump::crash(const std::string& reason, const std::string& trace) {
     std::ofstream f(json_path);
     if (f) {
         f << "{\n"
-          << "  \"version\": \"" << CURSESTONE_API << "\",\n"
+          << "  \"version\": \"" << CURSESTONE_VERSION << "\",\n"
           << "  \"minecraft\": \"" << MINECRAFT_VERSION << "\",\n"
           << "  \"protocol\": " << PROTOCOL_VERSION << ",\n"
           << "  \"timestamp_utc\": \"" << utcStamp(now_ms, "%Y-%m-%dT%H:%M:%SZ") << "\",\n"
@@ -91,7 +91,7 @@ void CrashDump::crash(const std::string& reason, const std::string& trace) {
     if (lf) {
         lf << "CurseStone crash dump\n"
            << "====================\n"
-           << "Version:    " << CURSESTONE_API << "\n"
+           << "Version:    " << CURSESTONE_VERSION << "\n"
            << "Minecraft:  " << MINECRAFT_VERSION << " (protocol " << PROTOCOL_VERSION << ")\n"
            << "Time (UTC): " << utcStamp(now_ms, "%Y-%m-%d %H:%M:%S") << "\n"
            << "Reason:     " << reason << "\n"
