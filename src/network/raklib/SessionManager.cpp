@@ -683,7 +683,7 @@ bool mcp_rak_session_manager_send_encapsulated(mcp_rak_session_manager_t* sm, co
     // A client that has stopped acknowledging (crashed, saturated phone,
     // proxy that stopped forwarding) would otherwise keep the server
     // queueing MORE reliable data and resending everything it had, at a
-    // fixed 5s cadence, until the 30s timeout. Past the ceiling this
+    // retransmit cadence, until the session timeout. Past the ceiling this
     // session is already lost, so refusing the new data keeps memory, CPU
     // and the shared network thread free for the players that are actually
     // still there (a healthy client sits in the tens, so this never fires
@@ -1693,7 +1693,7 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
             // it, which is why the failure only shows up on lossy links
             // (mobile CGNAT, WiFi, shared hosting panels). The
             // RELIABLE_ORDERED path means the client ACKs or NACKs it, the
-            // NACK path resends from the recovery queue, and the 5s
+            // NACK path resends from the recovery queue, and the
             // stale-retransmit sweep covers outright loss. Going through
             // the standard encapsulated send path ALSO feeds
             // diag_sent_packets/last_packet_sent_ms, so the disconnect

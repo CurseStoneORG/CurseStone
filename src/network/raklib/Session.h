@@ -151,8 +151,8 @@ typedef struct mcp_split_store {
 // The reliability layer had no ceiling on what it would keep in flight for
 // ONE session: a client that stops acknowledging (crashed client, saturated
 // phone, NAT/proxy that stopped forwarding) made the server keep queueing
-// chunk fragments and then resend every single one of them on a fixed 5s
-// cadence until the 30s timeout finally reaped the session. In the field
+// chunk fragments and then resend every single one of them on the
+// retransmit cadence until the session timeout finally reaped it. In the field
 // dump that produced was: recovery_occupied=468, retransmits=5136 for a
 // single stalled client — and because the RakLib thread is ONE thread for
 // every player, that traffic also delays the ACK/PING processing of the
@@ -171,11 +171,11 @@ typedef struct mcp_split_store {
 //     monopolise the network thread.
 //   * MCP_RETRANSMIT_BASE_MS/_MAX_MS — exponential backoff per recovery
 //     entry: a datagram that has already been resent is retried less and
-//     less often instead of every 5s forever.
+//     less often instead of every 500ms forever.
 // ---------------------------------------------------------------------------
 #define MCP_MAX_INFLIGHT_RELIABLE 512
-#define MCP_RETRANSMIT_BASE_MS 5000
-#define MCP_RETRANSMIT_MAX_MS 40000
+#define MCP_RETRANSMIT_BASE_MS 500
+#define MCP_RETRANSMIT_MAX_MS 8000
 #define MCP_RETRANSMIT_MAX_PER_SESSION 8
 #define MCP_RETRANSMIT_MAX_PER_TICK 24
 // Server-side keepalive: if the server has had nothing to send to a
