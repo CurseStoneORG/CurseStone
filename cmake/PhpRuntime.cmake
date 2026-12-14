@@ -1,0 +1,165 @@
+#[[
+/*
+ _____                     _____ _
+/  __ \                   /  ___| |
+| /  \/_   _ _ __ ___  ___\ `--.| |_ ___  _ __   ___
+| \__/\ |_| | |  \__ \  __/\__/ / || (_) | | | |  __/
+ \____/\__,_|_|  |___/\___\____/ \__\___/|_| |_|\___/
+
+ * CurseStone | Open Source server Software
+ *
+ * Copyright (C) 2026 CurseStoneORG
+ *
+ * Developed by CurseStoneORG.
+ * Built for an open and extensible Minecraft server ecosystem.
+ *
+ * Licensed under the GNU Lesser General Public License v3.0 or later.
+ * You may study, modify, and redistribute this software under its license.
+ *
+ * License: https://www.gnu.org/licenses/lgpl-3.0.html
+ * Repository: https://github.com/CurseStoneORG/CurseStone
+ *
+]]
+# cmake/PhpRuntime.cmake — the bundled PHP 8.3 runtime (plugin backend).
+#
+# PHP is vendored in third_party/php under the PHP License v3.01 (the
+# same bundling model as third_party/lua) and compiled by this project
+# into the binary — no external PHP installation, no separate process:
+#
+#   Linux / macOS / Android: the vendored autotools configure produces a
+#     STATIC libphp.a (embed SAPI) linked PRIVATE into the core, exactly
+#     like the Lua static library.
+#   Windows: the vendored configure.js + nmake build produces php8.dll
+#     plus the php8embed.lib import library; the launcher links the
+#     import library and php8.dll ships next to the executable (the same
+#     layout the SDK shared library already uses on this platform).
+#
+# Feature set (--disable-all baseline): the Zend engine, the embed SAPI,
+# phar (the .phar plugin format) and zlib (compressed phars + gz data).
+# Everything else a plugin needs goes through the plugin API.
+
+include(ExternalProject)
+
+set(CS_PHP_SOURCE_DIR ${CMAKE_SOURCE_DIR}/third_party/php)
+set(CS_PHP_FLAGS "-fPIC -g0 -O2")
+
+# zlib paths travel to the PHP configure the same way find_package(ZLIB)
+# resolved them for the core (the CI cross builds pass ZLIB_ROOT).
+set(CS_PHP_ZLIB_CFLAGS "")
+set(CS_PHP_ZLIB_LDFLAGS "")
+if(ZLIB_INCLUDE_DIRS)
+    set(CS_PHP_ZLIB_CFLAGS "-I${ZLIB_INCLUDE_DIRS}")
+endif()
+list(GET ZLIB_LIBRARIES 0 CS_PHP_ZLIB_LIB)
+if(CS_PHP_ZLIB_LIB)
+    get_filename_component(CS_PHP_ZLIB_LIBDIR "${CS_PHP_ZLIB_LIB}" DIRECTORY)
+    set(CS_PHP_ZLIB_LDFLAGS "-L${CS_PHP_ZLIB_LIBDIR}")
+endif()
+
+if(WIN32)
+    # ---- Windows (MSVC): vendored configure.js + nmake ----
+    # Runs inside an MSVC developer environment (cl.exe, nmake, INCLUDE
+    # and LIB on PATH): the CI job sets one up with msvc-dev-cmd, a
+    # local build opens one with vcvarsall. zlib is optional here: when
+    # CHECK_LIB cannot find zlib.lib/php_zlib.def inputs the build
+    # continues and phar keeps loading uncompressed archives.
+    # The Windows build is in-tree by nature (nmake Makefile with
+    # relative source paths); the artifacts land in Release/ next to the
+    # sources (git-ignored).
+    ExternalProject_Add(php_embed
+        SOURCE_DIR ${CS_PHP_SOURCE_DIR}
+        PREFIX ${CMAKE_BINARY_DIR}/php-embed
+        CONFIGURE_COMMAND cmd /c "cd /d <SOURCE_DIR> && buildconf.bat --force && configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts"
+        BUILD_COMMAND cmd /c "cd /d <SOURCE_DIR> && nmake"
+        INSTALL_COMMAND ""
+        BUILD_BYPRODUCTS <SOURCE_DIR>/Release/php8embed.lib
+        LOG_CONFIGURE TRUE
+        LOG_BUILD TRUE
+    )
+    add_library(php-embed STATIC IMPORTED GLOBAL)
+    add_dependencies(php-embed php_embed)
+    set_target_properties(php-embed PROPERTIES
+        IMPORTED_LOCATION ${CS_PHP_SOURCE_DIR}/Release/php8embed.lib
+        IMPORTED_IMPLIB   ${CS_PHP_SOURCE_DIR}/Release/php8embed.lib
+        INTERFACE_INCLUDE_DIRECTORIES "${CS_PHP_SOURCE_DIR};${CS_PHP_SOURCE_DIR}/main;${CS_PHP_SOURCE_DIR}/Zend;${CS_PHP_SOURCE_DIR}/TSRM"
+    )
+    set(CS_PHP_RUNTIME_DLL "${CS_PHP_SOURCE_DIR}/Release/php8.dll")
+else()
+    # ---- POSIX: vendored autotools configure -> static libphp.a ----
+    # Out-of-tree (php-src VPATH build): the vendored sources stay
+    # pristine, every artifact lands in <BINARY_DIR>. -fPIC keeps the
+    # archive linkable into the shared SDK layout too
+    # (CURSESTONE_MONOLITHIC=OFF); -g0 keeps the CurseStone binary free
+    # of third-party debug info (the core keeps its own -g).
+    #
+    # Cross builds (the CI arm64 job, the NDK) carry the toolchain into
+    # configure: --host plus the binutils the autotools checks call.
+    if(CMAKE_CROSSCOMPILING)
+        if(ANDROID)
+            if(ANDROID_ABI STREQUAL "arm64-v8a")
+                set(CS_PHP_HOST_TRIPLE "aarch64-linux-android")
+            elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+                set(CS_PHP_HOST_TRIPLE "armv7a-linux-androideabi")
+            elseif(ANDROID_ABI STREQUAL "x86_64")
+                set(CS_PHP_HOST_TRIPLE "x86_64-linux-android")
+            elseif(ANDROID_ABI STREQUAL "x86")
+                set(CS_PHP_HOST_TRIPLE "i686-linux-android")
+            else()
+                set(CS_PHP_HOST_TRIPLE "${ANDROID_ABI}-linux-android")
+            endif()
+        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "(aarch64|arm64)")
+            set(CS_PHP_HOST_TRIPLE "aarch64-linux-gnu")
+        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "(x86_64|amd64)")
+            set(CS_PHP_HOST_TRIPLE "x86_64-linux-gnu")
+        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "arm")
+            set(CS_PHP_HOST_TRIPLE "arm-linux-gnueabihf")
+        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "riscv64")
+            set(CS_PHP_HOST_TRIPLE "riscv64-linux-gnu")
+        else()
+            set(CS_PHP_HOST_TRIPLE "")
+        endif()
+        set(CS_PHP_HOST_ARGS
+            "CC=${CMAKE_C_COMPILER}"
+            "CXX=${CMAKE_CXX_COMPILER}"
+            "AR=${CMAKE_AR}"
+            "RANLIB=${CMAKE_RANLIB}"
+            "LD=${CMAKE_LINKER}"
+            "STRIP=${CMAKE_STRIP}"
+        )
+        if(CS_PHP_HOST_TRIPLE)
+            list(INSERT CS_PHP_HOST_ARGS 0 "--host=${CS_PHP_HOST_TRIPLE}")
+        endif()
+    else()
+        set(CS_PHP_HOST_ARGS "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}")
+    endif()
+
+    ExternalProject_Add(php_embed
+        SOURCE_DIR ${CS_PHP_SOURCE_DIR}
+        BINARY_DIR ${CMAKE_BINARY_DIR}/php-build
+        PREFIX ${CMAKE_BINARY_DIR}/php-embed
+        CONFIGURE_COMMAND <SOURCE_DIR>/configure
+            --enable-embed=static
+            --disable-all
+            --enable-phar
+            --with-zlib
+            --without-pear
+            --disable-cgi
+            --disable-phpdbg
+            --disable-cli
+            ${CS_PHP_HOST_ARGS}
+            "CFLAGS=${CS_PHP_FLAGS} ${CS_PHP_ZLIB_CFLAGS}"
+            "LDFLAGS=${CS_PHP_ZLIB_LDFLAGS}"
+        BUILD_COMMAND make -j4
+        INSTALL_COMMAND ""
+        BUILD_BYPRODUCTS <BINARY_DIR>/libs/libphp.a
+        LOG_CONFIGURE TRUE
+        LOG_BUILD TRUE
+    )
+    add_library(php-embed STATIC IMPORTED GLOBAL)
+    add_dependencies(php-embed php_embed)
+    set_target_properties(php-embed PROPERTIES
+        IMPORTED_LOCATION ${CMAKE_BINARY_DIR}/php-build/libs/libphp.a
+        INTERFACE_INCLUDE_DIRECTORIES "${CS_PHP_SOURCE_DIR};${CS_PHP_SOURCE_DIR}/main;${CS_PHP_SOURCE_DIR}/Zend;${CS_PHP_SOURCE_DIR}/TSRM;${CMAKE_BINARY_DIR}/php-build;${CMAKE_BINARY_DIR}/php-build/main;${CMAKE_BINARY_DIR}/php-build/Zend"
+    )
+    set(CS_PHP_RUNTIME_DLL "")
+endif()

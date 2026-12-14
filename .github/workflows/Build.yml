@@ -68,7 +68,7 @@ jobs:
           # the job fast instead of hanging it for hours.
           timeout 300 $APT update -y
           timeout 300 $APT install -y --no-install-recommends \
-            ca-certificates git ninja-build python3-pip zlib1g-dev curl
+            ca-certificates git ninja-build make python3-pip zlib1g-dev curl
           # gcc-13 for C++20 comes from the ubuntu-toolchain PPA, which
           # still publishes for focal (focal's own gcc-9 cannot compile
           # the sources). Added as a raw source over https with

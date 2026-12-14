@@ -420,6 +420,20 @@ if(ANDROID)
     target_link_libraries(cursestone-sdk PRIVATE log android)
 endif()
 
+# ---- PHP 8.3 (plugin backend) ----
+# The runtime is vendored in third_party/php, compiled by this project
+# (cmake/PhpRuntime.cmake) and linked PRIVATE into the core: plugins
+# never link PHP directly, the engine is an implementation detail of the
+# loader, exactly like the Lua static library above.
+include(${CMAKE_SOURCE_DIR}/cmake/PhpRuntime.cmake)
+target_link_libraries(cursestone-sdk PRIVATE php-embed)
+
+# Windows keeps the exe + dll layout: the PHP runtime ships as php8.dll
+# next to the launcher (the same side-by-side story as cursestone-sdk.dll).
+if(WIN32 AND CS_PHP_RUNTIME_DLL)
+    install(FILES ${CS_PHP_RUNTIME_DLL} DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
 # ---- SDK package (find_package(CurseStone)) ----
 # Installs libcursestone-sdk plus include/cursestone/ and a CMake package
 # so external plugin projects do:
