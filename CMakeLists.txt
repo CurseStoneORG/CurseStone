@@ -24,18 +24,19 @@ cmake_minimum_required(VERSION 3.20)
 project(CurseStone LANGUAGES C CXX) # C is kept for third_party/lua
 
 # ---- Version ----
-# CURSESTONE_API (src/CurseStone.h) is the single version constant of the
-# tree: the CurseStone release version and the plugin API version are the
-# same number, published through the plugin API surface. The project
-# derives PROJECT_VERSION from that define, so the shared-library version,
-# the installed find_package() compatibility and the API header cannot
-# drift apart.
-file(STRINGS "${CMAKE_SOURCE_DIR}/src/CurseStone.h" _cs_api_def
-    REGEX "^#define CURSESTONE_API ")
-string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" PROJECT_VERSION "${_cs_api_def}")
+# CURSESTONE_VERSION (src/CurseStone.h) is the software release version: it
+# moves with every change of the tree. CURSESTONE_API (same header) is the
+# plugin API version and only moves when the plugin-facing surface changes,
+# so plugins keep loading across releases that leave the API untouched. The
+# project derives PROJECT_VERSION from CURSESTONE_VERSION, so the
+# shared-library version and the installed find_package() compatibility
+# track the release version.
+file(STRINGS "${CMAKE_SOURCE_DIR}/src/CurseStone.h" _cs_version_def
+    REGEX "^#define CURSESTONE_VERSION ")
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" PROJECT_VERSION "${_cs_version_def}")
 if(NOT PROJECT_VERSION)
     message(FATAL_ERROR
-        "CURSESTONE_API with a major.minor.patch version not found in src/CurseStone.h")
+        "CURSESTONE_VERSION with a major.minor.patch version not found in src/CurseStone.h")
 endif()
 
 # ---- Language standards ----

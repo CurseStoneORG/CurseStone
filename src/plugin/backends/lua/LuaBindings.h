@@ -31,16 +31,16 @@
 #pragma once
 #include "cursestone/CsExport.h"
 #include <lua.hpp>
-#include "CurseStone.h" // CURSESTONE_API — the ONLY version constant (unified:
-                        // server version == plugin API version)
+#include "CurseStone.h" // CURSESTONE_API — the plugin API version constant
+                        // (see CurseStone.h; the release version is CURSESTONE_VERSION)
 #include <string>
 
 namespace cursestone::plugin {
 
 // ---- version of the API of plugins of the server ----
-// UNIFIED: there is no mirror here anymore. The single constant is the
-// macro CURSESTONE_API in CurseStone.h (server version == plugin API
-// version). Plugins declare it in their plugin.yml (field `api`).
+// The constant is the macro CURSESTONE_API in CurseStone.h (the plugin API
+// version; the release version is CURSESTONE_VERSION). Plugins declare it
+// in their plugin.yml (field `api`).
 // Regla of compatibilidad (ver apiCompatible):
 // same major required; minor of the server >= minor of the plugin.
 
