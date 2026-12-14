@@ -1071,18 +1071,16 @@ void Player::doFirstSpawn() {
 
     sendCreativeInventory();
     sendAllAttributes();
-    // Reference parity: after login the client receives a self metadata
-    // packet clearing the leash holder (eid 0, DATA_LEAD_HOLDER = -1).
-    {
-        auto lead = std::make_shared<network::protocol::SetEntityDataPacket>();
-        lead->eid = 0;
-        network::protocol::SetEntityDataPacket::Entry lh;
-        lh.index = network::protocol::SetEntityDataPacket::PROP_LEAD_HOLDER;
-        lh.type = network::protocol::SetEntityDataPacket::TYPE_LONG;
-        lh.ival = -1;
-        lead->entries.push_back(lh);
-        sendPacket(lead);
-    }
+    // Reference parity: after login the client receives its own complete
+    // metadata (the reference login sendData($this)) — the leash-holder
+    // clear rides the same set. The flag word binds the BREATHING bit at
+    // spawn: the 1.1.x client draws the oxygen bar while that bit sits at
+    // 0, so a self client that never learns the word renders bubbles until
+    // the first pose change resyncs it. The real runtime id is the packet
+    // the client applies; the eid 0 alias rides along for clients that
+    // special-case it.
+    sendPacket(buildFullEntityData(runtimeId()));
+    sendPacket(buildFullEntityData(0));
     // Re-sync effects restored from the .dat so the client shows them.
     sendActiveEffects();
     sendInventory();
@@ -1567,6 +1565,14 @@ void Player::respawn() {
         sendPacket(sh);
 
         sendAllAttributes();
+
+        // Reference respawn parity: the reference respawn() resends the
+        // complete dataProperties to the player itself after the state
+        // reset (the viewers receive theirs through announceSelfToOthers()
+        // below), so the flag word keeps the BREATHING and nametag-show
+        // bits bound on the new life.
+        sendPacket(buildFullEntityData(runtimeId()));
+        sendPacket(buildFullEntityData(0));
 
         // Authoritative inventory resync: the client clears its local
         // inventory on death, so keep-inventory runs need the push to
