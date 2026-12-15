@@ -3223,6 +3223,13 @@ function toolset_setup_linker()
 
 	var ver = probe_binary(lnk);
 
+	if (ver === 0) {
+		// Some linker releases print no banner when run without
+		// arguments; the compiler probe still yields a numeric banner,
+		// and the linker major/minor defines stay cosmetic.
+		ver = probe_binary(PHP_CL);
+	}
+
 	var major = ver.substr(0, 2);
 	var minor = ver.substr(3, 2);
 
