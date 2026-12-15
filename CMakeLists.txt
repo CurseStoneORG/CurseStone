@@ -408,6 +408,21 @@ endif()
 # ---- zlib (packet compression) ----
 find_package(ZLIB REQUIRED)
 
+# ---- PHP 8.3 (plugin backend) ----
+# The runtime is vendored in third_party/php, compiled by this project
+# (cmake/PhpRuntime.cmake) and linked PRIVATE into the core: plugins
+# never link PHP directly, the engine is an implementation detail of the
+# loader, exactly like the Lua static library above. The include stays
+# below find_package(ZLIB) because the PHP configure consumes the zlib
+# paths it resolved.
+include(${CMAKE_SOURCE_DIR}/cmake/PhpRuntime.cmake)
+# php-embed is linked BEFORE ZLIB::ZLIB on purpose: linkers scan static
+# archives once in command-line order, and libphp.a's zlib stream
+# wrapper references gz* — the zlib archive must come after it. A shared
+# libz.so hides the ordering; the cross builds (ARM64 CI, the NDK) link
+# a static zlib and only pass with the archive on the right side.
+target_link_libraries(cursestone-sdk PRIVATE php-embed)
+
 target_link_libraries(cursestone-sdk PRIVATE ZLIB::ZLIB)
 
 # ---- POSIX dl ----
@@ -419,14 +434,6 @@ endif()
 if(ANDROID)
     target_link_libraries(cursestone-sdk PRIVATE log android)
 endif()
-
-# ---- PHP 8.3 (plugin backend) ----
-# The runtime is vendored in third_party/php, compiled by this project
-# (cmake/PhpRuntime.cmake) and linked PRIVATE into the core: plugins
-# never link PHP directly, the engine is an implementation detail of the
-# loader, exactly like the Lua static library above.
-include(${CMAKE_SOURCE_DIR}/cmake/PhpRuntime.cmake)
-target_link_libraries(cursestone-sdk PRIVATE php-embed)
 
 # ---- SDK package (find_package(CurseStone)) ----
 # Installs libcursestone-sdk plus include/cursestone/ and a CMake package
