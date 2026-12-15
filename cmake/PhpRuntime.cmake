@@ -156,6 +156,12 @@ else()
             ${CS_PHP_HOST_ARGS}
             "CFLAGS=${CS_PHP_FLAGS} ${CS_PHP_ZLIB_CFLAGS}"
             "LDFLAGS=${CS_PHP_ZLIB_LDFLAGS}"
+            # The zlib extension resolves through PKG_CHECK_MODULES, where
+            # a missing pkg-config binary is a hard configure error (the
+            # focal CI container ships none): feeding the paths
+            # find_package(ZLIB) resolved keeps the check off pkg-config.
+            "ZLIB_CFLAGS=${CS_PHP_ZLIB_CFLAGS}"
+            "ZLIB_LIBS=${CS_PHP_ZLIB_LIB}"
         BUILD_COMMAND make -j4
         INSTALL_COMMAND ""
         BUILD_BYPRODUCTS <BINARY_DIR>/libs/libphp.a
