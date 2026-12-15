@@ -61,11 +61,15 @@ if(WIN32)
     # Runs inside an MSVC developer environment (cl.exe, nmake, INCLUDE
     # and LIB on PATH): the CI job sets one up with msvc-dev-cmd, a
     # local build opens one with vcvarsall. zlib is optional here: when
-    # CHECK_LIB cannot find zlib.lib/php_zlib.def inputs the build
-    # continues and phar keeps loading uncompressed archives.
+    # CHECK_LIB cannot find zlib.lib the configure keeps going with a
+    # warning and phar keeps loading uncompressed archives.
     # The Windows build is in-tree by nature (nmake Makefile with
     # relative source paths); the artifacts land in Release/ next to the
-    # sources (git-ignored).
+    # sources (git-ignored). The default nmake target covers the embed
+    # SAPI target, php8embed.lib: a lib.exe archive of php_embed.c plus
+    # the static php8 core archive, i.e. the whole runtime in one static
+    # library. The core links it into cursestone-sdk.dll, so the SDK DLL
+    # carries the engine and no php8.dll travels with the build.
     ExternalProject_Add(php_embed
         SOURCE_DIR ${CS_PHP_SOURCE_DIR}
         PREFIX ${CMAKE_BINARY_DIR}/php-embed
@@ -83,7 +87,6 @@ if(WIN32)
         IMPORTED_IMPLIB   ${CS_PHP_SOURCE_DIR}/Release/php8embed.lib
         INTERFACE_INCLUDE_DIRECTORIES "${CS_PHP_SOURCE_DIR};${CS_PHP_SOURCE_DIR}/main;${CS_PHP_SOURCE_DIR}/Zend;${CS_PHP_SOURCE_DIR}/TSRM"
     )
-    set(CS_PHP_RUNTIME_DLL "${CS_PHP_SOURCE_DIR}/Release/php8.dll")
 else()
     # ---- POSIX: vendored autotools configure -> static libphp.a ----
     # Out-of-tree (php-src VPATH build): the vendored sources stay
@@ -171,5 +174,4 @@ else()
         IMPORTED_LOCATION ${CMAKE_BINARY_DIR}/php-build/libs/libphp.a
         INTERFACE_INCLUDE_DIRECTORIES "${CS_PHP_SOURCE_DIR};${CS_PHP_SOURCE_DIR}/main;${CS_PHP_SOURCE_DIR}/Zend;${CS_PHP_SOURCE_DIR}/TSRM;${CMAKE_BINARY_DIR}/php-build;${CMAKE_BINARY_DIR}/php-build/main;${CMAKE_BINARY_DIR}/php-build/Zend"
     )
-    set(CS_PHP_RUNTIME_DLL "")
 endif()
