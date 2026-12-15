@@ -98,8 +98,8 @@ if(WIN32)
             "@echo off\r\n"
             "set \"PATH=${CS_PHP_MSVC_BIN};%PATH%\"\r\n"
             "cd /d \"${CS_PHP_SOURCE_DIR}\"\r\n"
-            "buildconf.bat --force || exit /b 1\r\n"
-            "configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts || exit /b 1\r\n"
+            "call buildconf.bat --force || exit /b 1\r\n"
+            "call configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts || exit /b 1\r\n"
         )
         file(WRITE "${CMAKE_BINARY_DIR}/php-embed-build.bat"
             "@echo off\r\n"
