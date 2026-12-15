@@ -157,6 +157,16 @@ else()
     )
     add_library(php-embed STATIC IMPORTED GLOBAL)
     add_dependencies(php-embed php_embed)
+    # CMake validates imported-target include directories during the
+    # generate step, while the generated headers (main/php_config.h,
+    # Zend/zend_config.h) only appear once the PHP configure step runs at
+    # build time: create the build-tree paths up front so generation
+    # passes before the external project has produced anything.
+    file(MAKE_DIRECTORY
+        "${CMAKE_BINARY_DIR}/php-build"
+        "${CMAKE_BINARY_DIR}/php-build/main"
+        "${CMAKE_BINARY_DIR}/php-build/Zend"
+    )
     set_target_properties(php-embed PROPERTIES
         IMPORTED_LOCATION ${CMAKE_BINARY_DIR}/php-build/libs/libphp.a
         INTERFACE_INCLUDE_DIRECTORIES "${CS_PHP_SOURCE_DIR};${CS_PHP_SOURCE_DIR}/main;${CS_PHP_SOURCE_DIR}/Zend;${CS_PHP_SOURCE_DIR}/TSRM;${CMAKE_BINARY_DIR}/php-build;${CMAKE_BINARY_DIR}/php-build/main;${CMAKE_BINARY_DIR}/php-build/Zend"
