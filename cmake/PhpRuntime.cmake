@@ -81,31 +81,50 @@ if(WIN32)
     # into the SDK bin dir).
     # The Makefile names its tools bare (cl.exe, link.exe, lib.exe) and
     # cmd resolves them through PATH, where the PHP SDK tree this build
-    # also needs for bison carries a GNU link.exe: putting the MSVC
-    # tools directory first inside the build shell keeps every tool the
-    # Makefile names the one the compiler environment set up.
+    # also needs for bison carries a GNU link.exe. Two generated batch
+    # files put the MSVC tools directory first before the configure and
+    # the nmake run, with the whole step living inside the batch: an
+    # inline set PATH would carry a semicolon, and variable expansions
+    # split on semicolons even inside quoted arguments, so the
+    # ExternalProject command list would shred it into fragments.
     set(CS_PHP_MSVC_BIN "")
     if(EXISTS "${CMAKE_CXX_COMPILER}")
         get_filename_component(CS_PHP_MSVC_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
     elseif(EXISTS "${CMAKE_C_COMPILER}")
         get_filename_component(CS_PHP_MSVC_BIN "${CMAKE_C_COMPILER}" DIRECTORY)
     endif()
-    set(CS_PHP_MSVC_PATH "")
     if(CS_PHP_MSVC_BIN)
-        set(CS_PHP_MSVC_PATH "set PATH=${CS_PHP_MSVC_BIN};%PATH%&& ")
+        file(WRITE "${CMAKE_BINARY_DIR}/php-embed-configure.bat"
+            "@echo off\r\n"
+            "set \"PATH=${CS_PHP_MSVC_BIN};%PATH%\"\r\n"
+            "cd /d \"${CS_PHP_SOURCE_DIR}\"\r\n"
+            "buildconf.bat --force || exit /b 1\r\n"
+            "configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts || exit /b 1\r\n"
+        )
+        file(WRITE "${CMAKE_BINARY_DIR}/php-embed-build.bat"
+            "@echo off\r\n"
+            "set \"PATH=${CS_PHP_MSVC_BIN};%PATH%\"\r\n"
+            "cd /d \"${CS_PHP_SOURCE_DIR}\"\r\n"
+            "nmake\r\n"
+        )
+        file(TO_NATIVE_PATH "${CMAKE_BINARY_DIR}/php-embed-configure.bat" CS_PHP_CONFIGURE_BAT)
+        file(TO_NATIVE_PATH "${CMAKE_BINARY_DIR}/php-embed-build.bat" CS_PHP_BUILD_BAT)
+        set(CS_PHP_CONFIGURE_CMD cmd /c "${CS_PHP_CONFIGURE_BAT}")
+        set(CS_PHP_BUILD_CMD cmd /c "${CS_PHP_BUILD_BAT}")
+    else()
+        set(CS_PHP_CONFIGURE_CMD cmd /c "cd /d <SOURCE_DIR> && buildconf.bat --force && configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts")
+        set(CS_PHP_BUILD_CMD cmd /c "cd /d <SOURCE_DIR> && nmake")
     endif()
     ExternalProject_Add(php_embed
         SOURCE_DIR ${CS_PHP_SOURCE_DIR}
         PREFIX ${CMAKE_BINARY_DIR}/php-embed
-        CONFIGURE_COMMAND cmd /c "${CS_PHP_MSVC_PATH}cd /d <SOURCE_DIR> && buildconf.bat --force && configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts"
-        BUILD_COMMAND cmd /c "${CS_PHP_MSVC_PATH}cd /d <SOURCE_DIR> && nmake"
+        CONFIGURE_COMMAND ${CS_PHP_CONFIGURE_CMD}
+        BUILD_COMMAND ${CS_PHP_BUILD_CMD}
         INSTALL_COMMAND ""
         BUILD_BYPRODUCTS <SOURCE_DIR>/x64/Release/php8embed.lib
         # The configure/build output streams into the build log directly:
-        # the in-tree nmake build drops no stamp-adjacent log artifacts a
-        # failure could point at, and the configure needs the batch chain
-        # (buildconf.bat -> configure.bat -> configure.js) visible when a
-        # stage misbehaves.
+        # the batch chain (buildconf.bat -> configure.bat -> configure.js)
+        # and every nmake stage stay visible when one of them misbehaves.
         LOG_CONFIGURE FALSE
         LOG_BUILD FALSE
         LOG_OUTPUT_ON_FAILURE TRUE
