@@ -138,6 +138,13 @@ if(WIN32)
         IMPORTED_LOCATION ${CS_PHP_SOURCE_DIR}/x64/Release/php8embed.lib
         IMPORTED_IMPLIB   ${CS_PHP_SOURCE_DIR}/x64/Release/php8embed.lib
         INTERFACE_INCLUDE_DIRECTORIES "${CS_PHP_SOURCE_DIR};${CS_PHP_SOURCE_DIR}/main;${CS_PHP_SOURCE_DIR}/Zend;${CS_PHP_SOURCE_DIR}/TSRM"
+        # The PHP headers branch on these two: zend_portability.h pulls
+        # zend_config.w32.h (the Windows config header) and php.h picks
+        # the dllimport PHPAPI. Without them the SDK compile falls into
+        # the unix branch and looks for a zend_config.h that no Windows
+        # build produces. No export define is passed: the SDK consumes
+        # the engine through the php8 import library.
+        INTERFACE_COMPILE_DEFINITIONS "ZEND_WIN32=1;PHP_WIN32=1"
     )
 else()
     # ---- POSIX: vendored autotools configure -> static libphp.a ----
