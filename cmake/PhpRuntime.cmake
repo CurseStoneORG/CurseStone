@@ -43,6 +43,14 @@ include(ExternalProject)
 set(CS_PHP_SOURCE_DIR ${CMAKE_SOURCE_DIR}/third_party/php)
 set(CS_PHP_FLAGS "-fPIC -g0 -O2")
 
+if(ANDROID)
+    # php_string.h maps php_mblen() to mblen() unless _REENTRANT, and
+    # bionic gates mblen behind API 26 while the server targets 24: the
+    # thread-state path (mbrlen, present since API 21) keeps the runtime
+    # linkable at the server's API level.
+    set(CS_PHP_FLAGS "${CS_PHP_FLAGS} -D_REENTRANT")
+endif()
+
 # zlib paths travel to the PHP configure the same way find_package(ZLIB)
 # resolved them for the core (the CI cross builds pass ZLIB_ROOT).
 set(CS_PHP_ZLIB_CFLAGS "")
