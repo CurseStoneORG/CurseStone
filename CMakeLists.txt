@@ -423,6 +423,17 @@ include(${CMAKE_SOURCE_DIR}/cmake/PhpRuntime.cmake)
 # a static zlib and only pass with the archive on the right side.
 target_link_libraries(cursestone-sdk PRIVATE php-embed)
 
+# The MSVC embed SAPI archives the php8 import library, so the SDK DLL
+# imports php8.dll at runtime: the engine DLL must sit beside it for
+# the exe + dll layout the loader searches (boot smoke, shipped
+# package). The POSIX runtimes are static archives, no engine DLL.
+if(WIN32)
+    add_custom_command(TARGET cursestone-sdk POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CS_PHP_RUNTIME_DLL}" "$<TARGET_FILE_DIR:cursestone-sdk>"
+    )
+endif()
+
 target_link_libraries(cursestone-sdk PRIVATE ZLIB::ZLIB)
 
 # ---- POSIX dl ----
@@ -469,6 +480,12 @@ if(NOT CURSESTONE_MONOLITHIC)
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     )
+    # The SDK DLL imports php8.dll (the MSVC embed SAPI archives the
+    # php8 import library), so the SDK package ships the engine DLL in
+    # bin next to the import lib the plugin authors link against.
+    if(WIN32)
+        install(FILES "${CS_PHP_RUNTIME_DLL}" DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
 endif()
 
 install(DIRECTORY include/cursestone

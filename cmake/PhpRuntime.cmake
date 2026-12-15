@@ -71,18 +71,19 @@ if(WIN32)
     # local build opens one with vcvarsall. zlib is optional here: when
     # CHECK_LIB cannot find zlib.lib the configure keeps going with a
     # warning and phar keeps loading uncompressed archives.
+    # The Windows build is in-tree by nature (nmake Makefile with
+    # relative source paths); the artifacts land in the x64/Release
+    # build directory next to the sources (git-ignored). The default
+    # nmake target covers the embed SAPI target, php8embed.lib: a
+    # lib.exe archive of php_embed.c plus the php8 import library, so
+    # the SDK DLL links the engine and imports php8.dll at runtime —
+    # the engine DLL travels beside it (copied post-build, installed
+    # into the SDK bin dir).
     # The Makefile names its tools bare (cl.exe, link.exe, lib.exe) and
     # cmd resolves them through PATH, where the PHP SDK tree this build
     # also needs for bison carries a GNU link.exe: putting the MSVC
     # tools directory first inside the build shell keeps every tool the
     # Makefile names the one the compiler environment set up.
-    # The Windows build is in-tree by nature (nmake Makefile with
-    # relative source paths); the artifacts land in Release/ next to the
-    # sources (git-ignored). The default nmake target covers the embed
-    # SAPI target, php8embed.lib: a lib.exe archive of php_embed.c plus
-    # the static php8 core archive, i.e. the whole runtime in one static
-    # library. The core links it into cursestone-sdk.dll, so the SDK DLL
-    # carries the engine and no php8.dll travels with the build.
     set(CS_PHP_MSVC_BIN "")
     if(EXISTS "${CMAKE_CXX_COMPILER}")
         get_filename_component(CS_PHP_MSVC_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
@@ -99,7 +100,7 @@ if(WIN32)
         CONFIGURE_COMMAND cmd /c "${CS_PHP_MSVC_PATH}cd /d <SOURCE_DIR> && buildconf.bat --force && configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts"
         BUILD_COMMAND cmd /c "${CS_PHP_MSVC_PATH}cd /d <SOURCE_DIR> && nmake"
         INSTALL_COMMAND ""
-        BUILD_BYPRODUCTS <SOURCE_DIR>/Release/php8embed.lib
+        BUILD_BYPRODUCTS <SOURCE_DIR>/x64/Release/php8embed.lib
         # The configure/build output streams into the build log directly:
         # the in-tree nmake build drops no stamp-adjacent log artifacts a
         # failure could point at, and the configure needs the batch chain
@@ -111,9 +112,12 @@ if(WIN32)
     )
     add_library(php-embed STATIC IMPORTED GLOBAL)
     add_dependencies(php-embed php_embed)
+    # The engine DLL beside the import archive: the SDK post-build copy
+    # and the SDK install both ship it (see CMakeLists.txt).
+    set(CS_PHP_RUNTIME_DLL ${CS_PHP_SOURCE_DIR}/x64/Release/php8.dll)
     set_target_properties(php-embed PROPERTIES
-        IMPORTED_LOCATION ${CS_PHP_SOURCE_DIR}/Release/php8embed.lib
-        IMPORTED_IMPLIB   ${CS_PHP_SOURCE_DIR}/Release/php8embed.lib
+        IMPORTED_LOCATION ${CS_PHP_SOURCE_DIR}/x64/Release/php8embed.lib
+        IMPORTED_IMPLIB   ${CS_PHP_SOURCE_DIR}/x64/Release/php8embed.lib
         INTERFACE_INCLUDE_DIRECTORIES "${CS_PHP_SOURCE_DIR};${CS_PHP_SOURCE_DIR}/main;${CS_PHP_SOURCE_DIR}/Zend;${CS_PHP_SOURCE_DIR}/TSRM"
     )
 else()

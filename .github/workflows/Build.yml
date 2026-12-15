@@ -477,13 +477,16 @@ jobs:
           retention-days: 3
 
       # F9c: the SDK shared library ships WITH the executable (the
-      # Windows loader finds cursestone-sdk.dll next to the exe). This
-      # boot also proves the MSVC build runs end to end.
+      # Windows loader finds cursestone-sdk.dll next to the exe) and the
+      # engine DLL travels beside it — the SDK DLL imports php8.dll, so
+      # the loader needs it in the same directory. This boot also proves
+      # the MSVC build runs end to end.
       - name: Boot smoke test with the shipped layout (exe + dll side by side)
         run: |
           mkdir -p build/windows-release/shipped
           cp build/windows-release/CurseStone.exe \
              build/windows-release/cursestone-sdk.dll \
+             build/windows-release/php8.dll \
              build/windows-release/shipped/
           echo stop | (cd build/windows-release/shipped && ./CurseStone.exe --data shipped-data)
 
@@ -497,6 +500,7 @@ jobs:
             build/windows-release/cursestone-sdk.dll
             build/windows-release/cursestone-sdk.lib
             build/windows-release/cursestone-sdk.pdb
+            build/windows-release/php8.dll
           retention-days: 1
 
       - name: Install the SDK package (headers + CMake config + import lib)
@@ -583,6 +587,7 @@ jobs:
           mv dist/CurseStone-windows-x86_64/cursestone-sdk.dll dist/pkg/windows-x86_64/cursestone-sdk.dll
           mv dist/CurseStone-windows-x86_64/cursestone-sdk.lib dist/pkg/windows-x86_64/cursestone-sdk.lib
           mv dist/CurseStone-windows-x86_64/cursestone-sdk.pdb dist/pkg/windows-x86_64/cursestone-sdk.pdb
+          mv dist/CurseStone-windows-x86_64/php8.dll dist/pkg/windows-x86_64/php8.dll
           python3 -c "import zipfile,os; z=zipfile.ZipFile('dist/out/CurseStone-windows-x86_64.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join('dist/pkg/windows-x86_64',f),f) for f in sorted(os.listdir('dist/pkg/windows-x86_64'))]; z.close()"
 
           # SDK packages (F15.5): the installed SDK tree uploaded by each
