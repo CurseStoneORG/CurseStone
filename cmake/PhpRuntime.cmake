@@ -71,6 +71,11 @@ if(WIN32)
     # local build opens one with vcvarsall. zlib is optional here: when
     # CHECK_LIB cannot find zlib.lib the configure keeps going with a
     # warning and phar keeps loading uncompressed archives.
+    # The Makefile names its tools bare (cl.exe, link.exe, lib.exe) and
+    # cmd resolves them through PATH, where the PHP SDK tree this build
+    # also needs for bison carries a GNU link.exe: putting the MSVC
+    # tools directory first inside the build shell keeps every tool the
+    # Makefile names the one the compiler environment set up.
     # The Windows build is in-tree by nature (nmake Makefile with
     # relative source paths); the artifacts land in Release/ next to the
     # sources (git-ignored). The default nmake target covers the embed
@@ -78,11 +83,21 @@ if(WIN32)
     # the static php8 core archive, i.e. the whole runtime in one static
     # library. The core links it into cursestone-sdk.dll, so the SDK DLL
     # carries the engine and no php8.dll travels with the build.
+    set(CS_PHP_MSVC_BIN "")
+    if(EXISTS "${CMAKE_CXX_COMPILER}")
+        get_filename_component(CS_PHP_MSVC_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    elseif(EXISTS "${CMAKE_C_COMPILER}")
+        get_filename_component(CS_PHP_MSVC_BIN "${CMAKE_C_COMPILER}" DIRECTORY)
+    endif()
+    set(CS_PHP_MSVC_PATH "")
+    if(CS_PHP_MSVC_BIN)
+        set(CS_PHP_MSVC_PATH "set PATH=${CS_PHP_MSVC_BIN};%PATH%&& ")
+    endif()
     ExternalProject_Add(php_embed
         SOURCE_DIR ${CS_PHP_SOURCE_DIR}
         PREFIX ${CMAKE_BINARY_DIR}/php-embed
-        CONFIGURE_COMMAND cmd /c "cd /d <SOURCE_DIR> && buildconf.bat --force && configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts"
-        BUILD_COMMAND cmd /c "cd /d <SOURCE_DIR> && nmake"
+        CONFIGURE_COMMAND cmd /c "${CS_PHP_MSVC_PATH}cd /d <SOURCE_DIR> && buildconf.bat --force && configure.bat --disable-all --enable-embed --enable-phar --with-zlib --disable-cli --disable-cgi --disable-phpdbg --disable-zts"
+        BUILD_COMMAND cmd /c "${CS_PHP_MSVC_PATH}cd /d <SOURCE_DIR> && nmake"
         INSTALL_COMMAND ""
         BUILD_BYPRODUCTS <SOURCE_DIR>/Release/php8embed.lib
         # The configure/build output streams into the build log directly:
