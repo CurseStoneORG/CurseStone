@@ -433,6 +433,12 @@ endif()
 # ---- Android NDK specifics ----
 if(ANDROID)
     target_link_libraries(cursestone-sdk PRIVATE log android)
+    # The NDK toolchain signals the static C++ runtime with
+    # -static-libstdc++, which the NDK clang driver drops silently: the
+    # runtime must be linked explicitly or every C++ symbol stays
+    # unresolved at the executable link (the same libraries the
+    # toolchain's c++_static STL stands for).
+    target_link_libraries(cursestone-sdk PRIVATE c++_static c++abi)
 endif()
 
 # ---- SDK package (find_package(CurseStone)) ----
