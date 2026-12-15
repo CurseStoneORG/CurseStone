@@ -430,6 +430,15 @@ if(UNIX)
     target_link_libraries(cursestone-sdk PRIVATE dl)
 endif()
 
+# System libraries the PHP archive's objects reference: glibc releases
+# before 2.38 keep the resolver in libresolv and the pty helpers in
+# libutil (both are empty stubs where they were merged, so the explicit
+# link stays portable). Android provides neither and its PHP build needs
+# neither (the resolver checks stay off).
+if(UNIX AND NOT ANDROID)
+    target_link_libraries(cursestone-sdk PRIVATE resolv util)
+endif()
+
 # ---- Android NDK specifics ----
 if(ANDROID)
     target_link_libraries(cursestone-sdk PRIVATE log android)
