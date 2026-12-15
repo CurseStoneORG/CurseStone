@@ -79,6 +79,10 @@ if(WIN32)
         BUILD_BYPRODUCTS <SOURCE_DIR>/Release/php8embed.lib
         LOG_CONFIGURE TRUE
         LOG_BUILD TRUE
+        # A failed step prints its captured output into the build log, so
+        # a CI configure/build failure shows its cause instead of a bare
+        # stamp name.
+        LOG_OUTPUT_ON_FAILURE TRUE
     )
     add_library(php-embed STATIC IMPORTED GLOBAL)
     add_dependencies(php-embed php_embed)
@@ -157,6 +161,10 @@ else()
         BUILD_BYPRODUCTS <BINARY_DIR>/libs/libphp.a
         LOG_CONFIGURE TRUE
         LOG_BUILD TRUE
+        # A failed step prints its captured output into the build log, so
+        # a CI configure/build failure shows its cause instead of a bare
+        # stamp name.
+        LOG_OUTPUT_ON_FAILURE TRUE
     )
     add_library(php-embed STATIC IMPORTED GLOBAL)
     add_dependencies(php-embed php_embed)
