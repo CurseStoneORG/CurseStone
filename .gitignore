@@ -31,12 +31,15 @@ build-api.log
 build-mono/
 
 # PHP 8.3 runtime (vendored in third_party/php). The autotools macro
-# directory is source, not an artifact: re-include it against the global
-# build/ rule above. Everything the PHP build drops into the tree stays
-# out (in-source on Windows, and defensively for POSIX too).
+# directory and the Windows build tooling directory are source, not
+# artifacts: re-include them against the global build/ rule above.
+# Everything the PHP build drops into the tree stays out (in-source on
+# Windows, and defensively for POSIX too).
 !third_party/php/build/
+!third_party/php/win32/build/
 third_party/php/Release/
 third_party/php/configure.js
+third_party/php/configure.bat
 third_party/php/main/config.w32.h
 third_party/php/main/php_config.h
 third_party/php/main/build-defs.h
