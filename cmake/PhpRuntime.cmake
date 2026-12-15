@@ -85,11 +85,13 @@ if(WIN32)
         BUILD_COMMAND cmd /c "cd /d <SOURCE_DIR> && nmake"
         INSTALL_COMMAND ""
         BUILD_BYPRODUCTS <SOURCE_DIR>/Release/php8embed.lib
-        LOG_CONFIGURE TRUE
-        LOG_BUILD TRUE
-        # A failed step prints its captured output into the build log, so
-        # a CI configure/build failure shows its cause instead of a bare
-        # stamp name.
+        # The configure/build output streams into the build log directly:
+        # the in-tree nmake build drops no stamp-adjacent log artifacts a
+        # failure could point at, and the configure needs the batch chain
+        # (buildconf.bat -> configure.bat -> configure.js) visible when a
+        # stage misbehaves.
+        LOG_CONFIGURE FALSE
+        LOG_BUILD FALSE
         LOG_OUTPUT_ON_FAILURE TRUE
     )
     add_library(php-embed STATIC IMPORTED GLOBAL)
