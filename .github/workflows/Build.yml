@@ -409,6 +409,17 @@ jobs:
       - name: Install dependencies with vcpkg (classic mode)
         run: vcpkg install zlib:x64-windows-static-md
 
+      # The vendored PHP Windows configure requires the PHP SDK binary
+      # tools on PATH: buildconf.js injects check_binary_tools_sdk() into
+      # every generated configure.js and hard-errors below SDK version 2.
+      # Pinned to a commit so a moving upstream cannot break the build.
+      - name: Put the PHP SDK binary tools on PATH
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/php/php-sdk-binary-tools/archive/73f9b80a55bf82cb4d3218c1e985a426ce289367.zip" -OutFile "$env:RUNNER_TEMP\phpsdk.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\phpsdk.zip" -DestinationPath "$env:RUNNER_TEMP\phpsdk"
+          Add-Content -Path $env:GITHUB_ENV -Value "PATH=$env:PATH;$env:RUNNER_TEMP\phpsdk\php-sdk-binary-tools-73f9b80a55bf82cb4d3218c1e985a426ce289367\bin"
+
       # C stays at 17 on Windows: MSVC does not implement C23 fully yet.
       - name: Configure (Release)
         # F15: Windows keeps the split layout — CURSESTONE_MONOLITHIC is
