@@ -143,8 +143,10 @@ if(WIN32)
         # the dllimport PHPAPI. Without them the SDK compile falls into
         # the unix branch and looks for a zend_config.h that no Windows
         # build produces. No export define is passed: the SDK consumes
-        # the engine through the php8 import library.
-        INTERFACE_COMPILE_DEFINITIONS "ZEND_WIN32=1;PHP_WIN32=1"
+        # the engine through the php8 import library. NOMINMAX keeps the
+        # windows.h include in that chain from defining the min/max
+        # macros that would rewrite the core's own min()/max() methods.
+        INTERFACE_COMPILE_DEFINITIONS "ZEND_WIN32=1;PHP_WIN32=1;NOMINMAX"
     )
 else()
     # ---- POSIX: vendored autotools configure -> static libphp.a ----
