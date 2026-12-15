@@ -411,14 +411,16 @@ jobs:
 
       # The vendored PHP Windows configure requires the PHP SDK binary
       # tools on PATH: buildconf.js injects check_binary_tools_sdk() into
-      # every generated configure.js and hard-errors below SDK version 2.
-      # Pinned to a commit so a moving upstream cannot break the build.
+      # every generated configure.js and hard-errors below SDK version 2,
+      # and toolset_setup_project_tools() resolves bison from the SDK's
+      # msys2 tree. Pinned to the SDK release PHP 8.3 ships with.
       - name: Put the PHP SDK binary tools on PATH
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://github.com/php/php-sdk-binary-tools/archive/73f9b80a55bf82cb4d3218c1e985a426ce289367.zip" -OutFile "$env:RUNNER_TEMP\phpsdk.zip"
+          Invoke-WebRequest -Uri "https://github.com/php/php-sdk-binary-tools/archive/refs/tags/php-sdk-2.9.0.zip" -OutFile "$env:RUNNER_TEMP\phpsdk.zip"
           Expand-Archive -Path "$env:RUNNER_TEMP\phpsdk.zip" -DestinationPath "$env:RUNNER_TEMP\phpsdk"
-          Add-Content -Path $env:GITHUB_ENV -Value "PATH=$env:PATH;$env:RUNNER_TEMP\phpsdk\php-sdk-binary-tools-73f9b80a55bf82cb4d3218c1e985a426ce289367\bin"
+          $sdk = "$env:RUNNER_TEMP\phpsdk\php-sdk-binary-tools-php-sdk-2.9.0"
+          Add-Content -Path $env:GITHUB_ENV -Value "PATH=$env:PATH;$sdk\bin;$sdk\msys2\usr\bin"
 
       # C stays at 17 on Windows: MSVC does not implement C23 fully yet.
       - name: Configure (Release)
