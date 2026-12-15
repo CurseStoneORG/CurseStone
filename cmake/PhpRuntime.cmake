@@ -101,6 +101,10 @@ else()
     #
     # Cross builds (the CI arm64 job, the NDK) carry the toolchain into
     # configure: --host plus the binutils the autotools checks call.
+    # The compiler the autotools build runs; the Android branch below
+    # swaps it for the NDK's targeted driver.
+    set(CS_PHP_CC "${CMAKE_C_COMPILER}")
+    set(CS_PHP_CXX "${CMAKE_CXX_COMPILER}")
     if(CMAKE_CROSSCOMPILING)
         if(ANDROID)
             if(ANDROID_ABI STREQUAL "arm64-v8a")
@@ -125,9 +129,26 @@ else()
         else()
             set(CS_PHP_HOST_TRIPLE "")
         endif()
+        # The NDK's CMake toolchain drives the generic clang with --target
+        # inside the flag set, while the autotools make takes the compiler
+        # from CC verbatim: the generic driver defaults to the host triple
+        # and mis-assembles the fiber assembly files, so the PHP build runs
+        # the targeted driver whose default triple is the Android ABI.
+        if(ANDROID AND CS_PHP_HOST_TRIPLE AND ANDROID_PLATFORM)
+            # ANDROID_PLATFORM reads android-<api> (or a bare <api>); the
+            # driver names carry the bare API level.
+            string(REGEX REPLACE "^android-" "" CS_PHP_ANDROID_API "${ANDROID_PLATFORM}")
+            get_filename_component(CS_PHP_CC_BIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
+            if(EXISTS "${CS_PHP_CC_BIN_DIR}/${CS_PHP_HOST_TRIPLE}${CS_PHP_ANDROID_API}-clang")
+                set(CS_PHP_CC
+                    "${CS_PHP_CC_BIN_DIR}/${CS_PHP_HOST_TRIPLE}${CS_PHP_ANDROID_API}-clang")
+                set(CS_PHP_CXX
+                    "${CS_PHP_CC_BIN_DIR}/${CS_PHP_HOST_TRIPLE}${CS_PHP_ANDROID_API}-clang++")
+            endif()
+        endif()
         set(CS_PHP_HOST_ARGS
-            "CC=${CMAKE_C_COMPILER}"
-            "CXX=${CMAKE_CXX_COMPILER}"
+            "CC=${CS_PHP_CC}"
+            "CXX=${CS_PHP_CXX}"
             "AR=${CMAKE_AR}"
             "RANLIB=${CMAKE_RANLIB}"
             "LD=${CMAKE_LINKER}"
