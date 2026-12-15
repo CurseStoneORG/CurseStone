@@ -363,7 +363,14 @@ dnl
 dnl Detect library functions needed by php dns_xxx functions
 dnl ext/standard/php_dns.h will collect these in a single define
 dnl HAVE_FULL_DNS_FUNCS
-dnl
+dnl Android (bionic) exposes the BIND resolver through opaque types and
+dnl version-gated declarations: res_* links against libc but does not
+dnl compile against the Android headers at this API level, so the checks
+dnl stay off and dns.c falls back to its gethostbyname-only path.
+case $host_os in
+  *android*)
+    ;;
+  *)
 PHP_CHECK_FUNC(res_nsearch, resolv, bind, socket)
 PHP_CHECK_FUNC(res_ndestroy, resolv, bind, socket)
 PHP_CHECK_FUNC(dns_search, resolv, bind, socket)
@@ -375,6 +382,8 @@ dnl These are old deprecated functions
 dnl
 
 PHP_CHECK_FUNC(res_search, resolv, bind, socket)
+    ;;
+esac
 
 PHP_CHECK_FUNC(posix_spawn_file_actions_addchdir_np)
 
