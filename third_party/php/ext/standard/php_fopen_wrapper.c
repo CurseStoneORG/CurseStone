@@ -317,7 +317,11 @@ php_stream * php_stream_url_wrap_php(php_stream_wrapper *wrapper, const char *pa
 			return NULL;
 		}
 
-#ifdef HAVE_UNISTD_H
+#if defined(__ANDROID__)
+		/* Bionic leaves getdtablesize undeclared below API 28;
+		   _SC_OPEN_MAX is its portable equivalent. */
+		dtablesize = (int)sysconf(_SC_OPEN_MAX);
+#elif defined(HAVE_UNISTD_H)
 		dtablesize = getdtablesize();
 #else
 		dtablesize = INT_MAX;
