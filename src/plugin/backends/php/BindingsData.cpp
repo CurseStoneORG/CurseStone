@@ -29,7 +29,7 @@
 #include "plugin/backends/php/PhpPlugin.h"
 #include "plugin/support/MiniYaml.h"
 #include "plugin/support/PathSafe.h"
-#include <php.h>
+#include "plugin/backends/php/PhpEngine.h"
 #include <Zend/zend_API.h>
 #include <Zend/zend_exceptions.h>
 #include <filesystem>

@@ -32,7 +32,7 @@
 #include "Player.h"
 #include "utils/MainLogger.hpp"
 #include "utils/Utils.hpp"
-#include <php.h>
+#include "plugin/backends/php/PhpEngine.h"
 #include <Zend/zend_API.h>
 #include <Zend/zend_exceptions.h>
 #include <string>

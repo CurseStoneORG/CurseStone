@@ -41,7 +41,7 @@
 #include "command/ConsoleCommandSender.h"
 #include "command/SimpleCommandMap.h"
 #include "world/World.h"
-#include <php.h>
+#include "plugin/backends/php/PhpEngine.h"
 #include <Zend/zend_API.h>
 #include <Zend/zend_exceptions.h>
 #include <filesystem>

@@ -36,6 +36,7 @@
 #include "scheduler/ServerScheduler.h"
 #include "Server.h"
 #include "utils/MainLogger.hpp"
+#include "plugin/backends/php/PhpEngine.h"
 #include <Zend/zend_API.h>
 #include <Zend/zend_exceptions.h>
 #include <Zend/zend_compile.h>

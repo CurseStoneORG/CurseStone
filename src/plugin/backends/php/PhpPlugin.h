@@ -44,7 +44,7 @@
 #include "cursestone/CsExport.h"
 #include "plugin/core/PluginBase.h"
 #include "plugin/support/PharFile.h"
-#include <Zend/zend.h>
+#include "plugin/backends/php/PhpEngine.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>

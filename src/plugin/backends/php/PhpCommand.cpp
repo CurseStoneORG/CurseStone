@@ -21,7 +21,7 @@
  */
 // PhpCommand — console-thread -> main-thread bridge (see the header).
 #include "plugin/backends/php/PhpCommand.h"
-#include <php.h>
+#include "plugin/backends/php/PhpEngine.h"
 #include <Zend/zend_API.h>
 #include "plugin/PluginManager.h"
 #include "scheduler/CallbackTask.h"

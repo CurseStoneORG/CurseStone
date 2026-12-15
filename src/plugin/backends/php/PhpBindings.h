@@ -34,7 +34,7 @@
 // null/false — never an error (the legacy name-keyed handle semantics).
 #pragma once
 #include "cursestone/CsExport.h"
-#include <Zend/zend_types.h>
+#include "plugin/backends/php/PhpEngine.h"
 #include <cstdint>
 #include <string>
 #include <vector>
