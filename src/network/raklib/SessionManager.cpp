@@ -777,18 +777,33 @@ bool mcp_rak_session_manager_send_encapsulated(mcp_rak_session_manager_t* sm, co
     //     client — the stalled-session protection).
     // Flow control never drops a payload silently by itself: a healthy
     // but slow client only gets DELAYED. Only when the backlog itself is
-    // full is the session genuinely not draining, and even then an
-    // ORDERED payload is never dropped — its orderIndex would never
-    // reach the client and every later message on that channel would be
-    // held forever. The session is closed cleanly instead; unordered
-    // payloads (independent messages, movement-class traffic) keep the
-    // drop-and-count behavior.
+    // full is the session genuinely not draining, and even then the
+    // ordered branch splits by where the channel sits in the login flow:
+    //   * Channel 0 carries the login stream. The MCPE client discards
+    //     every game packet until PlayStatus(LOGIN_SUCCESS) arrives
+    //     (ClientNetworkHandler::allowIncomingPacketId admits only
+    //     pid < 6 pre-login), so a login-step payload lost here can
+    //     leave the client waiting on the loading screen forever — the
+    //     session is closed cleanly and the player sees a disconnect.
+    //   * Any other channel drops the payload and keeps the session.
+    //     Verified against libminecraftpe.so (MCPE 1.1.5, protocol
+    //     113): the client's ReliabilityLayer holds no reorder buffer —
+    //     an ordered message is delivered the moment it arrives, gated
+    //     only by the messageIndex duplicate filter, and a gap in the
+    //     orderIndex sequence is never waited for. Losing one ordered
+    //     payload therefore loses exactly that payload (one chunk
+    //     column), never the channel, so closing the session — and with
+    //     it every chunk already in flight — punishes a congested burst
+    //     far harder than the drop itself.
+    // Unordered payloads (independent messages, movement-class traffic)
+    // keep the drop-and-count behavior.
     if (s->backlog_count > 0 || session_split_gated(s, plen) ||
         s->diag_recovery_occupied >= MCP_MAX_INFLIGHT_RELIABLE) {
         if (session_backlog_push(s, payload, plen, reliability, order_channel))
             return true; // accepted, deferred in order
-        if (reliability == MCP_RELIABILITY_RELIABLE_ORDERED ||
-            reliability == MCP_RELIABILITY_RELIABLE_ORDERED_WITH_ACK_RECEIPT) {
+        if ((reliability == MCP_RELIABILITY_RELIABLE_ORDERED ||
+             reliability == MCP_RELIABILITY_RELIABLE_ORDERED_WITH_ACK_RECEIPT) &&
+            order_channel == 0) {
             session_close_now(sm, s,
                               "reliable ordered queue overflow (client not draining)");
             return false;
