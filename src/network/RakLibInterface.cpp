@@ -545,11 +545,18 @@ void RakLibInterface::onOpenSession(const std::string& ip, uint16_t port, int64_
 
 void RakLibInterface::onCloseSession(const std::string& ip, uint16_t port,
                                      const std::string& reason) {
-    // The session is gone: drop its published RTT so a future player on
-    // the same endpoint never answers with the previous session's value.
+    // The session is gone: drop its published RTT and link-congestion
+    // state so a future player on the same endpoint never inherits the
+    // previous session's values. The congestion flag must go with the
+    // ping: a replacement session starts uncongested and therefore never
+    // fires the congestion-change callback that would clear a stale
+    // flag, so a player who leaves on a congested link would otherwise
+    // starve the endpoint's next session of chunks indefinitely.
     {
         std::lock_guard<std::mutex> lk(ping_mtx_);
-        ping_by_endpoint_.erase(ip + ":" + std::to_string(port));
+        const std::string key = ip + ":" + std::to_string(port);
+        ping_by_endpoint_.erase(key);
+        congested_by_endpoint_.erase(key);
     }
     RakLibEvent event;
     event.type = RakLibEventType::SESSION_CLOSE;
