@@ -800,6 +800,28 @@ void Player::onUpdate(uint64_t current_tick) {
         int cx = (int)pos_.x >> 4;
         int cz = (int)pos_.z >> 4;
 
+        // Ordered payloads the transport had to discard are gone for
+        // good: the MCPE client never re-requests terrain it did not
+        // receive, so a rising drop total means the view has holes the
+        // streaming loop would otherwise consider delivered. Clear the
+        // sent set and let the spiral below re-send everything; the
+        // existing congestion gates pace the refill like any other
+        // full re-stream.
+        if (adv_iface_) {
+            const uint64_t drops = adv_iface_->orderedPayloadDrops(cfg_.ip, cfg_.port);
+            if (drops > last_ordered_drops_seen_) {
+                last_ordered_drops_seen_ = drops;
+                {
+                    std::lock_guard<std::mutex> lk(chunks_mtx_);
+                    used_chunks_.clear();
+                }
+                utils::MainLogger::get().info(
+                    "[NET] Ordered payload dropped for " + cfg_.username + " (" + cfg_.ip + ":" +
+                    std::to_string(cfg_.port) + "), total " + std::to_string(drops) +
+                    " - re-streaming view");
+            }
+        }
+
         // Detect movement only when crossing a chunk boundary.
         int last_cx, last_cz;
         {

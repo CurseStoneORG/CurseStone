@@ -808,6 +808,9 @@ bool mcp_rak_session_manager_send_encapsulated(mcp_rak_session_manager_t* sm, co
                               "reliable ordered queue overflow (client not draining)");
             return false;
         }
+        if (reliability == MCP_RELIABILITY_RELIABLE_ORDERED ||
+            reliability == MCP_RELIABILITY_RELIABLE_ORDERED_WITH_ACK_RECEIPT)
+            s->diag_ordered_dropped++;
         s->diag_backpressure_drops++;
         if (mcp_debug_enabled() && !s->diag_backpressure_logged) {
             s->diag_backpressure_logged = true;
@@ -2889,6 +2892,22 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
                     sm->instance->on_link_congestion(sm->instance->impl, ipStr, s->port,
                                                      congested);
                 }
+            }
+        }
+
+        // Publish the ordered-loss counter the same on-change way: a
+        // dropped ordered payload is never re-requested by the client,
+        // so the player layer re-streams the view when this counter
+        // moves. Firing only on change keeps the callback silent during
+        // normal streaming.
+        if (s->diag_ordered_dropped != s->last_ordered_dropped_published) {
+            s->last_ordered_dropped_published = s->diag_ordered_dropped;
+            if (sm->instance && sm->instance->on_ordered_drops) {
+                char ipStr[24];
+                snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1], s->ip[2],
+                         s->ip[3]);
+                sm->instance->on_ordered_drops(sm->instance->impl, ipStr, s->port,
+                                               s->diag_ordered_dropped);
             }
         }
 

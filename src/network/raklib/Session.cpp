@@ -460,8 +460,13 @@ bool mcp_rak_session_send_payload(mcp_rak_session_t* s, mcp_rak_session_manager_
         // The payload never reaches the wire and the caller only sees a
         // false return, so count the refusal and log it once per session
         // — a disconnect log can then correlate the missing data with
-        // these refusals instead of finding silence.
+        // these refusals instead of finding silence. An ordered payload
+        // lost here also feeds the recovery counter the tick sweep
+        // publishes, since the client will never re-request it.
         s->diag_split_refused++;
+        if (reliability == MCP_RELIABILITY_RELIABLE_ORDERED ||
+            reliability == MCP_RELIABILITY_RELIABLE_ORDERED_WITH_ACK_RECEIPT)
+            s->diag_ordered_dropped++;
         if (!s->diag_split_refused_logged) {
             s->diag_split_refused_logged = true;
             fprintf(stderr,

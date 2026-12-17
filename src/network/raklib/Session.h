@@ -415,6 +415,15 @@ typedef struct mcp_rak_session {
     // Packets accepted despite arriving on an already-used order index,
     // i.e. a client that reuses one order index for the whole session.
     uint32_t diag_order_index_reuse;
+    // Ordered payloads discarded by the transport without ever reaching
+    // the wire: refused past the split-segment limit or by backlog
+    // overflow outside channel 0. The MCPE client never re-requests
+    // missing terrain, so the upper layer watches this counter to
+    // re-stream a player's view after a loss.
+    uint64_t diag_ordered_dropped;
+    // Value of diag_ordered_dropped at the last tick-sweep publish; lets
+    // the sweep fire the on_ordered_drops callback only on change.
+    uint64_t last_ordered_dropped_published;
 
     // ---- Flow control + liveness (see the constants above) ----
     // Every datagram of ANY kind received (the old diag_recv_packets only

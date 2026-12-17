@@ -96,6 +96,17 @@ class CS_API AdvancedSourceInterface : public SourceInterface {
         (void)port;
         return false;
     }
+    // Cumulative count of ordered payloads the transport discarded for
+    // that endpoint without ever putting them on the wire (refused past
+    // the split-segment limit or by backlog overflow outside channel 0).
+    // The MCPE client never re-requests terrain it did not receive, so
+    // a rising count means data was lost for good and the affected
+    // player's view must be re-streamed.
+    virtual uint64_t orderedPayloadDrops(const std::string& ip, uint16_t port) {
+        (void)ip;
+        (void)port;
+        return 0;
+    }
 };
 
 } // namespace network

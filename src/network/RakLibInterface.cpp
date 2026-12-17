@@ -86,6 +86,7 @@ RakLibInterface::RakLibInterface(Server* server) : server_(server) {
     instance_.on_tick = &RakLibInterface::c_onTick;
     instance_.on_ping_update = &RakLibInterface::c_onPing;
     instance_.on_link_congestion = &RakLibInterface::c_onLinkCongestion;
+    instance_.on_ordered_drops = &RakLibInterface::c_onOrderedDrops;
 }
 
 RakLibInterface::~RakLibInterface() {
@@ -551,12 +552,16 @@ void RakLibInterface::onCloseSession(const std::string& ip, uint16_t port,
     // ping: a replacement session starts uncongested and therefore never
     // fires the congestion-change callback that would clear a stale
     // flag, so a player who leaves on a congested link would otherwise
-    // starve the endpoint's next session of chunks indefinitely.
+    // starve the endpoint's next session of chunks indefinitely. The
+    // ordered-drop counter goes too — a fresh session restarts loss
+    // accounting from zero, and the player layer keys its recovery
+    // tracking on the endpoint.
     {
         std::lock_guard<std::mutex> lk(ping_mtx_);
         const std::string key = ip + ":" + std::to_string(port);
         ping_by_endpoint_.erase(key);
         congested_by_endpoint_.erase(key);
+        ordered_drops_by_endpoint_.erase(key);
     }
     RakLibEvent event;
     event.type = RakLibEventType::SESSION_CLOSE;
@@ -622,6 +627,11 @@ void RakLibInterface::c_onLinkCongestion(void* impl, const char* ip, uint16_t po
     static_cast<RakLibInterface*>(impl)->onLinkCongestion(ip, port, congested);
 }
 
+void RakLibInterface::c_onOrderedDrops(void* impl, const char* ip, uint16_t port,
+                                       uint64_t dropped_total) {
+    static_cast<RakLibInterface*>(impl)->onOrderedDrops(ip, port, dropped_total);
+}
+
 // RakLib thread side of the RTT handoff: the pong handler calls this on
 // every keepalive answer (roughly one write per session every two
 // seconds), so the mutex costs nothing measurable on either side.
@@ -646,6 +656,24 @@ void RakLibInterface::onLinkCongestion(const std::string& ip, uint16_t port, boo
 bool RakLibInterface::isLinkCongested(const std::string& ip, uint16_t port) {
     std::lock_guard<std::mutex> lk(ping_mtx_);
     return congested_by_endpoint_.count(ip + ":" + std::to_string(port)) > 0;
+}
+
+// RakLib thread side of the ordered-loss handoff: the tick sweep calls
+// this only when a session's drop count CHANGES, so the map stays small
+// and the mutex is uncontended.
+void RakLibInterface::onOrderedDrops(const std::string& ip, uint16_t port,
+                                     uint64_t droppedTotal) {
+    std::lock_guard<std::mutex> lk(ping_mtx_);
+    ordered_drops_by_endpoint_[ip + ":" + std::to_string(port)] = droppedTotal;
+}
+
+// Main thread side: the player layer watches this to re-stream a view
+// whose ordered payloads were dropped — the client never re-requests
+// terrain on its own.
+uint64_t RakLibInterface::orderedPayloadDrops(const std::string& ip, uint16_t port) {
+    std::lock_guard<std::mutex> lk(ping_mtx_);
+    auto it = ordered_drops_by_endpoint_.find(ip + ":" + std::to_string(port));
+    return it == ordered_drops_by_endpoint_.end() ? 0 : it->second;
 }
 
 // Main thread side: plugins reach this through Player::getPing().

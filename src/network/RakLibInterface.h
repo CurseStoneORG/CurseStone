@@ -112,6 +112,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     void closeSession(const std::string& ip, uint16_t port, const std::string& reason) override;
     uint32_t sessionPing(const std::string& ip, uint16_t port) override;
     bool isLinkCongested(const std::string& ip, uint16_t port) override;
+    uint64_t orderedPayloadDrops(const std::string& ip, uint16_t port) override;
 
     void setServerName(const std::string& motd);
 
@@ -123,6 +124,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     void onTick();
     void onPingUpdate(const std::string& ip, uint16_t port, uint32_t rtt_ms);
     void onLinkCongestion(const std::string& ip, uint16_t port, bool congested);
+    void onOrderedDrops(const std::string& ip, uint16_t port, uint64_t droppedTotal);
 
     int64_t getServerId() const {
         return serverId_;
@@ -144,6 +146,8 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     static void c_onTick(void* impl);
     static void c_onPing(void* impl, const char* ip, uint16_t port, uint32_t rtt_ms);
     static void c_onLinkCongestion(void* impl, const char* ip, uint16_t port, bool congested);
+    static void c_onOrderedDrops(void* impl, const char* ip, uint16_t port,
+                                 uint64_t dropped_total);
 
     // RakLib thread loop — runs at ~100Hz
     void raklibThreadLoop();
@@ -195,6 +199,13 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     // only). The main thread reads through isLinkCongested() so the chunk
     // feed can hold a saturated link instead of queueing onto it.
     std::unordered_map<std::string, bool> congested_by_endpoint_;
+
+    // Cumulative ordered-payload drop counts keyed by "ip:port", guarded
+    // by the same mutex and published on change by the same tick sweep.
+    // The main thread reads through orderedPayloadDrops() so a player
+    // whose stream lost ordered payloads can re-request its view — the
+    // client never asks for terrain it did not receive.
+    std::unordered_map<std::string, uint64_t> ordered_drops_by_endpoint_;
 };
 
 } // namespace network

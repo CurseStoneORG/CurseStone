@@ -51,5 +51,11 @@ typedef struct mcp_server_instance {
     // datagrams are at the pacing watermark. Lets the upper layer stop
     // feeding the link until it drains, instead of queueing behind it.
     void (*on_link_congestion)(void* impl, const char* ip, uint16_t port, bool congested);
+    // Called when a session's cumulative count of dropped ordered
+    // payloads changes (payloads refused past the split-segment limit or
+    // by backlog overflow outside channel 0). The client never re-requests
+    // terrain it did not receive, so the upper layer uses this signal to
+    // re-stream the affected player's view.
+    void (*on_ordered_drops)(void* impl, const char* ip, uint16_t port, uint64_t dropped_total);
 } mcp_server_instance_t;
 
