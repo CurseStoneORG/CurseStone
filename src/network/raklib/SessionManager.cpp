@@ -2337,6 +2337,7 @@ static void log_session_diagnostics(const mcp_rak_session_t* s, const char* reas
         "  inflight_peak=%u backpressure_drops=%u (cap=%u)\n"
         "  keepalive_pings=%u keepalive_pongs=%u rtt_ms=%u\n"
         "  split_active_now=%u split_completed=%llu split_expired=%u split_evicted=%u\n"
+        "  split_refused=%u\n"
         "  order_hold_active_now=%u order_hold_peak=%u order_hold_full=%u order_duplicate=%u order_forced_skip=%u\n"
         "  order_index_reuse=%u duplicate_reliable_dropped=%u\n",
         s->ip[0], s->ip[1], s->ip[2], s->ip[3], s->port, reason,
@@ -2353,7 +2354,8 @@ static void log_session_diagnostics(const mcp_rak_session_t* s, const char* reas
         (unsigned)MCP_RECOVERY_CAP, s->diag_inflight_peak, s->diag_backpressure_drops,
         (unsigned)MCP_MAX_INFLIGHT_RELIABLE, s->diag_keepalive_pings, s->diag_keepalive_pongs,
         s->rtt_ms, split_active_now, (unsigned long long)s->diag_split_completed,
-        s->diag_split_expired, s->diag_split_evicted, order_hold_active_now,
+        s->diag_split_expired, s->diag_split_evicted, s->diag_split_refused,
+        order_hold_active_now,
         s->diag_order_hold_peak, s->diag_order_hold_full, s->diag_order_duplicate,
         s->diag_order_forced_skip, s->diag_order_index_reuse, s->diag_duplicate_dropped);
 }

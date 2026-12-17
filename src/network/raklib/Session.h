@@ -396,6 +396,12 @@ typedef struct mcp_rak_session {
     uint32_t diag_split_completed;
     uint32_t diag_split_expired;
     uint32_t diag_split_evicted;
+    // Payloads REFUSED by the split-segment limit before any datagram
+    // went out (send_payload refuses a payload that would fragment past
+    // MCP_MAX_SPLIT_SEGMENTS). Without this the refusal was invisible
+    // in the disconnect log — the caller only saw a false return.
+    uint32_t diag_split_refused;
+    bool diag_split_refused_logged;
     uint32_t diag_order_hold_peak;
     uint32_t diag_order_hold_full;
     uint32_t diag_order_duplicate;

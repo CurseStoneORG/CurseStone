@@ -456,8 +456,22 @@ bool mcp_rak_session_send_payload(mcp_rak_session_t* s, mcp_rak_session_manager_
         return false;
 
     uint32_t split_count = (uint32_t)((plen + frag_size - 1) / frag_size);
-    if (split_count > MCP_MAX_SPLIT_SEGMENTS)
+    if (split_count > MCP_MAX_SPLIT_SEGMENTS) {
+        // The payload never reaches the wire and the caller only sees a
+        // false return, so count the refusal and log it once per session
+        // — a disconnect log can then correlate the missing data with
+        // these refusals instead of finding silence.
+        s->diag_split_refused++;
+        if (!s->diag_split_refused_logged) {
+            s->diag_split_refused_logged = true;
+            fprintf(stderr,
+                    "[NET] %u.%u.%u.%u:%u payload of %zu bytes needs %u split "
+                    "segments, over the %u cap - DROPPED\n",
+                    s->ip[0], s->ip[1], s->ip[2], s->ip[3], s->port, plen,
+                    split_count, (unsigned)MCP_MAX_SPLIT_SEGMENTS);
+        }
         return false;
+    }
 
     uint16_t split_id = s->split_id_counter++;
     uint8_t buf[RAKLIB_MAX_MTU + 64];
