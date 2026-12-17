@@ -328,15 +328,23 @@ void Player::unloadChunk(int cx, int cz) {
 void Player::sendChunk(int cx, int cz) {
     if (!getWorld())
         return;
-    // A congested link is queueing payloads already — sending another
-    // chunk now just grows that queue. The chunk is not marked sent, so
-    // the streaming loop retries it once the link drains.
-    if (adv_iface_ && adv_iface_->isLinkCongested(cfg_.ip, cfg_.port))
-        return;
     auto& chunks = getWorld()->chunks();
     mcp_chunk_t* ch = chunks.getChunk(cx, cz);
     if (!ch)
         return;
+    // A congested link is queueing payloads already — sending another
+    // chunk now just grows that queue. Defer to the async pipeline
+    // instead of dropping the chunk: flushChunkEncodes() holds the slot
+    // and sends it once the link drains. This path has no retry of its
+    // own — sendChunk is the delivery route for block edits pushed by
+    // refreshTouchedCells(), so a silent drop here would leave the
+    // client rendering stale terrain until the chunk leaves the view.
+    // Light is finalized before the snapshot, matching the direct send.
+    if (adv_iface_ && adv_iface_->isLinkCongested(cfg_.ip, cfg_.port)) {
+        getWorld()->flushLightForChunk(cx, cz);
+        submitChunkEncode(ch, cx, cz);
+        return;
+    }
     // Finalize queued light work first — a protocol 84 client keeps the
     // light bytes it got in this packet, so the chunk must leave with its
     // border pass already applied (same rule as the onUpdate stream).
