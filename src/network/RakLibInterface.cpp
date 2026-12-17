@@ -85,6 +85,7 @@ RakLibInterface::RakLibInterface(Server* server) : server_(server) {
     instance_.on_raw_packet = &RakLibInterface::c_onRaw;
     instance_.on_tick = &RakLibInterface::c_onTick;
     instance_.on_ping_update = &RakLibInterface::c_onPing;
+    instance_.on_link_congestion = &RakLibInterface::c_onLinkCongestion;
 }
 
 RakLibInterface::~RakLibInterface() {
@@ -610,12 +611,34 @@ void RakLibInterface::c_onPing(void* impl, const char* ip, uint16_t port, uint32
     static_cast<RakLibInterface*>(impl)->onPingUpdate(ip, port, rtt_ms);
 }
 
+void RakLibInterface::c_onLinkCongestion(void* impl, const char* ip, uint16_t port, bool congested) {
+    static_cast<RakLibInterface*>(impl)->onLinkCongestion(ip, port, congested);
+}
+
 // RakLib thread side of the RTT handoff: the pong handler calls this on
 // every keepalive answer (roughly one write per session every two
 // seconds), so the mutex costs nothing measurable on either side.
 void RakLibInterface::onPingUpdate(const std::string& ip, uint16_t port, uint32_t rtt_ms) {
     std::lock_guard<std::mutex> lk(ping_mtx_);
     ping_by_endpoint_[ip + ":" + std::to_string(port)] = rtt_ms;
+}
+
+// RakLib thread side of the congestion handoff: the tick sweep calls this
+// only when a session's drain state CHANGES, so the map stays small and
+// the mutex is uncontended.
+void RakLibInterface::onLinkCongestion(const std::string& ip, uint16_t port, bool congested) {
+    const std::string key = ip + ":" + std::to_string(port);
+    std::lock_guard<std::mutex> lk(ping_mtx_);
+    if (congested) {
+        congested_by_endpoint_[key] = true;
+    } else {
+        congested_by_endpoint_.erase(key);
+    }
+}
+
+bool RakLibInterface::isLinkCongested(const std::string& ip, uint16_t port) {
+    std::lock_guard<std::mutex> lk(ping_mtx_);
+    return congested_by_endpoint_.count(ip + ":" + std::to_string(port)) > 0;
 }
 
 // Main thread side: plugins reach this through Player::getPing().

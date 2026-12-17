@@ -111,6 +111,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
                        WireStream stream = WireStream::Unordered) override;
     void closeSession(const std::string& ip, uint16_t port, const std::string& reason) override;
     uint32_t sessionPing(const std::string& ip, uint16_t port) override;
+    bool isLinkCongested(const std::string& ip, uint16_t port) override;
 
     void setServerName(const std::string& motd);
 
@@ -121,6 +122,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     void onRawPacket(const std::string& ip, uint16_t port, const uint8_t* data, size_t len);
     void onTick();
     void onPingUpdate(const std::string& ip, uint16_t port, uint32_t rtt_ms);
+    void onLinkCongestion(const std::string& ip, uint16_t port, bool congested);
 
     int64_t getServerId() const {
         return serverId_;
@@ -141,6 +143,7 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     static void c_onRaw(void* impl, const char* ip, uint16_t port, const uint8_t* data, size_t len);
     static void c_onTick(void* impl);
     static void c_onPing(void* impl, const char* ip, uint16_t port, uint32_t rtt_ms);
+    static void c_onLinkCongestion(void* impl, const char* ip, uint16_t port, bool congested);
 
     // RakLib thread loop — runs at ~100Hz
     void raklibThreadLoop();
@@ -186,6 +189,12 @@ class CS_API RakLibInterface : public AdvancedSourceInterface {
     // mutex is fine at that rate and keeps the handoff race-free.
     std::mutex ping_mtx_;
     std::unordered_map<std::string, uint32_t> ping_by_endpoint_;
+
+    // Link congestion flags keyed by "ip:port", guarded by the same mutex
+    // and at the same write rate (the tick sweep publishes state changes
+    // only). The main thread reads through isLinkCongested() so the chunk
+    // feed can hold a saturated link instead of queueing onto it.
+    std::unordered_map<std::string, bool> congested_by_endpoint_;
 };
 
 } // namespace network

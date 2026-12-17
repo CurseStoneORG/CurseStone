@@ -87,6 +87,15 @@ class CS_API AdvancedSourceInterface : public SourceInterface {
     // Last keepalive RTT (milliseconds) measured for that endpoint, or 0
     // while no keepalive pong has come back for it yet.
     virtual uint32_t sessionPing(const std::string& ip, uint16_t port) { return 0; }
+    // True while the endpoint's link is congested (the transport is
+    // deferring payloads for it). Heavy streams — the chunk feed above
+    // all — should hold off sending until it drains, so they queue at
+    // their own retry level instead of piling onto the link.
+    virtual bool isLinkCongested(const std::string& ip, uint16_t port) {
+        (void)ip;
+        (void)port;
+        return false;
+    }
 };
 
 } // namespace network

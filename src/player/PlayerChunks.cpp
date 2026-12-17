@@ -328,6 +328,11 @@ void Player::unloadChunk(int cx, int cz) {
 void Player::sendChunk(int cx, int cz) {
     if (!getWorld())
         return;
+    // A congested link is queueing payloads already — sending another
+    // chunk now just grows that queue. The chunk is not marked sent, so
+    // the streaming loop retries it once the link drains.
+    if (adv_iface_ && adv_iface_->isLinkCongested(cfg_.ip, cfg_.port))
+        return;
     auto& chunks = getWorld()->chunks();
     mcp_chunk_t* ch = chunks.getChunk(cx, cz);
     if (!ch)
@@ -471,6 +476,11 @@ void Player::submitChunkEncode(mcp_chunk_t* ch, int32_t cx, int32_t cz) {
 
 void Player::flushChunkEncodes(int max_chunks, size_t max_bytes) {
     if (!chunk_encodes_)
+        return;
+    // Same rule as sendChunk: a congested link defers its chunks at this
+    // gate (the slots stay ready in the pipeline) instead of piling them
+    // onto the transport's deferred queue.
+    if (adv_iface_ && adv_iface_->isLinkCongested(cfg_.ip, cfg_.port))
         return;
     ChunkEncodePipeline& pipe = *chunk_encodes_;
     int sent = 0;
