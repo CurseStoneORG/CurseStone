@@ -1,0 +1,1178 @@
+/* main/php_config.h.in.  Generated from configure.ac by autoheader.  */
+
+
+#ifndef PHP_CONFIG_H
+#define PHP_CONFIG_H
+
+#if defined(__GNUC__) && __GNUC__ >= 4
+# define ZEND_API __attribute__ ((visibility("default")))
+# define ZEND_DLEXPORT __attribute__ ((visibility("default")))
+#else
+# define ZEND_API
+# define ZEND_DLEXPORT
+#endif
+
+#define ZEND_DLIMPORT
+
+
+/* Whether to build date as dynamic module */
+#undef COMPILE_DL_DATE
+
+/* Whether to build hash as dynamic module */
+#undef COMPILE_DL_HASH
+
+/* Whether to build json as dynamic module */
+#undef COMPILE_DL_JSON
+
+/* Whether to build pcre as dynamic module */
+#undef COMPILE_DL_PCRE
+
+/* Whether to build phar as dynamic module */
+#undef COMPILE_DL_PHAR
+
+/* Whether to build random as dynamic module */
+#undef COMPILE_DL_RANDOM
+
+/* Whether to build reflection as dynamic module */
+#undef COMPILE_DL_REFLECTION
+
+/* Whether to build session as dynamic module */
+#undef COMPILE_DL_SESSION
+
+/* Whether to build spl as dynamic module */
+#undef COMPILE_DL_SPL
+
+/* Whether to build standard as dynamic module */
+#undef COMPILE_DL_STANDARD
+
+/* Whether to build zlib as dynamic module */
+#undef COMPILE_DL_ZLIB
+
+/* */
+#undef COOKIE_IO_FUNCTIONS_T
+
+/* */
+#undef COOKIE_SEEKER_USES_OFF64_T
+
+/* Define if crypt_r has uses CRYPTD */
+#undef CRYPT_R_CRYPTD
+
+/* Define if struct crypt_data requires _GNU_SOURCE */
+#undef CRYPT_R_GNU_SOURCE
+
+/* Define if crypt_r uses struct crypt_data */
+#undef CRYPT_R_STRUCT_CRYPT_DATA
+
+/* Define to 1 if using 'alloca.c'. */
+#undef C_ALLOCA
+
+/* Define if the target system is darwin */
+#undef DARWIN
+
+/* */
+#undef DEFAULT_SHORT_OPEN_TAG
+
+/* Define if dlsym() requires a leading underscore in symbol names. */
+#undef DLSYM_NEEDS_UNDERSCORE
+
+/* Whether to enable chroot() function */
+#undef ENABLE_CHROOT_FUNC
+
+/* Define to 1 when aarch64 CRC32 API is available. */
+#undef HAVE_AARCH64_CRC32
+
+/* whether the compiler supports __alignof__ */
+#undef HAVE_ALIGNOF
+
+/* Define to 1 if you have 'alloca', as a function or macro. */
+#undef HAVE_ALLOCA
+
+/* Define to 1 if <alloca.h> works. */
+#undef HAVE_ALLOCA_H
+
+/* Define to 1 if you have the 'alphasort' function. */
+#undef HAVE_ALPHASORT
+
+/* */
+#undef HAVE_ARGON2LIB
+
+/* Define to 1 if you have the <arpa/inet.h> header file. */
+#undef HAVE_ARPA_INET_H
+
+/* Define to 1 if you have the <arpa/nameser.h> header file. */
+#undef HAVE_ARPA_NAMESER_H
+
+/* Define to 1 if you have the 'asctime_r' function. */
+#undef HAVE_ASCTIME_R
+
+/* Define if asm goto support */
+#undef HAVE_ASM_GOTO
+
+/* Define to 1 if you have the 'asprintf' function. */
+#undef HAVE_ASPRINTF
+
+/* Define to 1 if you have the 'atoll' function. */
+#undef HAVE_ATOLL
+
+/* whether the compiler supports __attribute__ ((__aligned__)) */
+#undef HAVE_ATTRIBUTE_ALIGNED
+
+/* Define if system has broken getcwd */
+#undef HAVE_BROKEN_GETCWD
+
+/* */
+#undef HAVE_BUILD_DEFS_H
+
+/* */
+#undef HAVE_BUNDLED_PCRE
+
+/* Define to 1 if you have the 'chroot' function. */
+#undef HAVE_CHROOT
+
+/* Define to 1 if you have the <CommonCrypto/CommonRandom.h> header file. */
+#undef HAVE_COMMONCRYPTO_COMMONRANDOM_H
+
+/* Define if copy_file_range support */
+#undef HAVE_COPY_FILE_RANGE
+
+/* whether __cpuid_count is available */
+#undef HAVE_CPUID_COUNT
+
+/* Define to 1 if you have the <cpuid.h> header file. */
+#undef HAVE_CPUID_H
+
+/* Define to 1 if you have the 'CreateProcess' function. */
+#undef HAVE_CREATEPROCESS
+
+/* */
+#undef HAVE_CRYPT
+
+/* Define to 1 if you have the <crypt.h> header file. */
+#undef HAVE_CRYPT_H
+
+/* */
+#undef HAVE_CRYPT_R
+
+/* Define to 1 if you have the 'ctime_r' function. */
+#undef HAVE_CTIME_R
+
+/* Define to 1 if you have the declaration of 'arc4random_buf', and to 0 if
+   you don't. */
+#undef HAVE_DECL_ARC4RANDOM_BUF
+
+/* Define to 1 if you have the declaration of 'strerror_r', and to 0 if you
+   don't. */
+#undef HAVE_DECL_STRERROR_R
+
+/* Define to 1 if you have the declaration of 'tzname', and to 0 if you don't.
+   */
+#undef HAVE_DECL_TZNAME
+
+/* Define to 1 if you have the <dirent.h> header file. */
+#undef HAVE_DIRENT_H
+
+/* Define to 1 if you have the <dlfcn.h> header file. */
+#undef HAVE_DLFCN_H
+
+/* */
+#undef HAVE_DLOPEN
+
+/* */
+#undef HAVE_DLSYM
+
+/* Whether you have dmalloc */
+#undef HAVE_DMALLOC
+
+/* Define to 1 if you have the <dns.h> header file. */
+#undef HAVE_DNS_H
+
+/* */
+#undef HAVE_DNS_SEARCH
+
+/* */
+#undef HAVE_DN_EXPAND
+
+/* */
+#undef HAVE_DN_SKIPNAME
+
+/* Whether to enable DTrace support */
+#undef HAVE_DTRACE
+
+/* Define to 1 if you have the 'explicit_bzero' function. */
+#undef HAVE_EXPLICIT_BZERO
+
+/* Define to 1 if you have the 'explicit_memset' function. */
+#undef HAVE_EXPLICIT_MEMSET
+
+/* Define to 1 if you have the <fcntl.h> header file. */
+#undef HAVE_FCNTL_H
+
+/* Define to 1 if you have the 'fdatasync' function. */
+#undef HAVE_FDATASYNC
+
+/* Define to 1 if you have the 'flock' function. */
+#undef HAVE_FLOCK
+
+/* Define if flush should be called explicitly after a buffered io. */
+#undef HAVE_FLUSHIO
+
+/* Define to 1 if your system has a working POSIX 'fnmatch' function. */
+#undef HAVE_FNMATCH
+
+/* */
+#undef HAVE_FOPENCOOKIE
+
+/* Define to 1 if you have the 'fork' function. */
+#undef HAVE_FORK
+
+/* whether fpsetprec is present and usable */
+#undef HAVE_FPSETPREC
+
+/* whether FPU control word can be manipulated by inline assembler */
+#undef HAVE_FPU_INLINE_ASM_X86
+
+/* Define to 1 if you have the 'ftok' function. */
+#undef HAVE_FTOK
+
+/* Define to 1 if the system has the `ifunc' function attribute */
+#undef HAVE_FUNC_ATTRIBUTE_IFUNC
+
+/* Define to 1 if the system has the `target' function attribute */
+#undef HAVE_FUNC_ATTRIBUTE_TARGET
+
+/* Define to 1 if you have the three-argument form of gethostbyname_r(). */
+#undef HAVE_FUNC_GETHOSTBYNAME_R_3
+
+/* Define to 1 if you have the five-argument form of gethostbyname_r(). */
+#undef HAVE_FUNC_GETHOSTBYNAME_R_5
+
+/* Define to 1 if you have the six-argument form of gethostbyname_r(). */
+#undef HAVE_FUNC_GETHOSTBYNAME_R_6
+
+/* Define to 1 if you have the 'funopen' function. */
+#undef HAVE_FUNOPEN
+
+/* Define to 1 if you have the 'gai_strerror' function. */
+#undef HAVE_GAI_STRERROR
+
+/* Define if the target system has support for global register variables */
+#undef HAVE_GCC_GLOBAL_REGS
+
+/* Whether you have gcov */
+#undef HAVE_GCOV
+
+/* Define if you have the getaddrinfo function */
+#undef HAVE_GETADDRINFO
+
+/* Define to 1 if you have the 'getcwd' function. */
+#undef HAVE_GETCWD
+
+/* Define to 1 if you have the 'getgrnam_r' function. */
+#undef HAVE_GETGRNAM_R
+
+/* */
+#undef HAVE_GETHOSTBYADDR
+
+/* Define to 1 if you have some form of gethostbyname_r(). */
+#undef HAVE_GETHOSTBYNAME_R
+
+/* */
+#undef HAVE_GETHOSTNAME
+
+/* whether getifaddrs is present and usable */
+#undef HAVE_GETIFADDRS
+
+/* Define to 1 if you have the 'getloadavg' function. */
+#undef HAVE_GETLOADAVG
+
+/* Define to 1 if you have the 'getlogin' function. */
+#undef HAVE_GETLOGIN
+
+/* Define to 1 if you have the 'getopt' function. */
+#undef HAVE_GETOPT
+
+/* Define to 1 if you have the 'getpid' function. */
+#undef HAVE_GETPID
+
+/* Define to 1 if you have the 'getprotobyname' function. */
+#undef HAVE_GETPROTOBYNAME
+
+/* Define to 1 if you have the 'getprotobynumber' function. */
+#undef HAVE_GETPROTOBYNUMBER
+
+/* Define to 1 if you have the 'getpwnam_r' function. */
+#undef HAVE_GETPWNAM_R
+
+/* Define to 1 if you have the 'getpwuid_r' function. */
+#undef HAVE_GETPWUID_R
+
+/* Define to 1 if you have the 'getrandom' function. */
+#undef HAVE_GETRANDOM
+
+/* Define to 1 if you have the 'getrusage' function. */
+#undef HAVE_GETRUSAGE
+
+/* Define to 1 if you have the 'getservbyname' function. */
+#undef HAVE_GETSERVBYNAME
+
+/* Define to 1 if you have the 'getservbyport' function. */
+#undef HAVE_GETSERVBYPORT
+
+/* Define to 1 if you have the 'gettid' function. */
+#undef HAVE_GETTID
+
+/* Define to 1 if you have the 'gettimeofday' function. */
+#undef HAVE_GETTIMEOFDAY
+
+/* Define to 1 if you have the 'getwd' function. */
+#undef HAVE_GETWD
+
+/* Define to 1 if you have the 'glob' function. */
+#undef HAVE_GLOB
+
+/* Define to 1 if you have the 'gmtime_r' function. */
+#undef HAVE_GMTIME_R
+
+/* Define to 1 if you have the <grp.h> header file. */
+#undef HAVE_GRP_H
+
+/* */
+#undef HAVE_HTONL
+
+/* Define to 1 if you have the <ieeefp.h> header file. */
+#undef HAVE_IEEEFP_H
+
+/* Define to 1 if you have the <immintrin.h> header file. */
+#undef HAVE_IMMINTRIN_H
+
+/* */
+#undef HAVE_INET_ATON
+
+/* Define to 1 if you have the 'inet_ntoa' function. */
+#undef HAVE_INET_NTOA
+
+/* Define to 1 if you have the 'inet_ntop' function. */
+#undef HAVE_INET_NTOP
+
+/* Define to 1 if you have the 'inet_pton' function. */
+#undef HAVE_INET_PTON
+
+/* Whether intmax_t is available */
+#undef HAVE_INTMAX_T
+
+/* Define to 1 if you have the <inttypes.h> header file. */
+#undef HAVE_INTTYPES_H
+
+/* Define to 1 if you have the <io.h> header file. */
+#undef HAVE_IO_H
+
+/* Whether to enable IPv6 support */
+#undef HAVE_IPV6
+
+/* whether to enable JavaScript Object Serialization support */
+#undef HAVE_JSON
+
+/* Define to 1 if you have the 'kill' function. */
+#undef HAVE_KILL
+
+/* Define to 1 if you have the <langinfo.h> header file. */
+#undef HAVE_LANGINFO_H
+
+/* Define to 1 if you have the 'lchown' function. */
+#undef HAVE_LCHOWN
+
+/* */
+#undef HAVE_LIBATOMIC
+
+/* */
+#undef HAVE_LIBBIND
+
+/* */
+#undef HAVE_LIBBSD
+
+/* */
+#undef HAVE_LIBCRYPT
+
+/* */
+#undef HAVE_LIBDL
+
+/* Define to 1 if you have the 'm' library (-lm). */
+#undef HAVE_LIBM
+
+/* Whether you have libmm */
+#undef HAVE_LIBMM
+
+/* */
+#undef HAVE_LIBNETWORK
+
+/* */
+#undef HAVE_LIBNSL
+
+/* */
+#undef HAVE_LIBRESOLV
+
+/* */
+#undef HAVE_LIBROOT
+
+/* */
+#undef HAVE_LIBRT
+
+/* */
+#undef HAVE_LIBSOCKET
+
+/* */
+#undef HAVE_LIBUTIL
+
+/* Define to 1 if you have the <linux/filter.h> header file. */
+#undef HAVE_LINUX_FILTER_H
+
+/* Define to 1 if you have the <linux/sock_diag.h> header file. */
+#undef HAVE_LINUX_SOCK_DIAG_H
+
+/* Define to 1 if you have the 'localtime_r' function. */
+#undef HAVE_LOCALTIME_R
+
+/* Define to 1 if you have the <malloc.h> header file. */
+#undef HAVE_MALLOC_H
+
+/* Define to 1 if you have the 'memcntl' function. */
+#undef HAVE_MEMCNTL
+
+/* Define to 1 if you have the 'memmem' function. */
+#undef HAVE_MEMMEM
+
+/* Define to 1 if you have the 'memmove' function. */
+#undef HAVE_MEMMOVE
+
+/* Define to 1 if you have the 'memrchr' function. */
+#undef HAVE_MEMRCHR
+
+/* Define to 1 if you have the <minix/config.h> header file. */
+#undef HAVE_MINIX_CONFIG_H
+
+/* Define to 1 if you have the 'mkstemp' function. */
+#undef HAVE_MKSTEMP
+
+/* Define to 1 if you have the 'mmap' function. */
+#undef HAVE_MMAP
+
+/* Define to 1 if you have the 'mremap' function. */
+#undef HAVE_MREMAP
+
+/* */
+#undef HAVE_NANOSLEEP
+
+/* Define to 1 if you have the <netinet/in.h> header file. */
+#undef HAVE_NETINET_IN_H
+
+/* Define to 1 if you have the <net/if.h> header file. */
+#undef HAVE_NET_IF_H
+
+/* Define to 1 if you have the 'nice' function. */
+#undef HAVE_NICE
+
+/* Define to 1 if you have the 'nl_langinfo' function. */
+#undef HAVE_NL_LANGINFO
+
+/* Define to 1 if you have the <nmmintrin.h> header file. */
+#undef HAVE_NMMINTRIN_H
+
+/* */
+#undef HAVE_OPENPTY
+
+/* Define to 1 if you have the <os/signpost.h> header file. */
+#undef HAVE_OS_SIGNPOST_H
+
+/* */
+#undef HAVE_PCRE_JIT_SUPPORT
+
+/* */
+#undef HAVE_PCRE_VALGRIND_SUPPORT
+
+/* */
+#undef HAVE_PHP_SESSION
+
+/* Define to 1 if you have the 'poll' function. */
+#undef HAVE_POLL
+
+/* Define to 1 if you have the <poll.h> header file. */
+#undef HAVE_POLL_H
+
+/* */
+#undef HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR_NP
+
+/* do we have prctl? */
+#undef HAVE_PRCTL
+
+/* */
+#undef HAVE_PREAD
+
+/* do we have procctl? */
+#undef HAVE_PROCCTL
+
+/* Define to 1 if you have the 'pthread_attr_getstack' function. */
+#undef HAVE_PTHREAD_ATTR_GETSTACK
+
+/* Define to 1 if you have the 'pthread_attr_get_np' function. */
+#undef HAVE_PTHREAD_ATTR_GET_NP
+
+/* Define to 1 if you have the 'pthread_getattr_np' function. */
+#undef HAVE_PTHREAD_GETATTR_NP
+
+/* Define to 1 if you have the 'pthread_get_stackaddr_np' function. */
+#undef HAVE_PTHREAD_GET_STACKADDR_NP
+
+/* Define to 1 if you have the 'pthread_jit_write_protect_np' function. */
+#undef HAVE_PTHREAD_JIT_WRITE_PROTECT_NP
+
+/* Define to 1 if you have the 'pthread_stackseg_np' function. */
+#undef HAVE_PTHREAD_STACKSEG_NP
+
+/* Whether ptrdiff_t is available */
+#undef HAVE_PTRDIFF_T
+
+/* Define to 1 if you have the <pty.h> header file. */
+#undef HAVE_PTY_H
+
+/* Define to 1 if you have the 'putenv' function. */
+#undef HAVE_PUTENV
+
+/* Define to 1 if you have the <pwd.h> header file. */
+#undef HAVE_PWD_H
+
+/* */
+#undef HAVE_PWRITE
+
+/* Define to 1 if you have the <resolv.h> header file. */
+#undef HAVE_RESOLV_H
+
+/* */
+#undef HAVE_RES_NDESTROY
+
+/* */
+#undef HAVE_RES_NSEARCH
+
+/* */
+#undef HAVE_RES_SEARCH
+
+/* Define to 1 if you have the 'scandir' function. */
+#undef HAVE_SCANDIR
+
+/* Define to 1 if you have the 'setenv' function. */
+#undef HAVE_SETENV
+
+/* Define to 1 if you have the 'setitimer' function. */
+#undef HAVE_SETITIMER
+
+/* */
+#undef HAVE_SETSOCKOPT
+
+/* Define to 1 if you have the 'shutdown' function. */
+#undef HAVE_SHUTDOWN
+
+/* Define to 1 if you have the 'sigaction' function. */
+#undef HAVE_SIGACTION
+
+/* Define to 1 if you have the 'sigprocmask' function. */
+#undef HAVE_SIGPROCMASK
+
+/* Define to 1 if you have the 'sigsetjmp' function. */
+#undef HAVE_SIGSETJMP
+
+/* Define if hash3 algo is available */
+#undef HAVE_SLOW_HASH3
+
+/* Whether struct sockaddr has field sa_len */
+#undef HAVE_SOCKADDR_SA_LEN
+
+/* Whether you have struct sockaddr_storage */
+#undef HAVE_SOCKADDR_STORAGE
+
+/* */
+#undef HAVE_SOCKET
+
+/* */
+#undef HAVE_SOCKETPAIR
+
+/* Define to 1 if the system has the type 'socklen_t'. */
+#undef HAVE_SOCKLEN_T
+
+/* Whether ssize_t is available */
+#undef HAVE_SSIZE_T
+
+/* Define to 1 if you have the 'statfs' function. */
+#undef HAVE_STATFS
+
+/* Define to 1 if you have the 'statvfs' function. */
+#undef HAVE_STATVFS
+
+/* Define to 1 if you have the <stdint.h> header file. */
+#undef HAVE_STDINT_H
+
+/* Define to 1 if you have the <stdio.h> header file. */
+#undef HAVE_STDIO_H
+
+/* Define to 1 if you have the <stdlib.h> header file. */
+#undef HAVE_STDLIB_H
+
+/* Define to 1 if you have the 'std_syslog' function. */
+#undef HAVE_STD_SYSLOG
+
+/* Define to 1 if you have the 'strcasecmp' function. */
+#undef HAVE_STRCASECMP
+
+/* Define if you have 'strerror_r'. */
+#undef HAVE_STRERROR_R
+
+/* Define to 1 if you have the <strings.h> header file. */
+#undef HAVE_STRINGS_H
+
+/* Define to 1 if you have the <string.h> header file. */
+#undef HAVE_STRING_H
+
+/* Define to 1 if you have the 'strlcat' function. */
+#undef HAVE_STRLCAT
+
+/* Define to 1 if you have the 'strlcpy' function. */
+#undef HAVE_STRLCPY
+
+/* Define to 1 if you have the 'strnlen' function. */
+#undef HAVE_STRNLEN
+
+/* Define to 1 if you have the 'strptime' function. */
+#undef HAVE_STRPTIME
+
+/* whether strptime() declaration fails */
+#undef HAVE_STRPTIME_DECL_FAILS
+
+/* Define to 1 if you have the 'strtok_r' function. */
+#undef HAVE_STRTOK_R
+
+/* Define to 1 if you have the 'strtoll' function. */
+#undef HAVE_STRTOLL
+
+/* whether you have struct flock */
+#undef HAVE_STRUCT_FLOCK
+
+/* Define to 1 if 'st_blksize' is a member of 'struct stat'. */
+#undef HAVE_STRUCT_STAT_ST_BLKSIZE
+
+/* Define to 1 if 'st_blocks' is a member of 'struct stat'. */
+#undef HAVE_STRUCT_STAT_ST_BLOCKS
+
+/* Define to 1 if 'st_rdev' is a member of 'struct stat'. */
+#undef HAVE_STRUCT_STAT_ST_RDEV
+
+/* Define to 1 if 'tm_gmtoff' is a member of 'struct tm'. */
+#undef HAVE_STRUCT_TM_TM_GMTOFF
+
+/* Define to 1 if 'tm_zone' is a member of 'struct tm'. */
+#undef HAVE_STRUCT_TM_TM_ZONE
+
+/* Define to 1 if your 'struct stat' has 'st_blocks'. Deprecated, use
+   'HAVE_STRUCT_STAT_ST_BLOCKS' instead. */
+#undef HAVE_ST_BLOCKS
+
+/* Define to 1 if you have the 'symlink' function. */
+#undef HAVE_SYMLINK
+
+/* Define to 1 if you have the <sysexits.h> header file. */
+#undef HAVE_SYSEXITS_H
+
+/* Define to 1 if you have the <syslog.h> header file. */
+#undef HAVE_SYSLOG_H
+
+/* Define to 1 if you have the <sys/file.h> header file. */
+#undef HAVE_SYS_FILE_H
+
+/* Define to 1 if you have the <sys/ioctl.h> header file. */
+#undef HAVE_SYS_IOCTL_H
+
+/* Define to 1 if you have the <sys/ipc.h> header file. */
+#undef HAVE_SYS_IPC_H
+
+/* Define to 1 if you have the <sys/loadavg.h> header file. */
+#undef HAVE_SYS_LOADAVG_H
+
+/* Define to 1 if you have the <sys/mman.h> header file. */
+#undef HAVE_SYS_MMAN_H
+
+/* Define to 1 if you have the <sys/mount.h> header file. */
+#undef HAVE_SYS_MOUNT_H
+
+/* Define to 1 if you have the <sys/param.h> header file. */
+#undef HAVE_SYS_PARAM_H
+
+/* Define to 1 if you have the <sys/poll.h> header file. */
+#undef HAVE_SYS_POLL_H
+
+/* Define to 1 if you have the <sys/procctl.h> header file. */
+#undef HAVE_SYS_PROCCTL_H
+
+/* Define to 1 if you have the <sys/resource.h> header file. */
+#undef HAVE_SYS_RESOURCE_H
+
+/* Define to 1 if you have the <sys/sdt.h> header file. */
+#undef HAVE_SYS_SDT_H
+
+/* Define to 1 if you have the <sys/select.h> header file. */
+#undef HAVE_SYS_SELECT_H
+
+/* Define to 1 if you have the <sys/socket.h> header file. */
+#undef HAVE_SYS_SOCKET_H
+
+/* Define to 1 if you have the <sys/statfs.h> header file. */
+#undef HAVE_SYS_STATFS_H
+
+/* Define to 1 if you have the <sys/statvfs.h> header file. */
+#undef HAVE_SYS_STATVFS_H
+
+/* Define to 1 if you have the <sys/stat.h> header file. */
+#undef HAVE_SYS_STAT_H
+
+/* Define to 1 if you have the <sys/sysexits.h> header file. */
+#undef HAVE_SYS_SYSEXITS_H
+
+/* Define to 1 if you have the <sys/time.h> header file. */
+#undef HAVE_SYS_TIME_H
+
+/* Define to 1 if you have the <sys/types.h> header file. */
+#undef HAVE_SYS_TYPES_H
+
+/* Define to 1 if you have the <sys/uio.h> header file. */
+#undef HAVE_SYS_UIO_H
+
+/* Define to 1 if you have the <sys/utsname.h> header file. */
+#undef HAVE_SYS_UTSNAME_H
+
+/* Define to 1 if you have the <sys/vfs.h> header file. */
+#undef HAVE_SYS_VFS_H
+
+/* Define to 1 if you have the <sys/wait.h> header file. */
+#undef HAVE_SYS_WAIT_H
+
+/* Have timelib_config.h */
+#undef HAVE_TIMELIB_CONFIG_H
+
+/* */
+#undef HAVE_TIMER_CREATE
+
+/* Define to 1 if you have the <tmmintrin.h> header file. */
+#undef HAVE_TMMINTRIN_H
+
+/* Define to 1 if your 'struct tm' has 'tm_zone'. Deprecated, use
+   'HAVE_STRUCT_TM_TM_ZONE' instead. */
+#undef HAVE_TM_ZONE
+
+/* Define to 1 if you don't have 'tm_zone' but do have the external array
+   'tzname'. */
+#undef HAVE_TZNAME
+
+/* Define to 1 if you have the 'tzset' function. */
+#undef HAVE_TZSET
+
+/* Define to 1 if you have the <unistd.h> header file. */
+#undef HAVE_UNISTD_H
+
+/* Define to 1 if you have the <unix.h> header file. */
+#undef HAVE_UNIX_H
+
+/* Define to 1 if you have the 'unsetenv' function. */
+#undef HAVE_UNSETENV
+
+/* Define to 1 if you have the 'usleep' function. */
+#undef HAVE_USLEEP
+
+/* Define to 1 if you have the 'utime' function. */
+#undef HAVE_UTIME
+
+/* Define to 1 if you have the <utime.h> header file. */
+#undef HAVE_UTIME_H
+
+/* */
+#undef HAVE_VALGRIND
+
+/* Define to 1 if you have the 'vasprintf' function. */
+#undef HAVE_VASPRINTF
+
+/* Define to 1 if you have the <wchar.h> header file. */
+#undef HAVE_WCHAR_H
+
+/* Define to 1 if you have the <wmmintrin.h> header file. */
+#undef HAVE_WMMINTRIN_H
+
+/* */
+#undef HAVE_ZLIB
+
+/* whether _controlfp is present usable */
+#undef HAVE__CONTROLFP
+
+/* whether _controlfp_s is present and usable */
+#undef HAVE__CONTROLFP_S
+
+/* whether _FPU_SETCW is present and usable */
+#undef HAVE__FPU_SETCW
+
+/* */
+#undef HAVE___ATOMIC_EXCHANGE_1
+
+/* Whether asctime_r is declared */
+#undef MISSING_ASCTIME_R_DECL
+
+/* Whether ctime_r is declared */
+#undef MISSING_CTIME_R_DECL
+
+/* */
+#undef MISSING_FCLOSE_DECL
+
+/* Whether gmtime_r is declared */
+#undef MISSING_GMTIME_R_DECL
+
+/* Whether localtime_r is declared */
+#undef MISSING_LOCALTIME_R_DECL
+
+/* Whether strtok_r is declared */
+#undef MISSING_STRTOK_R_DECL
+
+/* Define to the address where bug reports for this package should be sent. */
+/* #undef PACKAGE_BUGREPORT */
+
+/* Define to the full name of this package. */
+/* #undef PACKAGE_NAME */
+
+/* Define to the full name and version of this package. */
+/* #undef PACKAGE_STRING */
+
+/* Define to the one symbol short name of this package. */
+/* #undef PACKAGE_TARNAME */
+
+/* Define to the home page for this package. */
+/* #undef PACKAGE_URL */
+
+/* Define to the version of this package. */
+/* #undef PACKAGE_VERSION */
+
+/* */
+#undef PCRE2_CODE_UNIT_WIDTH
+
+/* */
+#undef PHAR_HAVE_OPENSSL
+
+/* build architecture */
+#undef PHP_BUILD_ARCH
+
+/* used compiler for build */
+#undef PHP_BUILD_COMPILER
+
+/* build provider */
+#undef PHP_BUILD_PROVIDER
+
+/* builder uname output */
+#undef PHP_BUILD_SYSTEM
+
+/* Define if your system has fork/vfork/CreateProcess */
+#undef PHP_CAN_SUPPORT_PROC_OPEN
+
+/* Whether the compiler supports AVX512 */
+#undef PHP_HAVE_AVX512_SUPPORTS
+
+/* Whether the compiler supports AVX512 VBMI */
+#undef PHP_HAVE_AVX512_VBMI_SUPPORTS
+
+/* Whether the compiler supports __builtin_clz */
+#undef PHP_HAVE_BUILTIN_CLZ
+
+/* Whether the compiler supports __builtin_clzl */
+#undef PHP_HAVE_BUILTIN_CLZL
+
+/* Whether the compiler supports __builtin_clzll */
+#undef PHP_HAVE_BUILTIN_CLZLL
+
+/* Whether the compiler supports __builtin_cpu_init */
+#undef PHP_HAVE_BUILTIN_CPU_INIT
+
+/* Whether the compiler supports __builtin_cpu_supports */
+#undef PHP_HAVE_BUILTIN_CPU_SUPPORTS
+
+/* Whether the compiler supports __builtin_ctzl */
+#undef PHP_HAVE_BUILTIN_CTZL
+
+/* Whether the compiler supports __builtin_ctzll */
+#undef PHP_HAVE_BUILTIN_CTZLL
+
+/* Whether the compiler supports __builtin_expect */
+#undef PHP_HAVE_BUILTIN_EXPECT
+
+/* Whether the compiler supports __builtin_frame_address */
+#undef PHP_HAVE_BUILTIN_FRAME_ADDRESS
+
+/* Whether the compiler supports __builtin_saddll_overflow */
+#undef PHP_HAVE_BUILTIN_SADDLL_OVERFLOW
+
+/* Whether the compiler supports __builtin_saddl_overflow */
+#undef PHP_HAVE_BUILTIN_SADDL_OVERFLOW
+
+/* Whether the compiler supports __builtin_smulll_overflow */
+#undef PHP_HAVE_BUILTIN_SMULLL_OVERFLOW
+
+/* Whether the compiler supports __builtin_smull_overflow */
+#undef PHP_HAVE_BUILTIN_SMULL_OVERFLOW
+
+/* Whether the compiler supports __builtin_ssubll_overflow */
+#undef PHP_HAVE_BUILTIN_SSUBLL_OVERFLOW
+
+/* Whether the compiler supports __builtin_ssubl_overflow */
+#undef PHP_HAVE_BUILTIN_SSUBL_OVERFLOW
+
+/* Whether the compiler supports __builtin_usub_overflow */
+#undef PHP_HAVE_BUILTIN_USUB_OVERFLOW
+
+/* Whether you have HP-UX 10.x */
+#undef PHP_HPUX_TIME_R
+
+/* Whether you have IRIX-style functions */
+#undef PHP_IRIX_TIME_R
+
+/* */
+#undef PHP_MHASH_BC
+
+/* uname output */
+#undef PHP_OS
+
+/* whether pread64 is default */
+#undef PHP_PREAD_64
+
+/* whether pwrite64 is default */
+#undef PHP_PWRITE_64
+
+/* */
+#undef PHP_SIGCHILD
+
+/* uname -a output */
+#undef PHP_UNAME
+
+/* Whether PHP has to use its own crypt_r */
+#undef PHP_USE_PHP_CRYPT_R
+
+/* Use dlopen with RTLD_NOW instead of RTLD_LAZY */
+#undef PHP_USE_RTLD_NOW
+
+/* whether write(2) works */
+#undef PHP_WRITE_STDOUT
+
+/* Whether to use Pthreads */
+#undef PTHREADS
+
+/* */
+#undef SHADOW_STACK_SYSCALL
+
+/* The size of 'int', as computed by sizeof. */
+#undef SIZEOF_INT
+
+/* Size of intmax_t */
+#undef SIZEOF_INTMAX_T
+
+/* The size of 'long', as computed by sizeof. */
+#undef SIZEOF_LONG
+
+/* The size of 'long long', as computed by sizeof. */
+#undef SIZEOF_LONG_LONG
+
+/* The size of 'off_t', as computed by sizeof. */
+#undef SIZEOF_OFF_T
+
+/* Size of ptrdiff_t */
+#undef SIZEOF_PTRDIFF_T
+
+/* The size of 'short', as computed by sizeof. */
+#undef SIZEOF_SHORT
+
+/* The size of 'size_t', as computed by sizeof. */
+#undef SIZEOF_SIZE_T
+
+/* Size of ssize_t */
+#undef SIZEOF_SSIZE_T
+
+/* If using the C implementation of alloca, define if you know the
+   direction of stack growth for your system; otherwise it will be
+   automatically deduced at runtime.
+	STACK_DIRECTION > 0 => grows toward higher addresses
+	STACK_DIRECTION < 0 => grows toward lower addresses
+	STACK_DIRECTION = 0 => direction of growth unknown */
+#undef STACK_DIRECTION
+
+/* Define to 1 if all of the C89 standard headers exist (not just the ones
+   required in a freestanding environment). This macro is provided for
+   backward compatibility; new code need not use it. */
+#undef STDC_HEADERS
+
+/* Define to 1 if strerror_r returns char *. */
+#undef STRERROR_R_CHAR_P
+
+/* Define to 1 if your <sys/time.h> declares 'struct tm'. */
+#undef TM_IN_SYS_TIME
+
+/* Enable extensions on AIX, Interix, z/OS.  */
+#ifndef _ALL_SOURCE
+# undef _ALL_SOURCE
+#endif
+/* Enable general extensions on macOS.  */
+#ifndef _DARWIN_C_SOURCE
+# undef _DARWIN_C_SOURCE
+#endif
+/* Enable general extensions on Solaris.  */
+#ifndef __EXTENSIONS__
+# undef __EXTENSIONS__
+#endif
+/* Enable GNU extensions on systems that have them.  */
+#ifndef _GNU_SOURCE
+# undef _GNU_SOURCE
+#endif
+/* Enable X/Open compliant socket functions that do not require linking
+   with -lxnet on HP-UX 11.11.  */
+#ifndef _HPUX_ALT_XOPEN_SOCKET_API
+# undef _HPUX_ALT_XOPEN_SOCKET_API
+#endif
+/* Identify the host operating system as Minix.
+   This macro does not affect the system headers' behavior.
+   A future release of Autoconf may stop defining this macro.  */
+#ifndef _MINIX
+# undef _MINIX
+#endif
+/* Enable general extensions on NetBSD.
+   Enable NetBSD compatibility extensions on Minix.  */
+#ifndef _NETBSD_SOURCE
+# undef _NETBSD_SOURCE
+#endif
+/* Enable OpenBSD compatibility extensions on NetBSD.
+   Oddly enough, this does nothing on OpenBSD.  */
+#ifndef _OPENBSD_SOURCE
+# undef _OPENBSD_SOURCE
+#endif
+/* Define to 1 if needed for POSIX-compatible behavior.  */
+#ifndef _POSIX_SOURCE
+# undef _POSIX_SOURCE
+#endif
+/* Define to 2 if needed for POSIX-compatible behavior.  */
+#ifndef _POSIX_1_SOURCE
+# undef _POSIX_1_SOURCE
+#endif
+/* Enable POSIX-compatible threading on Solaris.  */
+#ifndef _POSIX_PTHREAD_SEMANTICS
+# undef _POSIX_PTHREAD_SEMANTICS
+#endif
+/* Enable extensions specified by ISO/IEC TS 18661-5:2014.  */
+#ifndef __STDC_WANT_IEC_60559_ATTRIBS_EXT__
+# undef __STDC_WANT_IEC_60559_ATTRIBS_EXT__
+#endif
+/* Enable extensions specified by ISO/IEC TS 18661-1:2014.  */
+#ifndef __STDC_WANT_IEC_60559_BFP_EXT__
+# undef __STDC_WANT_IEC_60559_BFP_EXT__
+#endif
+/* Enable extensions specified by ISO/IEC TS 18661-2:2015.  */
+#ifndef __STDC_WANT_IEC_60559_DFP_EXT__
+# undef __STDC_WANT_IEC_60559_DFP_EXT__
+#endif
+/* Enable extensions specified by C23 Annex F.  */
+#ifndef __STDC_WANT_IEC_60559_EXT__
+# undef __STDC_WANT_IEC_60559_EXT__
+#endif
+/* Enable extensions specified by ISO/IEC TS 18661-4:2015.  */
+#ifndef __STDC_WANT_IEC_60559_FUNCS_EXT__
+# undef __STDC_WANT_IEC_60559_FUNCS_EXT__
+#endif
+/* Enable extensions specified by C23 Annex H and ISO/IEC TS 18661-3:2015.  */
+#ifndef __STDC_WANT_IEC_60559_TYPES_EXT__
+# undef __STDC_WANT_IEC_60559_TYPES_EXT__
+#endif
+/* Enable extensions specified by ISO/IEC TR 24731-2:2010.  */
+#ifndef __STDC_WANT_LIB_EXT2__
+# undef __STDC_WANT_LIB_EXT2__
+#endif
+/* Enable extensions specified by ISO/IEC 24747:2009.  */
+#ifndef __STDC_WANT_MATH_SPEC_FUNCS__
+# undef __STDC_WANT_MATH_SPEC_FUNCS__
+#endif
+/* Enable extensions on HP NonStop.  */
+#ifndef _TANDEM_SOURCE
+# undef _TANDEM_SOURCE
+#endif
+/* Enable X/Open extensions.  Define to 500 only if necessary
+   to make mbstate_t available.  */
+#ifndef _XOPEN_SOURCE
+# undef _XOPEN_SOURCE
+#endif
+
+
+/* Define if processor uses big-endian word */
+#undef WORDS_BIGENDIAN
+
+/* Define if checking the stack limit is supported */
+#undef ZEND_CHECK_STACK_LIMIT
+
+/* */
+#undef ZEND_DEBUG
+
+/* */
+#undef ZEND_FIBER_ASM
+
+/* */
+#undef ZEND_FIBER_UCONTEXT
+
+/* Use zend max execution timers */
+#undef ZEND_MAX_EXECUTION_TIMERS
+
+/* */
+#undef ZEND_MM_ALIGNMENT
+
+/* */
+#undef ZEND_MM_ALIGNMENT_LOG2
+
+/* */
+#undef ZEND_MM_NEED_EIGHT_BYTE_REALIGNMENT
+
+/* Use zend signal handling */
+#undef ZEND_SIGNALS
+
+/* */
+#undef ZTS
+
+/* */
+#undef _XOPEN_SOURCE
+
+/* Define when using musl libc */
+#undef __MUSL__
+
+/* Define as 'int' if <sys/types.h> doesn't define. */
+#undef gid_t
+
+/* */
+#undef in_addr_t
+
+/* Define to '__inline__' or '__inline' if that's what the C compiler
+   calls it, or to nothing if 'inline' is not supported under any name.  */
+#ifndef __cplusplus
+#undef inline
+#endif
+
+/* Define as 'unsigned int' if <stddef.h> doesn't define. */
+#undef size_t
+
+/* Define as 'int' if <sys/types.h> doesn't define. */
+#undef uid_t
+
+
+#include <stdlib.h>
+
+#ifdef HAVE_SYS_TYPES_H
+# include <sys/types.h>
+#endif
+
+#ifdef HAVE_SYS_SELECT_H
+#include <sys/select.h>
+#endif
+
+#include <string.h>
+
+#endif /* PHP_CONFIG_H */
+

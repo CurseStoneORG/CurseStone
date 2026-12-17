@@ -29,3 +29,36 @@ plugins/*.dll
 build-api/
 build-api.log
 build-mono/
+
+# PHP 8.3 runtime (vendored in third_party/php). The autotools macro
+# directory and the Windows build tooling directory are source, not
+# artifacts: re-include them against the global build/ rule above.
+# Everything the PHP build drops into the tree stays out (in-source on
+# Windows, and defensively for POSIX too).
+!third_party/php/build/
+!third_party/php/win32/build/
+third_party/php/Release/
+third_party/php/configure.js
+third_party/php/configure.bat
+third_party/php/main/config.w32.h
+third_party/php/main/php_config.h
+third_party/php/main/build-defs.h
+third_party/php/main/internal_functions.c
+third_party/php/main/internal_functions_cli.c
+third_party/php/libs/
+third_party/php/include/
+third_party/php/modules/
+third_party/php/pear/
+third_party/php/libtool
+third_party/php/Makefile
+third_party/php/Makefile.fragments
+third_party/php/Makefile.objects
+third_party/php/config.status
+third_party/php/config.log
+third_party/php/config.nice
+third_party/php/autom4te.cache/
+third_party/php/**/*.lo
+third_party/php/**/*.o
+third_party/php/**/*.dep
+third_party/php/**/*.la
+third_party/php/**/*.a

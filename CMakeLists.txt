@@ -408,6 +408,32 @@ endif()
 # ---- zlib (packet compression) ----
 find_package(ZLIB REQUIRED)
 
+# ---- PHP 8.3 (plugin backend) ----
+# The runtime is vendored in third_party/php, compiled by this project
+# (cmake/PhpRuntime.cmake) and linked PRIVATE into the core: plugins
+# never link PHP directly, the engine is an implementation detail of the
+# loader, exactly like the Lua static library above. The include stays
+# below find_package(ZLIB) because the PHP configure consumes the zlib
+# paths it resolved.
+include(${CMAKE_SOURCE_DIR}/cmake/PhpRuntime.cmake)
+# php-embed is linked BEFORE ZLIB::ZLIB on purpose: linkers scan static
+# archives once in command-line order, and libphp.a's zlib stream
+# wrapper references gz* — the zlib archive must come after it. A shared
+# libz.so hides the ordering; the cross builds (ARM64 CI, the NDK) link
+# a static zlib and only pass with the archive on the right side.
+target_link_libraries(cursestone-sdk PRIVATE php-embed)
+
+# The MSVC embed SAPI archives the php8 import library, so the SDK DLL
+# imports php8.dll at runtime: the engine DLL must sit beside it for
+# the exe + dll layout the loader searches (boot smoke, shipped
+# package). The POSIX runtimes are static archives, no engine DLL.
+if(WIN32)
+    add_custom_command(TARGET cursestone-sdk POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CS_PHP_RUNTIME_DLL}" "$<TARGET_FILE_DIR:cursestone-sdk>"
+    )
+endif()
+
 target_link_libraries(cursestone-sdk PRIVATE ZLIB::ZLIB)
 
 # ---- POSIX dl ----
@@ -415,9 +441,24 @@ if(UNIX)
     target_link_libraries(cursestone-sdk PRIVATE dl)
 endif()
 
+# System libraries the PHP archive's objects reference: glibc releases
+# before 2.38 keep the resolver in libresolv and the pty helpers in
+# libutil (both are empty stubs where they were merged, so the explicit
+# link stays portable). Android provides neither and its PHP build needs
+# neither (the resolver checks stay off).
+if(UNIX AND NOT ANDROID)
+    target_link_libraries(cursestone-sdk PRIVATE resolv util)
+endif()
+
 # ---- Android NDK specifics ----
 if(ANDROID)
     target_link_libraries(cursestone-sdk PRIVATE log android)
+    # The NDK toolchain signals the static C++ runtime with
+    # -static-libstdc++, which the NDK clang driver drops silently: the
+    # runtime must be linked explicitly or every C++ symbol stays
+    # unresolved at the executable link (the same libraries the
+    # toolchain's c++_static STL stands for).
+    target_link_libraries(cursestone-sdk PRIVATE c++_static c++abi)
 endif()
 
 # ---- SDK package (find_package(CurseStone)) ----
@@ -439,6 +480,12 @@ if(NOT CURSESTONE_MONOLITHIC)
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     )
+    # The SDK DLL imports php8.dll (the MSVC embed SAPI archives the
+    # php8 import library), so the SDK package ships the engine DLL in
+    # bin next to the import lib the plugin authors link against.
+    if(WIN32)
+        install(FILES "${CS_PHP_RUNTIME_DLL}" DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
 endif()
 
 install(DIRECTORY include/cursestone
