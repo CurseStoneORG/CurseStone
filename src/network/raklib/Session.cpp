@@ -388,6 +388,10 @@ size_t mcp_rak_session_build_datagram(mcp_rak_session_t* s, uint8_t* out, size_t
             s->recovery[slot].seq = seq & MCP_SEQ24_MASK;
             s->recovery[slot].send_time_ms = mcp_utils_time_ms();
             s->recovery[slot].retries = 0;
+            // Which split packet this datagram is a fragment of (0xFFFF
+            // when it is not): NACK handling and the retransmit sweep key
+            // split-start pacing off this marker.
+            s->recovery[slot].split_id = has_split ? split_id : 0xFFFF;
             s->diag_bytes_sent += i;
             // Count the new occupant only after the allocation succeeded:
             // this counter gates reliable-send backpressure, so a failed

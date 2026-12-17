@@ -610,6 +610,82 @@ ssize_t mcp_rak_session_manager_send(mcp_rak_session_manager_t* sm, const uint8_
     return mcp_udp_socket_send(&sm->socket, data, len, ip, port);
 }
 
+// The effective split-start interval: at least MCP_SPLIT_START_INTERVAL_MS,
+// widened to half the measured RTT so the one split packet mid-reception a
+// high-RTT link always holds fits the receiver's table alongside the
+// stuck ones (0 rtt_ms = keepalive not answered yet: use the floor).
+static uint32_t session_split_interval_ms(const mcp_rak_session_t* s) {
+    if (s && s->rtt_ms / 2 > MCP_SPLIT_START_INTERVAL_MS)
+        return s->rtt_ms / 2;
+    return MCP_SPLIT_START_INTERVAL_MS;
+}
+
+// Delays the next split-packet start by the effective interval.
+// Called whenever the link is proven to be eating split fragments (a
+// NACK naming one, or the retransmit sweep resending one) so the
+// receiver's reassembly table gets room to drain before the next split
+// packet starts stacking behind the stuck ones.
+static void arm_split_pacer(mcp_rak_session_t* s) {
+    const uint64_t now = mcp_utils_time_ms();
+    const uint64_t horizon = now + session_split_interval_ms(s);
+    s->split_pacer_armed = true;
+    s->last_split_arm_ms = now;
+    if (s->next_split_start_ms < horizon)
+        s->next_split_start_ms = horizon;
+}
+
+// True when the payload cannot fit a single datagram on this session's
+// negotiated MTU and will be split on the wire.
+static bool session_payload_needs_split(const mcp_rak_session_t* s, size_t plen) {
+    if (!s || (size_t)(s->mtu) <= (size_t)(MCP_IPV4_HEADER_BYTES + MCP_UDP_HEADER_BYTES))
+        return false;
+    const size_t udp_budget = (size_t)(s->mtu) - MCP_IPV4_HEADER_BYTES - MCP_UDP_HEADER_BYTES;
+    const size_t max_single = udp_budget - MCP_DATAGRAM_HEADER_BYTES - MCP_ENCAP_BASE_BYTES;
+    return max_single > 0 && plen > max_single;
+}
+
+// True when the payload must be deferred because it would be split on the
+// wire while the session's split-start spacing has not reopened (see the
+// MCP_SPLIT_START_MIN_SPACING_MS / MCP_SPLIT_START_INTERVAL_MS block in
+// Session.h for why starts, not bytes, are what gets paced).
+static bool session_split_gated(const mcp_rak_session_t* s, size_t plen) {
+    if (!s || !session_payload_needs_split(s, plen))
+        return false;
+    return mcp_utils_time_ms() < s->next_split_start_ms;
+}
+
+// Records a split payload going out right now and spaces out the next
+// start: the unconditional floor while the pacer is dormant, the widened
+// interval (scaled with the measured RTT) while loss has been observed.
+static void session_split_note_start(mcp_rak_session_t* s, size_t plen) {
+    if (!s || !session_payload_needs_split(s, plen))
+        return;
+    const uint32_t spacing =
+        s->split_pacer_armed ? session_split_interval_ms(s) : MCP_SPLIT_START_MIN_SPACING_MS;
+    s->next_split_start_ms = mcp_utils_time_ms() + spacing;
+}
+
+// Publishes the close to the upper layer and marks the session for the
+// next-tick teardown — the same sequence the CLIENT_DISCONNECT handler
+// runs. Used by the reliable-send wall for ordered payloads: their
+// channel can never recover a dropped message, so a session that cannot
+// drain far enough to accept one is closed cleanly instead of left with
+// a silently corrupted stream.
+static void session_close_now(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s,
+                              const char* reason) {
+    if (!sm || !s)
+        return;
+    if (mcp_debug_enabled())
+        fprintf(stderr, "[NET] closing %u.%u.%u.%u:%u: %s\n", s->ip[0], s->ip[1], s->ip[2],
+                s->ip[3], s->port, reason);
+    if (sm->instance && sm->instance->on_close_session) {
+        char ipStr[24];
+        snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1], s->ip[2], s->ip[3]);
+        sm->instance->on_close_session(sm->instance->impl, ipStr, s->port, reason);
+    }
+    s->is_disconnecting = true; // session teardown is deferred to the next tick
+}
+
 // ---- Congestion backlog (see the long comment on `backlog` in
 // Session.h). Push/flush run only on the RakLib thread.
 static bool session_backlog_push(mcp_rak_session_t* s, const uint8_t* payload, size_t plen,
@@ -650,6 +726,12 @@ static void session_backlog_flush(mcp_rak_session_manager_t* sm, mcp_rak_session
     while (s->backlog_count > 0 &&
            s->diag_recovery_occupied < MCP_BACKLOG_FLUSH_WATERMARK) {
         uint32_t idx = s->backlog_head;
+        // The head entry leaves first (strict session FIFO), so when it
+        // is a split payload that the split-start pacer still holds,
+        // nothing flushes this pass — later entries must not overtake it
+        // on the wire.
+        if (session_split_gated(s, s->backlog[idx].len))
+            break;
         uint8_t* data = s->backlog[idx].data;
         size_t len = s->backlog[idx].len;
         uint8_t reliability = s->backlog[idx].reliability;
@@ -661,9 +743,11 @@ static void session_backlog_flush(mcp_rak_session_manager_t* sm, mcp_rak_session
         if (data) {
             // Replay through the normal send path so the payload is
             // fragmented, message-indexed and recovery-tracked exactly
-            // like a fresh send. A false return here means the datagrams
-            // could not go out (UDP failure / dead session) — dropping
-            // the entry matches what a direct send would have done.
+            // like a fresh send (a false return matched a direct send's
+            // UDP failure: dropped). A split payload leaving the queue
+            // counts as its interval's one start, so the next one waits
+            // for a fresh interval.
+            session_split_note_start(s, len);
             if (mcp_rak_session_send_payload(s, sm, data, len, reliability, channel))
                 s->diag_backlog_flushed++;
             free(data);
@@ -679,22 +763,36 @@ bool mcp_rak_session_manager_send_encapsulated(mcp_rak_session_manager_t* sm, co
     mcp_rak_session_t* s = mcp_rak_session_manager_find(sm, ip, port);
     if (!s || s->state < MCP_SESSION_STATE_CONNECTING_2)
         return false;
-    // ---- Flow control: never let one stalled session grow without end.
-    // A client that has stopped acknowledging (crashed, saturated phone,
-    // proxy that stopped forwarding) would otherwise keep the server
-    // queueing MORE reliable data and resending everything it had, at a
-    // retransmit cadence, until the session timeout. Past the ceiling this
-    // session is already lost, so refusing the new data keeps memory, CPU
-    // and the shared network thread free for the players that are actually
-    // still there (a healthy client sits in the tens, so this never fires
-    // in normal play).
-    if (s->diag_recovery_occupied >= MCP_MAX_INFLIGHT_RELIABLE) {
-        // Congestion backlog first: a healthy-but-slow client (phone over
-        // Wi-Fi/mobile data during heavy chunk streaming) only needs the
-        // payload DELAYED, not lost. Only when the backlog itself is full
-        // is the session genuinely not draining — drop and count it.
+    // ---- Session FIFO + flow control ----
+    // A payload joins the backlog when ANY of these holds:
+    //   * something already waits there — a direct send would overtake
+    //     the queued payloads on the wire and the client would deliver
+    //     later-queued traffic first (tile NBT ahead of its chunk is
+    //     the wire-visible break);
+    //   * it must split and the split-start pacer holds (see
+    //     MCP_SPLIT_START_INTERVAL_MS — starting new split packets while
+    //     old ones are stuck is what overflows the receiver's small
+    //     reassembly table);
+    //   * the un-ACKed datagram ceiling is reached (crashed/saturated
+    //     client — the stalled-session protection).
+    // Flow control never drops a payload silently by itself: a healthy
+    // but slow client only gets DELAYED. Only when the backlog itself is
+    // full is the session genuinely not draining, and even then an
+    // ORDERED payload is never dropped — its orderIndex would never
+    // reach the client and every later message on that channel would be
+    // held forever. The session is closed cleanly instead; unordered
+    // payloads (independent messages, movement-class traffic) keep the
+    // drop-and-count behavior.
+    if (s->backlog_count > 0 || session_split_gated(s, plen) ||
+        s->diag_recovery_occupied >= MCP_MAX_INFLIGHT_RELIABLE) {
         if (session_backlog_push(s, payload, plen, reliability, order_channel))
-            return true; // accepted, deferred
+            return true; // accepted, deferred in order
+        if (reliability == MCP_RELIABILITY_RELIABLE_ORDERED ||
+            reliability == MCP_RELIABILITY_RELIABLE_ORDERED_WITH_ACK_RECEIPT) {
+            session_close_now(sm, s,
+                              "reliable ordered queue overflow (client not draining)");
+            return false;
+        }
         s->diag_backpressure_drops++;
         if (mcp_debug_enabled() && !s->diag_backpressure_logged) {
             s->diag_backpressure_logged = true;
@@ -716,6 +814,10 @@ bool mcp_rak_session_manager_send_encapsulated(mcp_rak_session_manager_t* sm, co
     // player frozen, not moving, still taking damage, still visible to
     // the others. last_packet_sent_ms stays send-stamped because it
     // drives the keepalive PING cadence and the health line.
+    // A split payload leaving directly counts as this interval's one
+    // start while the pacer is armed (same rule the backlog replay
+    // applies, so no path can burst around the pacer).
+    session_split_note_start(s, plen);
     s->last_packet_sent_ms = mcp_utils_time_ms();
     s->diag_sent_packets++;
     return mcp_rak_session_send_payload(s, sm, payload, plen, reliability, order_channel);
@@ -2321,6 +2423,10 @@ static void handle_nack(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s, con
         return;
     s->diag_nack_received++;
     s->diag_datagrams_received++;
+    // Any NACK is loss evidence: arm the split-start pacer right away —
+    // the loss is half an RTT old by the time this arrives, so the splits
+    // that share its burst must already be spaced out.
+    arm_split_pacer(s);
     size_t i = 1;
     uint16_t count = rb_u16_be(data, len, &i);
     for (uint16_t k = 0; k < count && i < len; ++k) {
@@ -2342,6 +2448,12 @@ static void handle_nack(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s, con
             if (s->recovery[slot].data && s->recovery[slot].seq == seq) {
                 mcp_rak_session_manager_send(sm, s->recovery[slot].data, s->recovery[slot].len,
                                              s->ip, s->port);
+                // A named fragment is a split packet parked in the
+                // receiver's reassembly table until this resend lands —
+                // hold new split starts so the table drains instead of
+                // overflowing (see MCP_SPLIT_START_INTERVAL_MS).
+                if (s->recovery[slot].split_id != 0xFFFF)
+                    arm_split_pacer(s);
             }
         }
     }
@@ -2613,6 +2725,12 @@ static void retransmit_stale(mcp_rak_session_manager_t* sm, mcp_rak_session_t* s
         if (slot->retries < 255)
             slot->retries++;
         s->diag_retransmits++;
+        // The timer path means the loss was never NACKed (the NACK itself
+        // was lost, or the client only noticed the gap late) — the split
+        // packet this fragment belongs to has been stuck in the receiver's
+        // table the whole time, so hold new split starts while it clears.
+        if (slot->split_id != 0xFFFF)
+            arm_split_pacer(s);
         ++sent_this_session;
         --(*global_budget);
     }
@@ -2735,6 +2853,35 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
         // coalesced into datagrams processed before this sweep.
         session_backlog_flush(sm, s);
 
+        // Publish the link's drain state so the chunk feed can stop
+        // pushing at a saturated link (a client that is not draining —
+        // high RTT, phone on a bad Wi-Fi hop — would otherwise queue
+        // every chunk in the backlog until the memory wall). Congested
+        // means: payloads are deferred in the backlog, or the un-ACKed
+        // datagram count sits at the replay watermark.
+        {
+            const bool congested =
+                s->backlog_count > 0 ||
+                s->diag_recovery_occupied >= MCP_BACKLOG_FLUSH_WATERMARK;
+            if (congested != s->link_congested) {
+                s->link_congested = congested;
+                if (sm->instance && sm->instance->on_link_congestion) {
+                    char ipStr[24];
+                    snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1], s->ip[2],
+                             s->ip[3]);
+                    sm->instance->on_link_congestion(sm->instance->impl, ipStr, s->port,
+                                                     congested);
+                }
+            }
+        }
+
+        // Split-start pacer recovery: once the link has gone
+        // MCP_SPLIT_PACER_QUIET_MS without a fresh loss signal (NACK
+        // naming a split fragment, split retransmit), the stream returns
+        // to full speed.
+        if (s->split_pacer_armed && now - s->last_split_arm_ms > MCP_SPLIT_PACER_QUIET_MS)
+            s->split_pacer_armed = false;
+
         // Split-packet reassembly buffers that have waited more than 10s
         // for a missing fragment are evicted: a permanently-lost fragment
         // (the retransmit itself lost, or the sender gone) would otherwise
@@ -2818,11 +2965,14 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
                 mcp_debug_enabled()) {
                 fprintf(stderr,
                         "[NET] health %u.%u.%u.%u:%u inflight=%u/%u "
+                        "backlog=%u congested=%d pacer=%d nextsplit=%llums "
                         "backpressure_drops=%u since_last_datagram=%llums "
                         "since_last_ack=%llums rtt=%ums retransmits=%llu "
                         "keepalive=%u/%u\n",
                         s->ip[0], s->ip[1], s->ip[2], s->ip[3], s->port, s->diag_recovery_occupied,
-                        (unsigned)MCP_MAX_INFLIGHT_RELIABLE, s->diag_backpressure_drops,
+                        (unsigned)MCP_MAX_INFLIGHT_RELIABLE, s->backlog_count,
+                        (int)s->link_congested, (int)s->split_pacer_armed,
+                        (unsigned long long)s->next_split_start_ms, s->diag_backpressure_drops,
                         (unsigned long long)(now - s->last_packet_received_ms),
                         (unsigned long long)(now - s->last_ack_received_ms), s->rtt_ms,
                         (unsigned long long)s->diag_retransmits, s->diag_keepalive_pongs,

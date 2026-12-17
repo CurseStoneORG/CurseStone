@@ -46,5 +46,10 @@ typedef struct mcp_server_instance {
     void (*on_tick)(void* impl);
     // Called when a keepalive PONG refreshes a session's RTT estimate.
     void (*on_ping_update)(void* impl, const char* ip, uint16_t port, uint32_t rtt_ms);
+    // Called when a session's link congestion state changes: true while
+    // the session has deferred payloads (backlog) or its un-ACKed reliable
+    // datagrams are at the pacing watermark. Lets the upper layer stop
+    // feeding the link until it drains, instead of queueing behind it.
+    void (*on_link_congestion)(void* impl, const char* ip, uint16_t port, bool congested);
 } mcp_server_instance_t;
 
