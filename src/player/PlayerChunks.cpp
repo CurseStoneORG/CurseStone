@@ -74,24 +74,23 @@ void Player::clearKnownMobs() {
 // streaming happens in onUpdate() at MAX_CHUNKS_PER_TICK=4 per tick.
 // ============================================================
 
-// Vanilla-style square spiral: `radius` is now to actual per-axis radius,
-// not the old "vd*vd total points" size. This produces every offset in
-// [-radius, radius] on both axes — (2*radius+1)^2 points total — same
-// shape vanilla/reference use for view-distance, ordered center-outward so
-// the closest (most important) chunks are generated/sent first.
-//
-// FIX (see chat diagnosis): the previous version took `vd` as the total
-// point count and looped `i < vd*vd`, which only ever reached about
-// vd/2 chunks out on each axis — half the configured view-distance,
-// and server.cpp had to compensate with to hardcoded `viewDistance()/2`
-// for the unload sweep. That compensation is removed now that this
-// returns to true radius.
+// Center-outward chunk order covering the circular view the era clients
+// are built against: every offset with dx*dx + dz*dz <= radius*radius.
+// The 1.1 client keeps and unloads chunks by that same circular radius
+// (the era reference server ships exactly this shape), so the server's
+// streaming set and keep-set must be the same circle. A square keep-set
+// would retain chunks the client has already unloaded once it walked out
+// of their circle: those chunks would never re-stream while they stay
+// inside the square, leaving terrain holes that only a relogin fills.
+// Offsets stay ordered center-outward so the closest (most important)
+// chunks are generated/sent first.
 std::vector<std::pair<int32_t, int32_t>> Player::buildChunkSpiral(int radius) {
     std::vector<std::pair<int32_t, int32_t>> order;
     if (radius <= 0) {
         order.emplace_back(0, 0);
         return order;
     }
+    const int64_t radius_sq = (int64_t)radius * (int64_t)radius;
     int side = 2 * radius + 1;
     order.reserve((size_t)side * (size_t)side);
     int layer = 1, leg = 0, x = 0, z = 0;
@@ -122,6 +121,9 @@ std::vector<std::pair<int32_t, int32_t>> Player::buildChunkSpiral(int radius) {
             }
             break;
         }
+        // Circle boundary: skip offsets the client would never keep.
+        if ((int64_t)x * x + (int64_t)z * z > radius_sq)
+            continue;
         order.emplace_back(x, z);
     }
     return order;

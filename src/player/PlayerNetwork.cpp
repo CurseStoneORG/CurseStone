@@ -433,20 +433,20 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
                 // nothing to re-stream and the terrain would stay invisible
                 // until relogin. Drop the out-of-radius chunks here so the
                 // streaming loop in onUpdate() re-sends them when the radius
-                // comes back.
+                // comes back. The retention criterion is the client's
+                // circular radius — the same shape the streaming loop uses —
+                // so anything the client unloaded is outside this side's
+                // keep-set too and gets re-streamed on re-entry.
                 int32_t pcx = (int32_t)pos_.x >> 4;
                 int32_t pcz = (int32_t)pos_.z >> 4;
+                const int64_t radius_sq = (int64_t)r * (int64_t)r;
                 {
                     std::lock_guard<std::mutex> lk(chunks_mtx_);
                     for (auto it = used_chunks_.begin(); it != used_chunks_.end();) {
                         int64_t h = *it;
-                        int32_t dx = (int32_t)(h >> 32) - pcx;
-                        int32_t dz = (int32_t)(h & 0xffffffffLL) - pcz;
-                        if (dx < 0)
-                            dx = -dx;
-                        if (dz < 0)
-                            dz = -dz;
-                        if (dx > r || dz > r)
+                        int64_t dx = (int64_t)(int32_t)(h >> 32) - pcx;
+                        int64_t dz = (int64_t)(int32_t)(h & 0xffffffffLL) - pcz;
+                        if (dx * dx + dz * dz > radius_sq)
                             it = used_chunks_.erase(it);
                         else
                             ++it;
