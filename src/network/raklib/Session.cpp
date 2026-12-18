@@ -460,13 +460,8 @@ bool mcp_rak_session_send_payload(mcp_rak_session_t* s, mcp_rak_session_manager_
         // The payload never reaches the wire and the caller only sees a
         // false return, so count the refusal and log it once per session
         // — a disconnect log can then correlate the missing data with
-        // these refusals instead of finding silence. An ordered payload
-        // lost here also feeds the recovery counter the tick sweep
-        // publishes, since the client will never re-request it.
+        // these refusals instead of finding silence.
         s->diag_split_refused++;
-        if (reliability == MCP_RELIABILITY_RELIABLE_ORDERED ||
-            reliability == MCP_RELIABILITY_RELIABLE_ORDERED_WITH_ACK_RECEIPT)
-            s->diag_ordered_dropped++;
         if (!s->diag_split_refused_logged) {
             s->diag_split_refused_logged = true;
             fprintf(stderr,
@@ -474,6 +469,25 @@ bool mcp_rak_session_send_payload(mcp_rak_session_t* s, mcp_rak_session_manager_
                     "segments, over the %u cap - DROPPED\n",
                     s->ip[0], s->ip[1], s->ip[2], s->ip[3], s->port, plen,
                     split_count, (unsigned)MCP_MAX_SPLIT_SEGMENTS);
+        }
+        // An ordered payload refused here can never be delivered later:
+        // the client's ReliabilityLayer holds every later ordered message
+        // on the channel behind the missing orderIndex until disconnect
+        // (per-channel heap, no timeout), so the terrain behind the gap
+        // would never render. Close the session cleanly instead — the
+        // reconnect re-streams the whole view — and count the drop so the
+        // tick sweep publishes it for the log.
+        if (reliability == MCP_RELIABILITY_RELIABLE_ORDERED ||
+            reliability == MCP_RELIABILITY_RELIABLE_ORDERED_WITH_ACK_RECEIPT) {
+            s->diag_ordered_dropped++;
+            if (sm->instance && sm->instance->on_close_session) {
+                char ipStr[24];
+                snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1],
+                         s->ip[2], s->ip[3]);
+                sm->instance->on_close_session(sm->instance->impl, ipStr, s->port,
+                                               "ordered payload over the split-segment cap");
+            }
+            s->is_disconnecting = true;
         }
         return false;
     }

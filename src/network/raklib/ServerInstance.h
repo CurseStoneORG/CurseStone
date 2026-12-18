@@ -53,9 +53,10 @@ typedef struct mcp_server_instance {
     void (*on_link_congestion)(void* impl, const char* ip, uint16_t port, bool congested);
     // Called when a session's cumulative count of dropped ordered
     // payloads changes (payloads refused past the split-segment limit or
-    // by backlog overflow outside channel 0). The client never re-requests
-    // terrain it did not receive, so the upper layer uses this signal to
-    // re-stream the affected player's view.
+    // by backlog overflow). Each drop is immediately followed by a clean
+    // session close — the client holds later ordered messages behind the
+    // missing orderIndex until disconnect — so the signal mostly serves
+    // the disconnect log.
     void (*on_ordered_drops)(void* impl, const char* ip, uint16_t port, uint64_t dropped_total);
 } mcp_server_instance_t;
 

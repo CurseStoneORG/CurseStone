@@ -46,11 +46,11 @@ typedef struct mcp_rak_session_manager mcp_rak_session_manager_t;
 #define MCP_SESSION_MAX_SPLIT_COUNT 4
 #define MCP_SESSION_WINDOW_SIZE 2048
 
-// Connection timeout for the session sweep, in milliseconds (30s — the
-// RakLib/the reference server default). The timeout clock means "no datagram received at
-// all": keepalive PINGs and ACK/NACK traffic both count as activity, so
-// a player who stays idle (AFK) with the game open is never kicked; only
-// a genuinely dead connection (app closed, network lost) is reaped.
+// Connection timeout for the session sweep, in milliseconds (5s). The
+// timeout clock means "no datagram received at all": keepalive PINGs and
+// ACK/NACK traffic both count as activity, so a player who stays idle
+// (AFK) with the game open is never kicked; only a genuinely dead
+// connection (app closed, network lost) is reaped.
 #define MCP_SESSION_TIMEOUT_MS 5000
 
 // FIX (audit priority 4/12): RakNet's 24-bit index spaces (datagram
@@ -417,9 +417,10 @@ typedef struct mcp_rak_session {
     uint32_t diag_order_index_reuse;
     // Ordered payloads discarded by the transport without ever reaching
     // the wire: refused past the split-segment limit or by backlog
-    // overflow outside channel 0. The MCPE client never re-requests
-    // missing terrain, so the upper layer watches this counter to
-    // re-stream a player's view after a loss.
+    // overflow. The client holds every later ordered message on the
+    // channel behind the missing orderIndex until disconnect, so each
+    // counted drop is immediately followed by a clean session close and
+    // the reconnect re-streams the view from scratch.
     uint64_t diag_ordered_dropped;
     // Value of diag_ordered_dropped at the last tick-sweep publish; lets
     // the sweep fire the on_ordered_drops callback only on change.
