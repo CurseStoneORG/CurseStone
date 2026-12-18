@@ -76,16 +76,11 @@ PhpPlugin* needPlugin() {
     return pl;
 }
 
-// Reads arg 1 as the world name and resolves it; the RETURN_* macros of
-// the caller handle the null case (WORLD_OR_NIL semantics).
-world::World* worldArg() {
-    const zval* arg = ZEND_CALL_ARG(EG(current_execute_data), 1);
-    if (!arg || Z_TYPE_P(arg) != IS_STRING) {
-        zend_argument_type_error(1, "must be of type string");
-        return nullptr;
-    }
-    std::string name(Z_STRVAL_P(arg), Z_STRLEN_P(arg));
-    return csphp::resolveWorld(name);
+// Resolves the world name every cs_world_* call carries as its first
+// argument (already parsed by the caller); the RETURN_* macros of the
+// caller handle the null case (WORLD_OR_NIL semantics).
+world::World* worldArg(const char* name, size_t len) {
+    return csphp::resolveWorld(std::string(name, len));
 }
 
 void pushVec3(zval* out, const math::Vector3& v) {
@@ -221,35 +216,50 @@ bool resolveDamageCauseArg(const zval* v, event::entity::DamageCause* out) {
 } // namespace
 
 static PHP_FUNCTION(cs_world_seed) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_LONG(return_value, w->seed());
 }
 
 static PHP_FUNCTION(cs_world_dimension) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_LONG(return_value, w->dimension());
 }
 
 static PHP_FUNCTION(cs_world_gettime) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_LONG(return_value, w->time());
 }
 
 static PHP_FUNCTION(cs_world_settime) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long t = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(t)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     t = ((t % 24000) + 24000) % 24000;
@@ -262,13 +272,16 @@ static PHP_FUNCTION(cs_world_settime) {
 }
 
 static PHP_FUNCTION(cs_world_getblock) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     ZEND_PARSE_PARAMETERS_START(4, 4)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     const int64_t bx = csphp::cellCoord(x);
@@ -283,13 +296,16 @@ static PHP_FUNCTION(cs_world_getblock) {
 }
 
 static PHP_FUNCTION(cs_world_getblockmeta) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     ZEND_PARSE_PARAMETERS_START(4, 4)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     const int64_t bx = csphp::cellCoord(x);
@@ -304,9 +320,12 @@ static PHP_FUNCTION(cs_world_getblockmeta) {
 }
 
 static PHP_FUNCTION(cs_world_setblock) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     zend_long id = 0, meta = 0;
     ZEND_PARSE_PARAMETERS_START(5, 6)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
@@ -314,7 +333,7 @@ static PHP_FUNCTION(cs_world_setblock) {
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(meta)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     const int64_t bx = csphp::cellCoord(x);
@@ -336,9 +355,12 @@ static PHP_FUNCTION(cs_world_setblock) {
 }
 
 static PHP_FUNCTION(cs_world_fill) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
     zend_long id = 0, meta = 0;
     ZEND_PARSE_PARAMETERS_START(8, 9)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x1)
     Z_PARAM_DOUBLE(y1)
     Z_PARAM_DOUBLE(z1)
@@ -349,7 +371,7 @@ static PHP_FUNCTION(cs_world_fill) {
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(meta)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     if (id < 0 || id > 255 || meta < 0 || meta > 15)
@@ -365,11 +387,14 @@ static PHP_FUNCTION(cs_world_fill) {
 }
 
 static PHP_FUNCTION(cs_world_setblocks) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zval* cells = nullptr;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_ARRAY(cells)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     const zend_long len = zend_array_count(Z_ARRVAL_P(cells));
@@ -406,8 +431,11 @@ static PHP_FUNCTION(cs_world_setblocks) {
 }
 
 static PHP_FUNCTION(cs_world_getblocks) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
     ZEND_PARSE_PARAMETERS_START(7, 7)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x1)
     Z_PARAM_DOUBLE(y1)
     Z_PARAM_DOUBLE(z1)
@@ -415,7 +443,7 @@ static PHP_FUNCTION(cs_world_getblocks) {
     Z_PARAM_DOUBLE(y2)
     Z_PARAM_DOUBLE(z2)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     std::vector<uint8_t> out;
@@ -435,21 +463,28 @@ static PHP_FUNCTION(cs_world_getblocks) {
 }
 
 static PHP_FUNCTION(cs_world_getspawn) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     pushVec3(return_value, w->spawn());
 }
 
 static PHP_FUNCTION(cs_world_setspawn) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     ZEND_PARSE_PARAMETERS_START(4, 4)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     w->setSpawn(mcp_v3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)));
@@ -457,8 +492,12 @@ static PHP_FUNCTION(cs_world_setspawn) {
 }
 
 static PHP_FUNCTION(cs_world_getplayers) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     array_init(return_value);
@@ -469,8 +508,12 @@ static PHP_FUNCTION(cs_world_getplayers) {
 }
 
 static PHP_FUNCTION(cs_world_playercount) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     int64_t n = 0;
@@ -482,12 +525,15 @@ static PHP_FUNCTION(cs_world_playercount) {
 }
 
 static PHP_FUNCTION(cs_world_ischunkloaded) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double cx = 0, cz = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(cx)
     Z_PARAM_DOUBLE(cz)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_BOOL(return_value,
@@ -498,50 +544,73 @@ static PHP_FUNCTION(cs_world_ischunkloaded) {
 }
 
 static PHP_FUNCTION(cs_world_chunkcount) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_LONG(return_value, w->chunkCount());
 }
 
 static PHP_FUNCTION(cs_world_generator) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_STRING(return_value, const_cast<char*>(w->config().generator.c_str()));
 }
 
 static PHP_FUNCTION(cs_world_isdefault) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_BOOL(return_value, Server::getInstance().getDefaultWorld() == w ? 1 : 0);
 }
 
 static PHP_FUNCTION(cs_world_save) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     ZVAL_BOOL(return_value, w->save() >= 0 ? 1 : 0);
 }
 
 static PHP_FUNCTION(cs_world_unload) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value, Server::getInstance().unloadWorld(w->name()) ? 1 : 0);
 }
 
 static PHP_FUNCTION(cs_world_spawnparticle) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     zval* type = nullptr;
     zend_long data = 0;
     ZEND_PARSE_PARAMETERS_START(5, 6)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
@@ -549,7 +618,7 @@ static PHP_FUNCTION(cs_world_spawnparticle) {
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(data)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     const int32_t id = particleTypeArg(type);
@@ -562,9 +631,12 @@ static PHP_FUNCTION(cs_world_spawnparticle) {
 }
 
 static PHP_FUNCTION(cs_world_spawnblockparticles) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     zend_long id = 0, meta = 0;
     ZEND_PARSE_PARAMETERS_START(5, 6)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
@@ -572,7 +644,7 @@ static PHP_FUNCTION(cs_world_spawnblockparticles) {
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(meta)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     const int64_t bx = csphp::cellCoord(x);
@@ -589,15 +661,18 @@ static PHP_FUNCTION(cs_world_spawnblockparticles) {
 }
 
 static PHP_FUNCTION(cs_world_splashparticles) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     zend_long rgb = 0;
     ZEND_PARSE_PARAMETERS_START(5, 5)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
     Z_PARAM_LONG(rgb)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value, rgb >= 0 && rgb <= 0xFFFFFF &&
@@ -610,10 +685,13 @@ static PHP_FUNCTION(cs_world_splashparticles) {
 }
 
 static PHP_FUNCTION(cs_world_playsound) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0, pitch = 0;
     char* sound = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(5, 6)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
@@ -621,7 +699,7 @@ static PHP_FUNCTION(cs_world_playsound) {
     Z_PARAM_OPTIONAL
     Z_PARAM_DOUBLE(pitch)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value, w->playSound(std::string(sound, len), static_cast<float>(x),
@@ -632,10 +710,13 @@ static PHP_FUNCTION(cs_world_playsound) {
 }
 
 static PHP_FUNCTION(cs_world_levelevent) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long evid = 0;
     double x = 0, y = 0, z = 0;
     zend_long data = 0;
     ZEND_PARSE_PARAMETERS_START(5, 6)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(evid)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
@@ -643,7 +724,7 @@ static PHP_FUNCTION(cs_world_levelevent) {
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(data)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     w->levelEvent(static_cast<int16_t>(evid), static_cast<float>(x), static_cast<float>(y),
@@ -669,11 +750,14 @@ static PHP_FUNCTION(cs_sounds_list) {
 }
 
 static PHP_FUNCTION(cs_world_spawnfloatingtext) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0;
     char* text = nullptr;
     size_t len = 0;
     zend_long ttl = 0;
     ZEND_PARSE_PARAMETERS_START(5, 6)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
@@ -681,7 +765,7 @@ static PHP_FUNCTION(cs_world_spawnfloatingtext) {
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(ttl)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     const int64_t id =
@@ -692,15 +776,18 @@ static PHP_FUNCTION(cs_world_spawnfloatingtext) {
 }
 
 static PHP_FUNCTION(cs_world_movefloatingtext) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     double x = 0, y = 0, z = 0;
     ZEND_PARSE_PARAMETERS_START(5, 5)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -708,14 +795,17 @@ static PHP_FUNCTION(cs_world_movefloatingtext) {
 }
 
 static PHP_FUNCTION(cs_world_setfloatingtext) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* text = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(text, len)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -723,14 +813,17 @@ static PHP_FUNCTION(cs_world_setfloatingtext) {
 }
 
 static PHP_FUNCTION(cs_world_setfloatingtexttitle) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* text = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(text, len)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -738,14 +831,17 @@ static PHP_FUNCTION(cs_world_setfloatingtexttitle) {
 }
 
 static PHP_FUNCTION(cs_world_setfloatingtextbody) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* text = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(text, len)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -753,13 +849,16 @@ static PHP_FUNCTION(cs_world_setfloatingtextbody) {
 }
 
 static PHP_FUNCTION(cs_world_setfloatingtextvisible) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     zend_bool visible = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_BOOL(visible)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -767,12 +866,15 @@ static PHP_FUNCTION(cs_world_setfloatingtextvisible) {
 }
 
 static PHP_FUNCTION(cs_world_setfloatingtextfollow) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0, target = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_LONG(target)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -782,14 +884,17 @@ static PHP_FUNCTION(cs_world_setfloatingtextfollow) {
 }
 
 static PHP_FUNCTION(cs_world_setfloatingtextfollowplayer) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* name = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(name, len)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -799,13 +904,16 @@ static PHP_FUNCTION(cs_world_setfloatingtextfollowplayer) {
 }
 
 static PHP_FUNCTION(cs_world_setfloatingtextviewers) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     zval* viewers = nullptr;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_ZVAL(viewers)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     std::vector<std::string> names;
@@ -822,8 +930,12 @@ static PHP_FUNCTION(cs_world_setfloatingtextviewers) {
 }
 
 static PHP_FUNCTION(cs_world_getfloatingtexts) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     auto list = w->floatingTexts();
@@ -846,20 +958,26 @@ static PHP_FUNCTION(cs_world_getfloatingtexts) {
 }
 
 static PHP_FUNCTION(cs_world_removefloatingtext) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value, w->removeFloatingText(static_cast<int64_t>(id)) ? 1 : 0);
 }
 
 static PHP_FUNCTION(cs_world_spawnentity) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zval* type = nullptr;
     double x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
     ZEND_PARSE_PARAMETERS_START(5, 7)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_ZVAL(type)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
@@ -868,7 +986,7 @@ static PHP_FUNCTION(cs_world_spawnentity) {
     Z_PARAM_DOUBLE(yaw)
     Z_PARAM_DOUBLE(pitch)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     const int32_t id = entityTypeArg(type);
@@ -882,9 +1000,12 @@ static PHP_FUNCTION(cs_world_spawnentity) {
 }
 
 static PHP_FUNCTION(cs_world_moveentity) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     double x = 0, y = 0, z = 0, yaw = -9999.0, pitch = -9999.0;
     ZEND_PARSE_PARAMETERS_START(5, 7)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
@@ -893,7 +1014,7 @@ static PHP_FUNCTION(cs_world_moveentity) {
     Z_PARAM_DOUBLE(yaw)
     Z_PARAM_DOUBLE(pitch)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     // The sentinel keeps the recorded rotation when the caller only
@@ -914,30 +1035,40 @@ static PHP_FUNCTION(cs_world_moveentity) {
 }
 
 static PHP_FUNCTION(cs_world_removeentity) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value, w->removeMob(static_cast<int64_t>(id)) ? 1 : 0);
 }
 
 static PHP_FUNCTION(cs_world_getentity) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     pushMobTable(return_value, w->mob(static_cast<int64_t>(id)));
 }
 
 static PHP_FUNCTION(cs_world_getentities) {
-    ZEND_PARSE_PARAMETERS_NONE();
-    world::World* w = worldArg();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     auto list = w->mobs();
@@ -951,7 +1082,11 @@ static PHP_FUNCTION(cs_world_getentities) {
 }
 
 static PHP_FUNCTION(cs_world_entitytypes) {
-    ZEND_PARSE_PARAMETERS_NONE();
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(worldName, worldNameLen)
+    ZEND_PARSE_PARAMETERS_END();
     // name -> protocol-84 id, straight from the shared registry so the
     // PHP surface never drifts from the eggs/native one.
     static const char* kNames[] = {
@@ -974,14 +1109,17 @@ static PHP_FUNCTION(cs_world_entitytypes) {
 }
 
 static PHP_FUNCTION(cs_world_setentitynametag) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* tag = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(tag, len)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -989,11 +1127,14 @@ static PHP_FUNCTION(cs_world_setentitynametag) {
 }
 
 static PHP_FUNCTION(cs_world_getentitynametag) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     auto obj = w->entityObject(static_cast<int64_t>(id));
@@ -1003,11 +1144,14 @@ static PHP_FUNCTION(cs_world_getentitynametag) {
 }
 
 static PHP_FUNCTION(cs_world_getentityskin) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     auto obj = w->entityObject(static_cast<int64_t>(id));
@@ -1021,17 +1165,20 @@ static PHP_FUNCTION(cs_world_getentityskin) {
 }
 
 static PHP_FUNCTION(cs_world_setentityskin) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* skinId = nullptr;
     size_t ilen = 0;
     char* skinData = nullptr;
     size_t dlen = 0;
     ZEND_PARSE_PARAMETERS_START(4, 4)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(skinId, ilen)
     Z_PARAM_STRING(skinData, dlen)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     auto obj = w->entityObject(static_cast<int64_t>(id));
@@ -1043,15 +1190,18 @@ static PHP_FUNCTION(cs_world_setentityskin) {
 }
 
 static PHP_FUNCTION(cs_world_lookat) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     double x = 0, y = 0, z = 0;
     ZEND_PARSE_PARAMETERS_START(5, 5)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     auto obj = w->entityObject(static_cast<int64_t>(id));
@@ -1061,24 +1211,30 @@ static PHP_FUNCTION(cs_world_lookat) {
 }
 
 static PHP_FUNCTION(cs_world_setentitynoai) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     zend_bool noAi = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_BOOL(noAi)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value, w->setEntityNoAi(static_cast<int64_t>(id), noAi != 0) ? 1 : 0);
 }
 
 static PHP_FUNCTION(cs_world_getentitynoai) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     auto obj = w->entityObject(static_cast<int64_t>(id));
@@ -1088,14 +1244,17 @@ static PHP_FUNCTION(cs_world_getentitynoai) {
 }
 
 static PHP_FUNCTION(cs_world_spawnentityto) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* name = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(name, len)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     for (auto& p : Server::getInstance().playersSnapshotRef()) {
@@ -1108,14 +1267,17 @@ static PHP_FUNCTION(cs_world_spawnentityto) {
 }
 
 static PHP_FUNCTION(cs_world_despawnentityfrom) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     char* name = nullptr;
     size_t len = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_STRING(name, len)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     for (auto& p : Server::getInstance().playersSnapshotRef()) {
@@ -1129,13 +1291,16 @@ static PHP_FUNCTION(cs_world_despawnentityfrom) {
 }
 
 static PHP_FUNCTION(cs_world_afterticks) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long ticks = 0;
     zval* callable = nullptr;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(ticks)
     Z_PARAM_OBJECT(callable)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     PhpPlugin* pl = needPlugin();
@@ -1158,11 +1323,14 @@ static PHP_FUNCTION(cs_world_afterticks) {
 }
 
 static PHP_FUNCTION(cs_world_entityobject) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long eid = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(eid)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     auto obj = w->entityObject(static_cast<int64_t>(eid));
@@ -1194,11 +1362,14 @@ static PHP_FUNCTION(cs_entity_nametag) {
 }
 
 static PHP_FUNCTION(cs_world_getentityhealth) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     world::MobEntity* m = w->mob(static_cast<int64_t>(id));
@@ -1208,11 +1379,14 @@ static PHP_FUNCTION(cs_world_getentityhealth) {
 }
 
 static PHP_FUNCTION(cs_world_getentitymaxhealth) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     world::MobEntity* m = w->mob(static_cast<int64_t>(id));
@@ -1222,13 +1396,16 @@ static PHP_FUNCTION(cs_world_getentitymaxhealth) {
 }
 
 static PHP_FUNCTION(cs_world_setentityhealth) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     double hp = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_DOUBLE(hp)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value, w->setMobHealth(static_cast<int64_t>(id), static_cast<float>(hp))
@@ -1237,13 +1414,16 @@ static PHP_FUNCTION(cs_world_setentityhealth) {
 }
 
 static PHP_FUNCTION(cs_world_setentitymaxhealth) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     double max = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_DOUBLE(max)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -1251,16 +1431,19 @@ static PHP_FUNCTION(cs_world_setentitymaxhealth) {
 }
 
 static PHP_FUNCTION(cs_world_damageentity) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long id = 0;
     double amount = 0;
     zval* cause = nullptr;
     ZEND_PARSE_PARAMETERS_START(3, 4)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(id)
     Z_PARAM_DOUBLE(amount)
     Z_PARAM_OPTIONAL
     Z_PARAM_ZVAL(cause)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     event::entity::DamageCause dc;
@@ -1279,9 +1462,12 @@ static PHP_FUNCTION(cs_world_damageentity) {
 }
 
 static PHP_FUNCTION(cs_world_createexplosion) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0, power = 0;
     zend_bool breaks = 1;
     ZEND_PARSE_PARAMETERS_START(5, 6)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
@@ -1289,7 +1475,7 @@ static PHP_FUNCTION(cs_world_createexplosion) {
     Z_PARAM_OPTIONAL
     Z_PARAM_BOOL(breaks)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     if (power < 0.0) {
@@ -1300,9 +1486,12 @@ static PHP_FUNCTION(cs_world_createexplosion) {
 }
 
 static PHP_FUNCTION(cs_world_spawnprimedtnt) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     double x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0;
     zend_long fuse = 80;
     ZEND_PARSE_PARAMETERS_START(4, 8)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_DOUBLE(x)
     Z_PARAM_DOUBLE(y)
     Z_PARAM_DOUBLE(z)
@@ -1312,7 +1501,7 @@ static PHP_FUNCTION(cs_world_spawnprimedtnt) {
     Z_PARAM_DOUBLE(vy)
     Z_PARAM_DOUBLE(vz)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     if (fuse <= 0) {
@@ -1348,15 +1537,18 @@ static PHP_FUNCTION(cs_effects_get) {
 }
 
 static PHP_FUNCTION(cs_world_addentityeffect) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long eid = 0, id = 0, ticks = 0, amplifier = 0;
     ZEND_PARSE_PARAMETERS_START(4, 5)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(eid)
     Z_PARAM_LONG(id)
     Z_PARAM_LONG(ticks)
     Z_PARAM_OPTIONAL
     Z_PARAM_LONG(amplifier)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     auto effect = cs::effects::create(clampInt32(id), clampInt32(ticks), clampInt32(amplifier));
@@ -1366,12 +1558,15 @@ static PHP_FUNCTION(cs_world_addentityeffect) {
 }
 
 static PHP_FUNCTION(cs_world_removeentityeffect) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long eid = 0, id = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(eid)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     ZVAL_BOOL(return_value,
@@ -1379,12 +1574,15 @@ static PHP_FUNCTION(cs_world_removeentityeffect) {
 }
 
 static PHP_FUNCTION(cs_world_hasentityeffect) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long eid = 0, id = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(eid)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_FALSE;
     const uint8_t effectId = effectIdArg(id);
@@ -1398,12 +1596,15 @@ static PHP_FUNCTION(cs_world_hasentityeffect) {
 }
 
 static PHP_FUNCTION(cs_world_getentityeffect) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long eid = 0, id = 0;
     ZEND_PARSE_PARAMETERS_START(3, 3)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(eid)
     Z_PARAM_LONG(id)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w)
         RETURN_NULL();
     const uint8_t effectId = effectIdArg(id);
@@ -1417,11 +1618,14 @@ static PHP_FUNCTION(cs_world_getentityeffect) {
 }
 
 static PHP_FUNCTION(cs_world_getentityeffects) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long eid = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(eid)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w || !w->mob(static_cast<int64_t>(eid)))
         RETURN_NULL();
     const auto active = w->mobEffects(static_cast<int64_t>(eid));
@@ -1435,11 +1639,14 @@ static PHP_FUNCTION(cs_world_getentityeffects) {
 }
 
 static PHP_FUNCTION(cs_world_clearentityeffects) {
+    char* worldName = nullptr;
+    size_t worldNameLen = 0;
     zend_long eid = 0;
     ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(worldName, worldNameLen)
     Z_PARAM_LONG(eid)
     ZEND_PARSE_PARAMETERS_END();
-    world::World* w = worldArg();
+    world::World* w = worldArg(worldName, worldNameLen);
     if (!w || !w->mob(static_cast<int64_t>(eid)))
         RETURN_FALSE;
     w->clearMobEffects(static_cast<int64_t>(eid));
