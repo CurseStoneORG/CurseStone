@@ -1278,6 +1278,12 @@ class CS_API Player : public IPlayer,
     // arrives; chunk streaming then falls back to cfg_.view_distance.
     // Written by the network thread, read by the tick thread.
     std::atomic<int32_t> client_chunk_radius_{0};
+    // Ordered-payload drop total last seen for this endpoint. When the
+    // transport reports a higher value, ordered payloads were discarded
+    // without ever reaching the client and it will never re-request
+    // them — clearing used_chunks_ makes the streaming loop re-send the
+    // whole view. Tick thread only.
+    uint64_t last_ordered_drops_seen_ = 0;
     // Ensures the spawn acknowledgment triggers re-streaming only once.
     std::atomic<bool> spawn_ack_done_{false};
 

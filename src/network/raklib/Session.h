@@ -46,11 +46,11 @@ typedef struct mcp_rak_session_manager mcp_rak_session_manager_t;
 #define MCP_SESSION_MAX_SPLIT_COUNT 4
 #define MCP_SESSION_WINDOW_SIZE 2048
 
-// Connection timeout for the session sweep, in milliseconds (30s — the
-// RakLib/the reference server default). The timeout clock means "no datagram received at
-// all": keepalive PINGs and ACK/NACK traffic both count as activity, so
-// a player who stays idle (AFK) with the game open is never kicked; only
-// a genuinely dead connection (app closed, network lost) is reaped.
+// Connection timeout for the session sweep, in milliseconds (5s). The
+// timeout clock means "no datagram received at all": keepalive PINGs and
+// ACK/NACK traffic both count as activity, so a player who stays idle
+// (AFK) with the game open is never kicked; only a genuinely dead
+// connection (app closed, network lost) is reaped.
 #define MCP_SESSION_TIMEOUT_MS 5000
 
 // FIX (audit priority 4/12): RakNet's 24-bit index spaces (datagram
@@ -86,7 +86,12 @@ typedef struct mcp_encapsulated_header {
 } mcp_encap_header_t;
 
 // A segment of the split-packet reassembly buffer.
-#define MCP_MAX_SPLIT_SEGMENTS 256
+//
+// Receivers reject a split packet whose part count reaches 128 outright
+// (RakNet's own split table sizes against it; the reference server's
+// Session::MAX_SPLIT_SIZE mirrors the same number on inbound traffic), so
+// a payload that would need more parts than this must never be built.
+#define MCP_MAX_SPLIT_SEGMENTS 128
 // FIX #1: was a single mcp_split_store_t (one split in flight at a time).
 // Chunk streaming can fragment several distinct packets whose fragments
 // interleave in flight; a single slot forced the server to discard
@@ -178,6 +183,37 @@ typedef struct mcp_split_store {
 #define MCP_RETRANSMIT_MAX_MS 8000
 #define MCP_RETRANSMIT_MAX_PER_SESSION 8
 #define MCP_RETRANSMIT_MAX_PER_TICK 24
+
+// The receiver of a split packet holds ONE table entry per split packet
+// until every fragment of it has arrived, and that table is small (the
+// reference server's Session::MAX_SPLIT_COUNT is 4; the vanilla client
+// behaves the same). One lost fragment parks its split in that table for
+// a full NACK/retransmit round trip, so a stream that keeps STARTING new
+// split packets while old ones are stuck overflows the table — and a
+// receiver that is over capacity drops the new fragments after it has
+// already ACKed their datagrams, which loses the whole payload for good.
+// That is the "chunks that never render" wire failure: the payload rode
+// RELIABLE_ORDERED, its orderIndex never arrives, and the client holds
+// every later chunk on the channel forever.
+//
+// Two spacing rules keep the receiver's table inside its capacity:
+//   * MCP_SPLIT_START_MIN_SPACING_MS — the unconditional floor between
+//     split starts. Loss is only observable a half-RTT after it happens
+//     (the client's NACK has to arrive), so a burst that precedes the
+//     first NACK must already be slow enough that its own expected
+//     count of freshly-stuck splits fits the table next to the ones
+//     already parked in it.
+//   * MCP_SPLIT_START_INTERVAL_MS — the widened spacing while loss has
+//     been observed (a NACK, or a retransmit of a fragment): one start
+//     per interval, scaled up with the measured RTT, until the link has
+//     been quiet for MCP_SPLIT_PACER_QUIET_MS. A clean link streams at
+//     full speed; a lossy one collapses its split-start rate to what the
+//     retransmits can drain.
+#define MCP_SPLIT_START_MIN_SPACING_MS 15
+#define MCP_SPLIT_START_INTERVAL_MS 50
+// How long without a new loss signal (NACK, or a split retransmit) before
+// the split-start pacer disarms and the stream returns to full speed.
+#define MCP_SPLIT_PACER_QUIET_MS 500
 // Server-side keepalive: if the server has had nothing to send to a
 // session for this long it pings it and measures the round trip. That
 // RTT is what tells "the client is gone" apart from "the client is alive
@@ -192,6 +228,7 @@ typedef struct mcp_send_slot {
     uint64_t send_time_ms;
     uint32_t seq;
     uint8_t retries; // consecutive resends; drives the backoff above
+    uint16_t split_id; // owning split packet; 0xFFFF when the datagram is not a fragment
 } mcp_send_slot_t;
 
 typedef struct mcp_rak_session {
@@ -359,6 +396,12 @@ typedef struct mcp_rak_session {
     uint32_t diag_split_completed;
     uint32_t diag_split_expired;
     uint32_t diag_split_evicted;
+    // Payloads REFUSED by the split-segment limit before any datagram
+    // went out (send_payload refuses a payload that would fragment past
+    // MCP_MAX_SPLIT_SEGMENTS). Without this the refusal was invisible
+    // in the disconnect log — the caller only saw a false return.
+    uint32_t diag_split_refused;
+    bool diag_split_refused_logged;
     uint32_t diag_order_hold_peak;
     uint32_t diag_order_hold_full;
     uint32_t diag_order_duplicate;
@@ -372,6 +415,16 @@ typedef struct mcp_rak_session {
     // Packets accepted despite arriving on an already-used order index,
     // i.e. a client that reuses one order index for the whole session.
     uint32_t diag_order_index_reuse;
+    // Ordered payloads discarded by the transport without ever reaching
+    // the wire: refused past the split-segment limit or by backlog
+    // overflow. The client holds every later ordered message on the
+    // channel behind the missing orderIndex until disconnect, so each
+    // counted drop is immediately followed by a clean session close and
+    // the reconnect re-streams the view from scratch.
+    uint64_t diag_ordered_dropped;
+    // Value of diag_ordered_dropped at the last tick-sweep publish; lets
+    // the sweep fire the on_ordered_drops callback only on change.
+    uint64_t last_ordered_dropped_published;
 
     // ---- Flow control + liveness (see the constants above) ----
     // Every datagram of ANY kind received (the old diag_recv_packets only
@@ -423,6 +476,17 @@ typedef struct mcp_rak_session {
     uint32_t backlog_tail; // next push
     uint32_t backlog_count;
     size_t backlog_bytes;
+    // Split-start pacing (see MCP_SPLIT_START_INTERVAL_MS). While the
+    // pacer is armed, at most one new split packet starts per interval;
+    // the tick sweep disarms it after MCP_SPLIT_PACER_QUIET_MS without
+    // new loss. RakLib thread only.
+    bool split_pacer_armed;
+    uint64_t next_split_start_ms;
+    uint64_t last_split_arm_ms;
+    // Link congestion snapshot published to the upper layer (false =
+    // free to stream). Updated by the tick sweep; the callback fires on
+    // state changes only. RakLib thread only.
+    bool link_congested;
     uint32_t diag_backlog_queued;     // payloads accepted into the backlog
     uint32_t diag_backlog_peak;       // most entries queued at once
     size_t diag_backlog_bytes_peak;   // most bytes queued at once
