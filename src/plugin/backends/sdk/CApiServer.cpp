@@ -680,7 +680,13 @@ void trampolineWorldSetBlock(CsWorld* world, int32_t x, int32_t y, int32_t z, ui
         auto* w = liveObject(reinterpret_cast<CsHandleBox<World>*>(world));
         if (!w)
             return;
+        // World::setBlock only writes resident chunks and World only
+        // mutates state, so load the target chunk first and refresh the
+        // viewers afterwards — the same contract the Lua/PHP surfaces
+        // follow (no silent no-op writes, no ghost blocks).
+        w->chunks().getChunk(x >> 4, z >> 4);
         w->setBlock(x, y, z, id, data);
+        w->broadcastBlockUpdate(x, y, z);
     } catch (...) {
     }
 }
