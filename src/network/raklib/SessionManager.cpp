@@ -1836,7 +1836,7 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
         // which would show as recv_packets climbing while the server
         // stays completely silent — every retry silently missing the
         // 0x09 branch above.
-        if (mcp_debug_enabled() && pid != 0x13 && pid != 0x15) {
+        if (mcp_debug_enabled() && pid != 0x13) {
             fprintf(stderr,
                     "[RakLib][diag] Unhandled packet in CONNECTING_2: pid=0x%02x "
                     "plen=%zu from %u.%u.%u.%u:%u\n",
@@ -1868,16 +1868,10 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
         }
 
         // ---- CLIENT_DISCONNECT (0x15) ----
-        if (pid == 0x15) {
-            if (sm->instance && sm->instance->on_close_session) {
-                snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1], s->ip[2],
-                         s->ip[3]);
-                sm->instance->on_close_session(sm->instance->impl, ipStr, s->port,
-                                               "client disconnect");
-            }
-            s->is_disconnecting = true; // session teardown is deferred to the next tick
-            return;
-        }
+        // Handled on the RAW datagram path only: RakNet never encapsulates
+        // it, and the game packet RemoveBlockPacket shares the id. During
+        // the handshake a stray encapsulated 0x15 carries no game meaning
+        // and is dropped with the other unhandled shapes below.
     }
 
     if (s->state == MCP_SESSION_STATE_CONNECTED) {
@@ -1927,17 +1921,10 @@ static void handle_encapsulated(mcp_rak_session_manager_t* sm, mcp_rak_session_t
         }
 
         // ---- CLIENT_DISCONNECT (0x15) ----
-        if (pid == 0x15) {
-            log_session_diagnostics(s, "CLIENT_DISCONNECT");
-            if (sm->instance && sm->instance->on_close_session) {
-                snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1], s->ip[2],
-                         s->ip[3]);
-                sm->instance->on_close_session(sm->instance->impl, ipStr, s->port,
-                                               "client disconnect");
-            }
-            s->is_disconnecting = true; // session teardown is deferred to the next tick
-            return;
-        }
+        // Handled on the RAW datagram path only: RakNet never encapsulates
+        // it, and the game packet RemoveBlockPacket shares the id, so an
+        // encapsulated 0x15 from a connected session is a block removal,
+        // not a teardown request.
 
         // ---- PONG (0x03): reply to OUR keepalive ping ----
         // Only the RTT matters. Previously this fell through to the game
@@ -2821,6 +2808,23 @@ void mcp_rak_session_manager_tick(mcp_rak_session_manager_t* sm) {
             mcp_rak_session_t* s = mcp_rak_session_manager_find(sm, ip, port);
             if (s)
                 handle_nack(sm, s, buf, (size_t)r);
+        } else if (pid == 0x15) {
+            // RakNet CLIENT_DISCONNECT is a BARE datagram — it never rides
+            // a DATA_PACKET. The game packet RemoveBlockPacket shares the
+            // 0x15 id, so anything arriving inside a DATA_PACKET is a block
+            // removal and must reach the game layer through the normal
+            // encapsulated path; only this raw shape ends a session.
+            mcp_rak_session_t* s = mcp_rak_session_manager_find(sm, ip, port);
+            if (s) {
+                if (sm->instance && sm->instance->on_close_session) {
+                    char ipStr[20];
+                    snprintf(ipStr, sizeof(ipStr), "%u.%u.%u.%u", s->ip[0], s->ip[1],
+                             s->ip[2], s->ip[3]);
+                    sm->instance->on_close_session(sm->instance->impl, ipStr, s->port,
+                                                   "client disconnect");
+                }
+                s->is_disconnecting = true;
+            }
         } else {
             // Offline / unconnected packets
             sm->diag_unconn_pkts++;
