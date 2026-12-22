@@ -107,6 +107,20 @@ class CS_API Item {
     virtual bool isTool() const {
         return false;
     }
+    /**
+     * @brief Returns the durability points this item family can take
+     *        before it breaks.
+     *
+     * Tools, bows, flint-and-steel, shears and armor override this with
+     * their material tables. A 0 marks the item as not damageable: it
+     * never takes wear and never breaks.
+     *
+     * @return Durability points before the item breaks; 0 when it never
+     *         wears.
+     */
+    virtual int maxDurability() const {
+        return 0;
+    }
     // Check whether the item can be worn as armor.
     virtual bool isArmor() const {
         return false;

@@ -37,5 +37,15 @@ class CS_API ItemShears : public Item {
     int maxStackSize() const override {
         return 1;
     }
+    /**
+     * @brief Returns the shears durability.
+     *
+     * The reference Tool value: 239 uses before they break.
+     *
+     * @return Durability points before the shears break.
+     */
+    int maxDurability() const override {
+        return 239;
+    }
 };
 } // namespace

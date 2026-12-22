@@ -25,6 +25,7 @@
 #include "PlayerInventory.h"
 #include "../Player.h"
 #include "../item/ItemArmor.h"
+#include "../item/ItemDurability.h"
 #include "../item/enchantment/Enchantment.h"
 #include "../network/protocol/ContainerSetContentPacket.h"
 #include "../network/protocol/ContainerSetSlotPacket.h"
@@ -150,9 +151,12 @@ void PlayerInventory::damageArmor(int index, int cost) {
     static constexpr int kUnbreakingSurvival[4] = {100, 80, 73, 70};
     if (std::rand() % 100 >= kUnbreakingSurvival[unbreaking])
         return;
-    armor.meta = (uint8_t)(armor.meta + cost);
+    armor.meta = (uint16_t)(armor.meta + cost);
     if (armor.meta >= armorDef->maxDurability()) {
         clear(slot);
+        // The vanilla break cue: an exhausted piece plays the item break
+        // sound at its wearer before the armor window update lands.
+        item::playBreakSound(owner_);
         return;
     }
     setItem(slot, armor);

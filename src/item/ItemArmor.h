@@ -66,7 +66,7 @@ class CS_API ItemArmor : public Item {
      *
      * @return Durability points before the piece breaks.
      */
-    int maxDurability() const {
+    int maxDurability() const override {
         static constexpr int kDurability[5][4] = {
             {55, 80, 75, 65},   // Leather.
             {165, 240, 225, 195}, // Chain.

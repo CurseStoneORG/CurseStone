@@ -28,6 +28,7 @@
 #include "entity/EntityTypes.h"
 #include "item/ItemIds.h"
 #include "item/Item.h"
+#include "item/ItemDurability.h"
 #include "item/ItemTool.h"
 #include "world/format/Chunk.h"
 #include "utils/CRaii.h"
@@ -67,7 +68,8 @@ namespace cursestone {
 // Wears the held tool after a landed melee hit, following the reference
 // Tool::useOn entity branch: one durability point for swords and hoes,
 // two for pickaxes, axes and shovels, gated by the Unbreaking roll, and
-// a depleted tool breaks. Non-tools keep no wear from punching.
+// a depleted tool breaks through the shared durability path. Non-tools
+// keep no wear from punching.
 void applyMeleeToolWear(Player& attacker, const item::ItemStack& held, item::Item* heldDef) {
     if (!attacker.getInventory())
         return;
@@ -76,18 +78,11 @@ void applyMeleeToolWear(Player& attacker, const item::ItemStack& held, item::Ite
         return;
     // The reference Unbreaking roll caps the level at 3 and only lets a
     // 1-in-(level+1) roll wear the tool.
-    int unbreaking = held.enchantmentLevel(item::enchantment::ENCH_UNBREAKING);
-    if (unbreaking > 3)
-        unbreaking = 3;
-    if (std::rand() % (unbreaking + 1) != 0)
+    if (!item::rollUnbreaking(held))
         return;
     const item::ToolType type = tool->type();
     const int wear = (type == item::ToolType::SWORD || type == item::ToolType::HOE) ? 1 : 2;
-    item::ItemStack next = held;
-    next.meta = (uint16_t)(held.meta + wear);
-    if (next.meta >= tool->maxDurability())
-        next = item::ItemStack::EMPTY(); // A depleted tool breaks.
-    attacker.getInventory()->setItemInHand(next);
+    item::applyHeldDamage(&attacker, wear);
 }
 
 // Broadcasts the pose state (sneak/sprint/bow/on-fire/invisible/breathing)

@@ -30,6 +30,7 @@
 #include "inventory/PlayerInventory.h"
 #include "item/ItemIds.h"
 #include "item/Item.h"
+#include "item/ItemDurability.h"
 #include "network/protocol/AddEntityPacket.h"
 #include "network/protocol/LevelSoundEventPacket.h"
 #include "network/protocol/MobEquipmentPacket.h"
@@ -152,8 +153,6 @@ void Player::applyKnockbackFrom(double source_x, double source_z, double base) {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-// uses a maximum bow durability of 385.
-constexpr int kBowMaxDurability = 385;
 // Vanilla throwable constants (0.15.10 binary): both potions override
 // Throwable::getThrowPower (0x3F000000 = 0.5, base 1.5) and
 // getThrowUpAngleOffset (0xC1A00000 = -20, base 0); the gaussian aim
@@ -681,7 +680,8 @@ void Player::releaseBow() {
     a.taken = false;
     lvl->addArrow(a);
 
-    // Survival consumes one arrow and one bow durability point.
+    // Survival consumes one arrow and one bow durability point (the
+    // reference bow wears through the Unbreaking roll like every tool).
     if (!isCreative()) {
         if (hasArrow) {
             item::ItemStack one;
@@ -691,12 +691,8 @@ void Player::releaseBow() {
             one.nbt = arrowStock.nbt;
             inv->removeItem({one});
         }
-        held.meta += 1;
-        if (held.meta >= kBowMaxDurability) {
-            inv->setItemInHand(item::ItemStack::EMPTY());
-        } else {
-            inv->setItemInHand(held);
-        }
+        if (item::rollUnbreaking(held))
+            item::applyHeldDamage(this, 1);
     }
 }
 

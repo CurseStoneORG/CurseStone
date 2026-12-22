@@ -42,5 +42,15 @@ class CS_API ItemBow : public Item {
     int maxStackSize() const override {
         return 1;
     }
+    /**
+     * @brief Returns the bow durability.
+     *
+     * The reference bow value: 385 shots before it breaks.
+     *
+     * @return Durability points before the bow breaks.
+     */
+    int maxDurability() const override {
+        return 385;
+    }
 };
 } // namespace

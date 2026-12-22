@@ -42,6 +42,7 @@
 //     also reached when the obsidian frame is incomplete, like the reference server).
 // In survival each use costs 2 durability points.
 #include "ItemFlintSteel.h"
+#include "ItemDurability.h"
 #include "ItemStack.h"
 #include "block/BlockFire.h"
 #include "block/BlockIds.h"
@@ -239,15 +240,11 @@ void ItemFlintSteel::applyDurability(Player* player) {
     if (held.isEmpty() || held.id != 259)
         return;
 
-    held.meta += 2;
-    if (held.meta > MAX_DURABILITY) {
-        inv->clear(inv->heldSlot());
-    } else {
-        inv->setItemInHand(held);
-    }
-    // Both clear() and setItemInHand() already fire
-    // PlayerInventory::onSlotChange(), which sends the
-    // ContainerSetSlotPacket confirmations on its own.
+    // The shared wear path: two points per use, a depleted tool breaks
+    // with the vanilla break sound. clear() and setItemInHand() inside
+    // fire PlayerInventory::onSlotChange(), which sends the
+    // ContainerSetSlotPacket confirmations on their own.
+    item::applyHeldDamage(player, 2);
 }
 
 bool ItemFlintSteel::onActivate(world::World* world, Player* player, int32_t bx, int32_t by,

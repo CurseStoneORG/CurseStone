@@ -66,9 +66,16 @@ class CS_API ItemFlintSteel : public Item {
     int maxStackSize() const override {
         return 1;
     }
-
-    // max durability: 65 uses (like the reference MCPE 0.15.x)
-    static constexpr uint8_t MAX_DURABILITY = 64;
+    /**
+     * @brief Returns the flint-and-steel durability.
+     *
+     * The reference MCPE 0.15.x value: 65 uses before it breaks.
+     *
+     * @return Durability points before it breaks.
+     */
+    int maxDurability() const override {
+        return 65;
+    }
 
     // Main entry point — call from player::handleBlockPlace()
     // when heldItemId == 259.

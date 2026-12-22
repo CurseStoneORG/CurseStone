@@ -90,7 +90,7 @@ class CS_API ItemTool : public Item {
      *
      * @return Durability points before the tool breaks.
      */
-    int maxDurability() const {
+    int maxDurability() const override {
         static constexpr int kDurability[5] = {60, 33, 132, 251, 1562};
         return kDurability[material_];
     }
