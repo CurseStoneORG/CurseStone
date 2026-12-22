@@ -101,7 +101,7 @@
 /** @brief The C plugin API minor this header implements. Minor bumps
  *  only append table fields; a plugin built against a lower minor runs
  *  unchanged against a higher one. */
-#define CURSESTONE_C_API_MINOR 0
+#define CURSESTONE_C_API_MINOR 1
 
 /** @brief The export attribute plugins put on their two entry symbols.
  *  Plugin builds compile with hidden visibility (the portable builder
@@ -450,6 +450,32 @@ struct CsServerApi {
      * @param plugin Handle from the entry point.
      * @param taskId Id returned by scheduleLater/scheduleEvery. */
     void (*cancelTask)(CsPlugin* plugin, uint64_t taskId);
+
+    /** @brief The held stack's remaining durability.
+     *
+     * @param player Player handle.
+     * @return Max durability minus the accumulated wear, clamped at 0;
+     *         -1 when the handle is expired or the held item is not
+     *         damageable. */
+    int (*playerGetDurability)(CsPlayer* player);
+    /** @brief The held item family's maximum durability.
+     *
+     * @param player Player handle.
+     * @return Durability points before the held item breaks; 0 when the
+     *         handle is expired or the held item is not damageable. */
+    int (*playerGetMaxDurability)(CsPlayer* player);
+    /** @brief Sets the held stack's remaining durability.
+     *
+     * A value above the maximum clamps to it; 0 (or less) breaks the
+     * stack through the vanilla break path: the held slot empties and
+     * the break sound plays at the player. Ignored when the handle is
+     * expired or the held item is not damageable.
+     *
+     * @param player Player handle.
+     * @param durability Remaining durability points to set.
+     * @return 1 when the held stack was updated or broken, 0
+     *         otherwise. */
+    int (*playerSetDurability)(CsPlayer* player, int durability);
 };
 
 /**

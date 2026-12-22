@@ -96,6 +96,9 @@ CS_DESC_GLOBAL(PlayerApi, "player")
     XB(PlayerApi, "hasPermission",  Sandbox, player_hasPermission)                           \
     XB(PlayerApi, "giveItem",       Trusted, player_giveItem)                                \
     XB(PlayerApi, "getHeldItem",    Sandbox, player_gethelditem)                             \
+    XB(PlayerApi, "getDurability",    Sandbox, player_getdurability)                         \
+    XB(PlayerApi, "getMaxDurability", Sandbox, player_getmaxdurability)                       \
+    XB(PlayerApi, "setDurability",    Trusted, player_setdurability)                         \
     XB(PlayerApi, "setNameTag",     Trusted, player_setNameTag)                              \
     XB(PlayerApi, "getNameTag",     Sandbox, player_getNameTag)                              \
     XB(PlayerApi, "setDisplayName", Trusted, player_setDisplayName)                           \

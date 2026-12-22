@@ -51,6 +51,16 @@
 //                                     not online. Building tools (a
 //                                     WorldEdit-style brush) identify
 //                                     themselves through the custom name
+//   player.getDurability(name)        remaining durability of the held
+//                                     stack, clamped at 0 (-1 when the
+//                                     player is offline or holds nothing
+//                                     damageable)
+//   player.getMaxDurability(name)     the held item family's durability
+//                                     limit (0 when it never wears)
+//   player.setDurability(name, dur)   writes the held stack's remaining
+//                                     durability; values clamp to
+//                                     [0, max], 0 breaks the stack; false
+//                                     when not damageable
 //   player.setNameTag(name, tag)      nametag above the head + in the
 //                                     server tab list (§ codes = ranks)
 //   player.getNameTag(name)           current nametag (nil if missing)
@@ -110,6 +120,7 @@
 #include "command/ConsoleCommandSender.h"
 #include "plugin/PluginManager.h"
 #include "inventory/PlayerInventory.h"
+#include "item/ItemDurability.h"
 #include "item/ItemNbt.h"
 #include "network/protocol/MovePlayerPacket.h"
 #include "network/protocol/SetEntityMotionPacket.h"
@@ -508,6 +519,36 @@ int player_gethelditem(lua_State* L) {
         lua_pushlstring(L, name.c_str(), name.size());
     return 4;
 }
+// getDurability(name): the held stack's remaining durability (max minus
+// the accumulated wear), clamped at 0. -1 when the player is offline or
+// holds nothing damageable.
+int player_getdurability(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    lua_pushinteger(L, (lua_Integer)item::heldDurability(p));
+    return 1;
+}
+// getMaxDurability(name): the held item family's durability limit (the
+// registered item's maxDurability). 0 when the player is offline or the
+// held item never wears, so callers can gate on it before setDurability.
+int player_getmaxdurability(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    lua_pushinteger(L, (lua_Integer)item::heldMaxDurability(p));
+    return 1;
+}
+// setDurability(name, durability): writes the held stack's remaining
+// durability. Values clamp to [0, max]; 0 (or less) breaks the stack
+// through the vanilla break path — empty slot plus break sound. false
+// when the player is offline or holds nothing damageable.
+int player_setdurability(lua_State* L) {
+    Player* p = findPlayer(L, 1);
+    lua_Integer durability = luaL_checkinteger(L, 2);
+    if (!p) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, item::setHeldDurability(p, (int)durability) ? 1 : 0);
+    return 1;
+}
 // setNameTag(name, tag): the name ABOVE THE HEAD and in the server list
 // tab ( Player::setNameTag). Accepts §-color codes — this is the
 // rank-prefix surface. Re-broadcasts REMOVE+ADD PlayerListPacket to
@@ -830,6 +871,9 @@ void bindPlayerHandle(lua_State* L) {
         {"hasPermission", csbridge::player_hasPermission},
         {"giveItem", csbridge::player_giveItem},
         {"getHeldItem", csbridge::player_gethelditem},
+        {"getDurability", csbridge::player_getdurability},
+        {"getMaxDurability", csbridge::player_getmaxdurability},
+        {"setDurability", csbridge::player_setdurability},
         {"setNameTag", csbridge::player_setNameTag},
         {"getNameTag", csbridge::player_getNameTag},
         {"setDisplayName", csbridge::player_setDisplayName},

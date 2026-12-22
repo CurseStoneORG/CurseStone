@@ -38,6 +38,7 @@
 #include "event/player/PlayerChatEvent.h"
 #include "event/player/PlayerJoinEvent.h"
 #include "event/player/PlayerQuitEvent.h"
+#include "item/ItemDurability.h"
 #include "plugin/PluginManager.h"
 #include "plugin/api/BindRuntime.h" // plugin::Handles<T> — the generation registry
 #include "plugin/backends/sdk/SdkPlugin.h"
@@ -434,6 +435,9 @@ CS_API_FIELD_ORDER(registerCommand, commandReply);
 CS_API_FIELD_ORDER(commandReply, scheduleLater);
 CS_API_FIELD_ORDER(scheduleLater, scheduleEvery);
 CS_API_FIELD_ORDER(scheduleEvery, cancelTask);
+CS_API_FIELD_ORDER(cancelTask, playerGetDurability);
+CS_API_FIELD_ORDER(playerGetDurability, playerGetMaxDurability);
+CS_API_FIELD_ORDER(playerGetMaxDurability, playerSetDurability);
 #undef CS_API_FIELD_ORDER
 
 namespace {
@@ -620,6 +624,33 @@ int trampolinePlayerHasPermission(CsPlayer* player, const char* node) {
     try {
         auto* p = liveObject(reinterpret_cast<CsHandleBox<Player>*>(player));
         return p && p->hasPermission(node) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int trampolinePlayerGetDurability(CsPlayer* player) {
+    try {
+        auto* p = liveObject(reinterpret_cast<CsHandleBox<Player>*>(player));
+        return p ? item::heldDurability(p) : -1;
+    } catch (...) {
+        return -1;
+    }
+}
+
+int trampolinePlayerGetMaxDurability(CsPlayer* player) {
+    try {
+        auto* p = liveObject(reinterpret_cast<CsHandleBox<Player>*>(player));
+        return p ? item::heldMaxDurability(p) : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int trampolinePlayerSetDurability(CsPlayer* player, int durability) {
+    try {
+        auto* p = liveObject(reinterpret_cast<CsHandleBox<Player>*>(player));
+        return p && item::setHeldDurability(p, durability) ? 1 : 0;
     } catch (...) {
         return 0;
     }
@@ -869,6 +900,9 @@ const CsServerApi kServerApi = {
     &trampolineScheduleLater,
     &trampolineScheduleEvery,
     &trampolineCancelTask,
+    &trampolinePlayerGetDurability,
+    &trampolinePlayerGetMaxDurability,
+    &trampolinePlayerSetDurability,
 };
 
 } // namespace

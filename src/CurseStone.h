@@ -54,7 +54,7 @@
 // so plugins built against an older API keep loading across releases that
 // do not touch it. CMake derives the project version from CURSESTONE_VERSION.
 #define CURSESTONE_VERSION "2.0.2"
-#define CURSESTONE_API "2.0.1"
+#define CURSESTONE_API "2.1.0"
 #define CURSESTONE_NAME "CurseStone"
 
 // Minecraft compatibility.

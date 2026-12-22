@@ -167,6 +167,12 @@ final class PlayerApi {
     public static function giveItem(string $name, int $id, int $count = 1, int $meta = 0, ?string $customName = null): bool { return \cs_player_giveItem($name, $id, $count, $meta, $customName); }
     /** @return array{id:int,meta:int,count:int,customName:string}|null */
     public static function getHeldItem(string $name): ?array { return \cs_player_gethelditem($name); }
+    /** @return int Remaining durability of the held stack (clamped at 0), -1 when the player is offline or holds nothing damageable. */
+    public static function getDurability(string $name): int { return \cs_player_getdurability($name); }
+    /** @return int The held item family's durability limit, 0 when it never wears or the player is offline. */
+    public static function getMaxDurability(string $name): int { return \cs_player_getmaxdurability($name); }
+    /** @return bool True when the held stack was updated; 0 (or less) breaks it. */
+    public static function setDurability(string $name, int $durability): bool { return \cs_player_setdurability($name, $durability); }
     public static function setNameTag(string $name, string $tag): bool { return \cs_player_setNameTag($name, $tag); }
     public static function getNameTag(string $name): ?string { return \cs_player_getNameTag($name); }
     public static function setDisplayName(string $name, string $dn): bool { return \cs_player_setDisplayName($name, $dn); }
@@ -415,6 +421,12 @@ final class Player {
     public function hasPermission(string $node): bool { return \cs_player_hasPermission($this->name, $node); }
     public function giveItem(int $id, int $count = 1, int $meta = 0, ?string $customName = null): bool { return \cs_player_giveItem($this->name, $id, $count, $meta, $customName); }
     public function getHeldItem(): ?array { return \cs_player_gethelditem($this->name); }
+    /** @return int Remaining durability of the held stack (clamped at 0), -1 when the player is offline or holds nothing damageable. */
+    public function getDurability(): int { return \cs_player_getdurability($this->name); }
+    /** @return int The held item family's durability limit, 0 when it never wears or the player is offline. */
+    public function getMaxDurability(): int { return \cs_player_getmaxdurability($this->name); }
+    /** @return bool True when the held stack was updated; 0 (or less) breaks it. */
+    public function setDurability(int $durability): bool { return \cs_player_setdurability($this->name, $durability); }
     public function setNameTag(string $tag): bool { return \cs_player_setNameTag($this->name, $tag); }
     public function getNameTag(): ?string { return \cs_player_getNameTag($this->name); }
     public function setDisplayName(string $dn): bool { return \cs_player_setDisplayName($this->name, $dn); }

@@ -29,6 +29,7 @@
 #include "plugin/backends/lua/LuaBindings.h" // pluginLogText()
 #include "plugin/support/PathSafe.h"
 #include "inventory/PlayerInventory.h"
+#include "item/ItemDurability.h"
 #include "item/ItemNbt.h"
 #include "network/protocol/MovePlayerPacket.h"
 #include "network/protocol/SetEntityMotionPacket.h"
@@ -602,6 +603,38 @@ static PHP_FUNCTION(cs_player_gethelditem) {
         csphp::addAssocString(return_value, "customName", "");
     else
         csphp::addAssocString(return_value, "customName", custom);
+}
+
+static PHP_FUNCTION(cs_player_getdurability) {
+    char* name = nullptr;
+    size_t nlen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(name, nlen)
+    ZEND_PARSE_PARAMETERS_END();
+    Player* p = csphp::findPlayerExact(std::string(name, nlen));
+    ZVAL_LONG(return_value, p ? item::heldDurability(p) : -1);
+}
+
+static PHP_FUNCTION(cs_player_getmaxdurability) {
+    char* name = nullptr;
+    size_t nlen = 0;
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_STRING(name, nlen)
+    ZEND_PARSE_PARAMETERS_END();
+    Player* p = csphp::findPlayerExact(std::string(name, nlen));
+    ZVAL_LONG(return_value, p ? item::heldMaxDurability(p) : 0);
+}
+
+static PHP_FUNCTION(cs_player_setdurability) {
+    char* name = nullptr;
+    size_t nlen = 0;
+    zend_long durability = 0;
+    ZEND_PARSE_PARAMETERS_START(2, 2)
+    Z_PARAM_STRING(name, nlen)
+    Z_PARAM_LONG(durability)
+    ZEND_PARSE_PARAMETERS_END();
+    Player* p = csphp::findPlayerExact(std::string(name, nlen));
+    ZVAL_BOOL(return_value, p ? item::setHeldDurability(p, (int)durability) : 0);
 }
 
 static PHP_FUNCTION(cs_player_setNameTag) {
@@ -1203,6 +1236,9 @@ void appendCoreFunctions(std::vector<zend_function_entry>& out) {
         zend_function_entry{"cs_player_hasPermission", ZEND_FN(cs_player_hasPermission), ai2, 2, 0},
         zend_function_entry{"cs_player_giveItem", ZEND_FN(cs_player_giveItem), ai2, 2, 0},
         zend_function_entry{"cs_player_gethelditem", ZEND_FN(cs_player_gethelditem), ai1, 1, 0},
+        zend_function_entry{"cs_player_getdurability", ZEND_FN(cs_player_getdurability), ai1, 1, 0},
+        zend_function_entry{"cs_player_getmaxdurability", ZEND_FN(cs_player_getmaxdurability), ai1, 1, 0},
+        zend_function_entry{"cs_player_setdurability", ZEND_FN(cs_player_setdurability), ai2, 2, 0},
         zend_function_entry{"cs_player_setNameTag", ZEND_FN(cs_player_setNameTag), ai2, 2, 0},
         zend_function_entry{"cs_player_getNameTag", ZEND_FN(cs_player_getNameTag), ai1, 1, 0},
         zend_function_entry{"cs_player_setDisplayName", ZEND_FN(cs_player_setDisplayName), ai2, 2, 0},
