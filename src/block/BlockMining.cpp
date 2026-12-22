@@ -260,6 +260,10 @@ float breakSeconds(uint8_t blockId, const item::ItemStack& held) {
     return r.hardness * (r.harvest ? 1.5f : 5.0f) / r.speed;
 }
 
+float blockHardness(uint8_t blockId) {
+    return ruleFor(blockId).hardness;
+}
+
 std::pair<uint16_t, uint16_t> blockDropFor(uint8_t blockId, uint8_t blockData) {
     switch (blockId) {
     case 1:

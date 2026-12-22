@@ -23,6 +23,8 @@
 #include "Player.h"
 #include "item/ItemIds.h"
 #include "item/Item.h"
+#include "item/ItemDurability.h"
+#include "item/ItemTool.h"
 #include "world/World.h"
 #include "world/format/Chunk.h"
 #include "entity/EntityTypes.h"
@@ -618,6 +620,30 @@ void Player::handleBlockBreak(int x, int y, int z) {
     if (!creative) {
         // Apply block-breaking exhaustion.
         addExhaustion(0.025f, event::player::PlayerExhaustEvent::CAUSE_MINING);
+        // The reference Tool::useOn block branch: a hardness-bearing
+        // block wears the held tool — swords pay two points, pickaxes,
+        // axes and shovels one, every other tool none. The Unbreaking
+        // roll gates the wear; a depleted tool breaks through the shared
+        // durability path.
+        if (block::blockHardness((uint8_t)blockId) > 0.0f) {
+            int wear = 0;
+            if (auto* tool = dynamic_cast<item::ItemTool*>(item::Item::get(held.id))) {
+                switch (tool->type()) {
+                case item::ToolType::SWORD:
+                    wear = 2;
+                    break;
+                case item::ToolType::PICKAXE:
+                case item::ToolType::AXE:
+                case item::ToolType::SHOVEL:
+                    wear = 1;
+                    break;
+                default:
+                    break; // Hoes and shears keep no wear from blocks.
+                }
+            }
+            if (wear > 0 && item::rollUnbreaking(held))
+                item::applyHeldDamage(this, wear);
+        }
         if (blockId == block::SNOW_LAYER) {
             // Vanilla TopSnowBlock::getResourceCount — a mined layer
             // spills one snowball per two layers, at least one.

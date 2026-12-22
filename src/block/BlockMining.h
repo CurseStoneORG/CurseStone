@@ -61,6 +61,13 @@ bool canHarvest(uint8_t blockId, const item::ItemStack& held);
 // -1 = unbreakable (the caller keeps its existing behavior for those).
 float breakSeconds(uint8_t blockId, const item::ItemStack& held);
 
+/// @brief The block's vanilla mining hardness, straight from the same
+///        rule table breakSeconds resolves. Negative rows are the
+///        unbreakable family (bedrock, liquids).
+/// @param blockId The block id.
+/// @return The hardness value; negative when unbreakable.
+float blockHardness(uint8_t blockId);
+
 /// @brief The item a broken block spills, following the vanilla drop
 ///        table (stone -> cobblestone, ores -> their resource, two-part
 ///        blocks -> their inventory item).
