@@ -131,7 +131,7 @@ bool itemStackFromNbt(const cursestone::nbt::Tag* entry, ItemStack& out) {
 
     const uint16_t id = static_cast<uint16_t>(cursestone::nbt::get_short(entry, kNbtId, 0));
     const int count = cursestone::nbt::get_byte(entry, kNbtCount, 0);
-    const uint8_t meta = static_cast<uint8_t>(cursestone::nbt::get_short(entry, kNbtDamage, 0));
+    const uint16_t meta = static_cast<uint16_t>(cursestone::nbt::get_short(entry, kNbtDamage, 0));
 
     if (id == 0 || count <= 0)
         return false;

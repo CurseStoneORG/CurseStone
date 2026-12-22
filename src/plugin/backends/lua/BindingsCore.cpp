@@ -473,7 +473,7 @@ int player_giveItem(lua_State* L) {
     item::ItemStack st;
     st.id = (uint16_t)id;
     st.count = (int)count;
-    st.meta = (uint8_t)(meta & 0xFF);
+    st.meta = (uint16_t)(meta & 0x7FFF);
     if (customName && *customName)
         st.nbt = item::buildDisplayNbt(customName);
 

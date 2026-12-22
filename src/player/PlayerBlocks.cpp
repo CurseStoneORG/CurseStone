@@ -968,7 +968,7 @@ void Player::handleBlockPlace(int x, int y, int z, uint8_t face, int16_t heldIte
     if (!sneakLocked) {
         item::ItemStack heldStack;
         heldStack.id = (uint16_t)heldItemId;
-        heldStack.meta = (uint8_t)(heldDamage & 0xFF);
+        heldStack.meta = (uint16_t)(heldDamage & 0xFFFF);
         heldStack.count = heldCount;
         auto ev = event::EventManager::get().fire<event::player::PlayerInteractEvent>(
             this, event::player::PlayerInteractEvent::RIGHT_CLICK_BLOCK, x, y, z, (int)face,

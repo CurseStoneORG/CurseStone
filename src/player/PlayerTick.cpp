@@ -84,7 +84,7 @@ void applyMeleeToolWear(Player& attacker, const item::ItemStack& held, item::Ite
     const item::ToolType type = tool->type();
     const int wear = (type == item::ToolType::SWORD || type == item::ToolType::HOE) ? 1 : 2;
     item::ItemStack next = held;
-    next.meta = (uint8_t)(held.meta + wear);
+    next.meta = (uint16_t)(held.meta + wear);
     if (next.meta >= tool->maxDurability())
         next = item::ItemStack::EMPTY(); // A depleted tool breaks.
     attacker.getInventory()->setItemInHand(next);
@@ -1070,7 +1070,7 @@ void Player::onUpdate(uint64_t current_tick) {
                 cursestone::item::ItemStack pickup;
                 pickup.id = di->itemId;
                 pickup.count = di->count;
-                pickup.meta = (uint8_t)(di->damage & 0xFF);
+                pickup.meta = di->damage;
                 pickup.nbt = di->nbt; // Preserve custom item names.
 
                 // Cancellable pickup (F4): cancelling leaves the drop on

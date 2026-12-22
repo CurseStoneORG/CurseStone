@@ -67,7 +67,7 @@ bool readSlot(PacketReader& r, cursestone::item::ItemStack& out) {
         return false;
     out.id = id;
     out.count = (uint8_t)(count & 0xff);
-    out.meta = (uint8_t)(damage & 0xff);
+    out.meta = damage;
     out.nbt = nbt;
     return true;
 }

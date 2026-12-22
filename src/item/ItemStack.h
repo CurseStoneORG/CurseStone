@@ -32,7 +32,11 @@
 namespace cursestone::item {
 struct CS_API ItemStack {
     uint16_t id = 0;
-    uint8_t meta = 0;
+    // The 1.1.x wire packs this as (damage << 8) | count: block data for
+    // block items, the wear count for tools, bows, flint-and-steel and
+    // armor. The wire damage field is 15 bits wide — diamond tools wear
+    // out at 1562, past the range a byte can hold.
+    uint16_t meta = 0;
     int count = 0;
     // Raw little-endian network NBT compound of this stack (the exact
     // bytes the 0.15.10 client expects after the slot's nbtLen short —

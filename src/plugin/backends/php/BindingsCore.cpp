@@ -572,7 +572,7 @@ static PHP_FUNCTION(cs_player_giveItem) {
     item::ItemStack st;
     st.id = static_cast<uint16_t>(id);
     st.count = static_cast<int>(count);
-    st.meta = static_cast<uint8_t>(meta & 0xFF);
+    st.meta = static_cast<uint16_t>(meta & 0x7FFF);
     if (customName && clen > 0)
         st.nbt = item::buildDisplayNbt(std::string(customName, clen));
     auto leftovers = p->getInventory()->addItem({st});

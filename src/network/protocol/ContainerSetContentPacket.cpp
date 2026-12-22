@@ -81,7 +81,7 @@ bool ContainerSetContentPacket::decode(const uint8_t* buf, size_t len) {
         cursestone::item::ItemStack s;
         s.id = id;
         s.count = (uint8_t)(count & 0xff);
-        s.meta = (uint8_t)(damage & 0xff);
+        s.meta = damage;
         s.nbt = nbt;
         slots.push_back(std::move(s));
     }

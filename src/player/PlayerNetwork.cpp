@@ -587,7 +587,7 @@ void Player::handleDataPacket(network::protocol::DataPacket& p) {
                     cursestone::item::ItemStack it;
                     it.id = static_cast<uint16_t>(cs->itemId);
                     it.count = cs->itemCount;
-                    it.meta = static_cast<uint8_t>(cs->itemDamage & 0xFF);
+                    it.meta = static_cast<uint16_t>(cs->itemDamage & 0xFFFF);
                     // Preserve item NBT so custom names survive inventory updates.
                     it.nbt = cs->itemNbt;
 

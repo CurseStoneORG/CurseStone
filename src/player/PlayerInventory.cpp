@@ -422,7 +422,7 @@ void Player::handleDropItem(network::protocol::DropItemPacket& pk) {
 
     item::ItemStack want{};
     want.id = (uint16_t)pk.itemId;
-    want.meta = (uint8_t)pk.itemDamage;
+    want.meta = (uint16_t)pk.itemDamage;
     want.count = (int)pk.itemCount;
     if (want.isEmpty())
         return;
