@@ -298,16 +298,27 @@ bool PhpPlugin::executeMain() {
     if (zobj->ce->constructor) {
         zval ctorResult;
         ZVAL_UNDEF(&ctorResult);
-        zend_call_known_instance_method_with_0_params(zobj->ce->constructor, zobj,
-                                                      &ctorResult);
-        if (EG(exception)) {
-            zend_clear_exception();
-            zval_ptr_dtor(&obj);
-            emitPhpDiag(1013, title, entryAbs, {"the main class constructor threw"}, {});
-            return false;
-        }
+        bool ctorBailedOut = false;
+        // A fatal error in the constructor must not jump past the
+        // process (the same bailout guard the callback paths use).
+        zend_try {
+            zend_call_known_instance_method_with_0_params(
+                zobj->ce->constructor, zobj, &ctorResult);
+        } zend_catch {
+            ctorBailedOut = true;
+        } zend_end_try();
         if (!Z_ISUNDEF(ctorResult))
             zval_ptr_dtor(&ctorResult);
+        if (EG(exception) || ctorBailedOut) {
+            if (EG(exception))
+                zend_clear_exception();
+            zval_ptr_dtor(&obj);
+            emitPhpDiag(1013, title, entryAbs,
+                        {ctorBailedOut ? "the main class constructor aborted by a fatal PHP error"
+                                       : "the main class constructor threw"},
+                        {});
+            return false;
+        }
     }
     mainObject_ = obj;
     return true;
@@ -343,6 +354,7 @@ bool PhpPlugin::callHook(const char* method, bool reportDiag) {
     zval rv;
     ZVAL_UNDEF(&rv);
     bool ok = true;
+    bool bailedOut = false;
     zend_object* zobj = Z_OBJ(mainObject_);
     zend_function* func = static_cast<zend_function*>(
         zend_hash_find_ptr(&zobj->ce->function_table, m));
@@ -351,22 +363,28 @@ bool PhpPlugin::callHook(const char* method, bool reportDiag) {
         // Missing hook or the untouched PluginBase default: nothing to run.
         return true;
     }
-    zend_call_known_instance_method_with_0_params(func, zobj, &rv);
-    if (!EG(exception)) {
-        if (!Z_ISUNDEF(rv))
-            zval_ptr_dtor(&rv);
+    // The same bailout guard the callback path uses: a fatal engine
+    // error inside the hook must not jump past the process.
+    zend_try {
+        zend_call_known_instance_method_with_0_params(func, zobj, &rv);
+    } zend_catch {
+        bailedOut = true;
+    } zend_end_try();
+    if (!Z_ISUNDEF(rv))
+        zval_ptr_dtor(&rv);
+    if (!EG(exception) && !bailedOut)
+        return true;
+    std::string detail = std::string(method) + (bailedOut ? " aborted by a fatal PHP error"
+                                                          : " threw");
+    if (EG(exception)) {
+        detail += ": " + pendingExceptionMessage();
+        zend_clear_exception();
+    }
+    ok = false;
+    if (reportDiag) {
+        emitPhpDiag(1013, "Failed to load plugin '" + name_ + "'", path_, {detail}, {});
     } else {
-        std::string detail = std::string(method) + " threw";
-        if (EG(exception)) {
-            detail += ": " + pendingExceptionMessage();
-            zend_clear_exception();
-        }
-        ok = false;
-        if (reportDiag) {
-            emitPhpDiag(1013, "Failed to load plugin '" + name_ + "'", path_, {detail}, {});
-        } else {
-            log().error("[" + name_ + "] error: " + detail);
-        }
+        log().error("[" + name_ + "] error: " + detail);
     }
     return ok;
 }
@@ -423,16 +441,29 @@ bool PhpPlugin::invokeCallable(zval* callable, uint32_t nargs, zval* params) {
     PhpRuntime::get().setCurrent(this);
     zval rv;
     ZVAL_UNDEF(&rv);
-    if (call_user_function(CG(function_table), nullptr, callable, &rv, nargs, params) ==
-            SUCCESS &&
-        !EG(exception)) {
-        if (!Z_ISUNDEF(rv))
-            zval_ptr_dtor(&rv);
+    bool ok = false;
+    bool bailedOut = false;
+    // A fatal engine error inside the callback (stack exhaustion, the
+    // memory limit) aborts the call with zend_bailout, a longjmp that
+    // leaves the process when no bailout frame is active. The catch
+    // drops the call and lets the breaker count it like any failure.
+    zend_try {
+        ok = call_user_function(CG(function_table), nullptr, callable, &rv, nargs,
+                                params) == SUCCESS &&
+             !EG(exception);
+    } zend_catch {
+        ok = false;
+        bailedOut = true;
+    } zend_end_try();
+    if (!Z_ISUNDEF(rv))
+        zval_ptr_dtor(&rv);
+    if (ok) {
         if (!inDisable_)
             consecutiveErrors_ = 0;
         return true;
     }
-    std::string detail = "callback threw";
+    std::string detail =
+        bailedOut ? "callback aborted by a fatal PHP error" : "callback threw";
     if (EG(exception)) {
         detail = pendingExceptionMessage();
         zend_clear_exception();
